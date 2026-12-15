@@ -1,0 +1,178 @@
+{
+ "yaml": "project: c32\noutput_file: \"\"\noutput:\n    mode: video\n    file: out/c32.mp4\n    contact_sheet: false\ndefaults:\n    model: \"\"\n    voice: \"\"\n    resolution: 768x416\n    sampler: euler\n    steps: 8\n    fps: 25\n    subject_prompt: \"\"\n    negative_prompt: \"\"\n    lora_model_dir: \"\"\n    model_set:\n        diffusion_model: models/krea2_turbo-Q4_K_M.gguf\n        llm: models/Qwen3VL-4B-Instruct-Q4_K_M.gguf\n        vae: models/wan_2.1_vae.safetensors\n        cfg_scale: 1\n    retouch:\n        model_set:\n            diffusion_model: models/flux1-kontext-dev-Q4_K_M.gguf\n            vae: models/ae.safetensors\n            cfg_scale: 1\n            edit: true\n            clip_l: models/clip_l.safetensors\n            t5xxl: models/t5xxl_fp8_e4m3fn.safetensors\n        steps: 20\n    animate:\n        engine: ltx-2.3\n        diffusion_model: models/video/ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf\n        vae: models/video/ltx-2.3-22b-distilled_video_vae.safetensors\n        llm: models/video/gemma-3-12b-it-qat-UD-Q4_K_XL.gguf\n        audio_vae: models/video/ltx-2.3-22b-distilled_audio_vae.safetensors\n        connectors: models/video/ltx-2.3-22b-distilled_embeddings_connectors.safetensors\nscenes:\n    - id: p001a\n      prompt: 'Redraw this person, Evan, in this scene, keeping exactly the same face, hair, build and clothes: A man runs through a neon-lit city street, rain streaking his face, neon signs glowing in the distance, and puddles reflecting the lights. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1001\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 1.52\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan runs through the rain, camera follows him in a slow tracking shot.\n      retouch: cast-evan.png\n      clip_speed: 1\n      animation:\n        frames: 41\n    - id: p001b\n      prompt: 'A man runs through a neon-lit city street, rain streaking his face, neon signs glowing in the distance, and puddles reflecting the lights. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1001\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 1.56\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan runs through the rain, camera follows him in a slow tracking shot.\n      depends_on: p001a\n      clip_speed: 1\n      animation:\n        frames: 41\n    - id: p001c\n      prompt: 'A man runs through a neon-lit city street, rain streaking his face, neon signs glowing in the distance, and puddles reflecting the lights. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1001\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 1.56\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan runs through the rain, camera follows him in a slow tracking shot.\n      depends_on: p001b\n      clip_speed: 1\n      animation:\n        frames: 41\n    - id: p001d\n      prompt: 'A man runs through a neon-lit city street, rain streaking his face, neon signs glowing in the distance, and puddles reflecting the lights. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1001\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 1.56\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan runs through the rain, camera follows him in a slow tracking shot.\n      depends_on: p001c\n      clip_speed: 1\n      animation:\n        frames: 41\n    - id: p002a\n      prompt: 'Evan stands in a puddle of neon light, rain dripping from his jacket, with a glowing radio screen in the background showing static and a message. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1002\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 1.76\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan stands still, camera slowly zooms in on his face as the radio screen flickers.\n      depends_on: p001d\n      clip_speed: 1\n      animation:\n        frames: 49\n    - id: p002b\n      prompt: 'Evan stands in a puddle of neon light, rain dripping from his jacket, with a glowing radio screen in the background showing static and a message. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1002\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 1.76\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan stands still, camera slowly zooms in on his face as the radio screen flickers.\n      depends_on: p002a\n      clip_speed: 1\n      animation:\n        frames: 49\n    - id: p002c\n      prompt: 'Evan stands in a puddle of neon light, rain dripping from his jacket, with a glowing radio screen in the background showing static and a message. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1002\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 1.8\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan stands still, camera slowly zooms in on his face as the radio screen flickers.\n      depends_on: p002b\n      clip_speed: 1\n      animation:\n        frames: 49\n    - id: p002d\n      prompt: 'Evan stands in a puddle of neon light, rain dripping from his jacket, with a glowing radio screen in the background showing static and a message. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1002\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 1.8\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan stands still, camera slowly zooms in on his face as the radio screen flickers.\n      depends_on: p002c\n      clip_speed: 1\n      animation:\n        frames: 49\n    - id: p003a\n      prompt: 'Evan runs through a neon-lit city, rain streaking his face, with a reflection of him in a puddle of neon light, surrounded by glowing signs. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1003\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 2.04\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan runs through the rain, camera follows him in a handheld drift.\n      depends_on: p002d\n      clip_speed: 1\n      animation:\n        frames: 49\n    - id: p003b\n      prompt: 'Evan runs through a neon-lit city, rain streaking his face, with a reflection of him in a puddle of neon light, surrounded by glowing signs. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1003\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 2.04\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan runs through the rain, camera follows him in a handheld drift.\n      depends_on: p003a\n      clip_speed: 1\n      animation:\n        frames: 49\n    - id: p004a\n      prompt: 'Redraw this person, Evan, in this scene, keeping exactly the same face, hair, build and clothes: Evan dances in a neon rainstorm, surrounded by glowing lights and moving figures, with a crowd of glowing figures dancing in the rain around him. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1004\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 2.04\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan spins in place, camera circles him in a slow dolly orbit.\n      retouch: cast-evan.png\n      clip_speed: 1\n      animation:\n        frames: 49\n    - id: p004b\n      prompt: 'Evan dances in a neon rainstorm, surrounded by glowing lights and moving figures, with a crowd of glowing figures dancing in the rain around him. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1004\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 2.04\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan spins in place, camera circles him in a slow dolly orbit.\n      depends_on: p004a\n      clip_speed: 1\n      animation:\n        frames: 49\n    - id: p005a\n      prompt: 'Evan stands in a puddle of neon light, his silhouette glowing against the rain-soaked street, surrounded by reflections of the city''s neon signs. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1005\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 1.64\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan spins slowly, the camera orbits him with a dolly movement, capturing the motion of rain and light.\n      depends_on: p004b\n      clip_speed: 1\n      animation:\n        frames: 41\n    - id: p005b\n      prompt: 'Evan stands in a puddle of neon light, his silhouette glowing against the rain-soaked street, surrounded by reflections of the city''s neon signs. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1005\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 1.68\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan spins slowly, the camera orbits him with a dolly movement, capturing the motion of rain and light.\n      depends_on: p005a\n      clip_speed: 1\n      animation:\n        frames: 41\n    - id: p005c\n      prompt: 'Evan stands in a puddle of neon light, his silhouette glowing against the rain-soaked street, surrounded by reflections of the city''s neon signs. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.'\n      negative_prompt: \"\"\n      seed: 1005\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 1.68\n      motion: null\n      look: null\n      animate: true\n      motion_prompt: Evan spins slowly, the camera orbits him with a dolly movement, capturing the motion of rain and light.\n      depends_on: p005b\n      clip_speed: 1\n      animation:\n        frames: 41\nbgm:\n    file: song.mp3\n    volume: 1\n    ducking: false\n    song_master: true\n",
+ "pieces": [
+  {
+   "n": 1,
+   "kind": "generated",
+   "lyrics": "none",
+   "scenes": [
+    "p001a",
+    "p001b",
+    "p001c",
+    "p001d"
+   ],
+   "frames": 41,
+   "parts": 4,
+   "seconds": 6.2,
+   "cast": "Evan"
+  },
+  {
+   "n": 2,
+   "kind": "generated",
+   "lyrics": "none",
+   "scenes": [
+    "p002a",
+    "p002b",
+    "p002c",
+    "p002d"
+   ],
+   "frames": 49,
+   "parts": 4,
+   "seconds": 7.12,
+   "continues": "p001d"
+  },
+  {
+   "n": 3,
+   "kind": "generated",
+   "lyrics": "none",
+   "scenes": [
+    "p003a",
+    "p003b"
+   ],
+   "frames": 49,
+   "parts": 2,
+   "seconds": 4.079999999999998,
+   "singer": true,
+   "continues": "p002d"
+  },
+  {
+   "n": 4,
+   "kind": "generated",
+   "lyrics": "none",
+   "scenes": [
+    "p004a",
+    "p004b"
+   ],
+   "frames": 49,
+   "parts": 2,
+   "seconds": 4.080000000000002,
+   "singer": true,
+   "cast": "Evan"
+  },
+  {
+   "n": 5,
+   "kind": "generated",
+   "lyrics": "none",
+   "scenes": [
+    "p005a",
+    "p005b",
+    "p005c"
+   ],
+   "frames": 41,
+   "parts": 3,
+   "seconds": 4.969999999999999,
+   "singer": true,
+   "continues": "p004b"
+  }
+ ],
+ "lyrics_file": false,
+ "shots": [
+  {
+   "scene": "p001a",
+   "piece": 1,
+   "start": 0,
+   "end": 1.52
+  },
+  {
+   "scene": "p001b",
+   "piece": 1,
+   "start": 1.52,
+   "end": 3.08
+  },
+  {
+   "scene": "p001c",
+   "piece": 1,
+   "start": 3.08,
+   "end": 4.64
+  },
+  {
+   "scene": "p001d",
+   "piece": 1,
+   "start": 4.64,
+   "end": 6.2
+  },
+  {
+   "scene": "p002a",
+   "piece": 2,
+   "start": 6.2,
+   "end": 7.96
+  },
+  {
+   "scene": "p002b",
+   "piece": 2,
+   "start": 7.96,
+   "end": 9.72
+  },
+  {
+   "scene": "p002c",
+   "piece": 2,
+   "start": 9.72,
+   "end": 11.52
+  },
+  {
+   "scene": "p002d",
+   "piece": 2,
+   "start": 11.52,
+   "end": 13.32
+  },
+  {
+   "scene": "p003a",
+   "piece": 3,
+   "start": 13.32,
+   "end": 15.36,
+   "singer": true
+  },
+  {
+   "scene": "p003b",
+   "piece": 3,
+   "start": 15.36,
+   "end": 17.4,
+   "singer": true
+  },
+  {
+   "scene": "p004a",
+   "piece": 4,
+   "start": 17.4,
+   "end": 19.44,
+   "singer": true
+  },
+  {
+   "scene": "p004b",
+   "piece": 4,
+   "start": 19.44,
+   "end": 21.48,
+   "singer": true
+  },
+  {
+   "scene": "p005a",
+   "piece": 5,
+   "start": 21.48,
+   "end": 23.12,
+   "singer": true
+  },
+  {
+   "scene": "p005b",
+   "piece": 5,
+   "start": 23.12,
+   "end": 24.8,
+   "singer": true
+  },
+  {
+   "scene": "p005c",
+   "piece": 5,
+   "start": 24.8,
+   "end": 26.45,
+   "singer": true
+  }
+ ]
+}

@@ -1,0 +1,55 @@
+{
+  "v": 1,
+  "veritmo": "dev",
+  "mode": "video",
+  "kind": "clip",
+  "project": {
+    "name": "demo",
+    "scene": "s02"
+  },
+  "engine": "sd",
+  "model": {
+    "file": "krea2_turbo-Q4_K_M.gguf",
+    "role": "diffusion_model"
+  },
+  "settings": {
+    "clip": {
+      "fps": 24,
+      "grain": 0,
+      "motion_intensity": 0.5,
+      "motion_type": "static",
+      "seed": 202,
+      "silence_seconds": 2,
+      "white_balance": "neutral"
+    },
+    "image": {
+      "cfg_scale": 1,
+      "diffusion_model": "krea2_turbo-Q4_K_M.gguf",
+      "global_negative_prompt": "blurry",
+      "llm": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+      "model": "",
+      "negative_prompt": "",
+      "prompt": "close-up of a cat",
+      "resolution": "1024x576",
+      "sampler": "euler",
+      "seed": 202,
+      "steps": 8,
+      "subject_prompt": "two cats in colourful shirts",
+      "vae": "wan_2.1_vae.safetensors"
+    }
+  },
+  "files": [
+    {
+      "file": "krea2_turbo-Q4_K_M.gguf",
+      "role": "diffusion_model"
+    },
+    {
+      "file": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+      "role": "text_encoder"
+    },
+    {
+      "file": "wan_2.1_vae.safetensors",
+      "role": "vae"
+    }
+  ]
+}

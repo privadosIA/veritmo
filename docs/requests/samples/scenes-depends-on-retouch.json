@@ -1,0 +1,100 @@
+{
+ "defaults_retouch": {
+  "model_set": {
+   "diffusion_model": "models/flux1-kontext-dev-Q4_K_M.gguf",
+   "vae": "models/ae.safetensors",
+   "cfg_scale": 1,
+   "edit": true,
+   "clip_l": "models/clip_l.safetensors",
+   "t5xxl": "models/t5xxl_fp8_e4m3fn.safetensors"
+  },
+  "steps": 20
+ },
+ "scenes": [
+  {
+   "id": "p001a",
+   "prompt": "Redraw this person, Evan, in this scene, keeping exactly the same face, hair, build and clothes: A man runs through a neon-lit city street, rain streaking his face, neon signs glowing in the distance, and puddles reflecting the lights. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.",
+   "negative_prompt": "",
+   "seed": 1001,
+   "tts_text": "",
+   "speed": 1,
+   "lora": "",
+   "silence_seconds": 1.52,
+   "animate": true,
+   "motion_prompt": "Evan runs through the rain, camera follows him in a slow tracking shot.",
+   "retouch": "cast-evan.png",
+   "clip_speed": 1,
+   "animation": {
+    "frames": 41
+   }
+  },
+  {
+   "id": "p001b",
+   "prompt": "A man runs through a neon-lit city street, rain streaking his face, neon signs glowing in the distance, and puddles reflecting the lights. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.",
+   "negative_prompt": "",
+   "seed": 1001,
+   "tts_text": "",
+   "speed": 1,
+   "lora": "",
+   "silence_seconds": 1.56,
+   "animate": true,
+   "motion_prompt": "Evan runs through the rain, camera follows him in a slow tracking shot.",
+   "depends_on": "p001a",
+   "clip_speed": 1,
+   "animation": {
+    "frames": 41
+   }
+  },
+  {
+   "id": "p004a",
+   "prompt": "Redraw this person, Evan, in this scene, keeping exactly the same face, hair, build and clothes: Evan dances in a neon rainstorm, surrounded by glowing lights and moving figures, with a crowd of glowing figures dancing in the rain around him. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.",
+   "negative_prompt": "",
+   "seed": 1004,
+   "tts_text": "",
+   "speed": 1,
+   "lora": "",
+   "silence_seconds": 2.04,
+   "animate": true,
+   "motion_prompt": "Evan spins in place, camera circles him in a slow dolly orbit.",
+   "retouch": "cast-evan.png",
+   "clip_speed": 1,
+   "animation": {
+    "frames": 49
+   }
+  },
+  {
+   "id": "p004b",
+   "prompt": "Evan dances in a neon rainstorm, surrounded by glowing lights and moving figures, with a crowd of glowing figures dancing in the rain around him. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.",
+   "negative_prompt": "",
+   "seed": 1004,
+   "tts_text": "",
+   "speed": 1,
+   "lora": "",
+   "silence_seconds": 2.04,
+   "animate": true,
+   "motion_prompt": "Evan spins in place, camera circles him in a slow dolly orbit.",
+   "depends_on": "p004a",
+   "clip_speed": 1,
+   "animation": {
+    "frames": 49
+   }
+  },
+  {
+   "id": "p005a",
+   "prompt": "Evan stands in a puddle of neon light, his silhouette glowing against the rain-soaked street, surrounded by reflections of the city's neon signs. Style: electric blue, neon pink, silver, black, white; 1980s retro future; digital with a film grain texture; 35 mm anamorphic, shallow depth of field.",
+   "negative_prompt": "",
+   "seed": 1005,
+   "tts_text": "",
+   "speed": 1,
+   "lora": "",
+   "silence_seconds": 1.64,
+   "animate": true,
+   "motion_prompt": "Evan spins slowly, the camera orbits him with a dolly movement, capturing the motion of rain and light.",
+   "depends_on": "p004b",
+   "clip_speed": 1,
+   "animation": {
+    "frames": 41
+   }
+  }
+ ]
+}

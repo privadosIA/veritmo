@@ -1,0 +1,255 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"syscall"
+	"time"
+
+	"veritmo/internal/launcher"
+	"veritmo/internal/platform/proc"
+	"veritmo/internal/server"
+	srvmodels "veritmo/internal/server/models"
+	"veritmo/internal/setup"
+)
+
+// runSetup implements `veritmo setup`: a local page, opened in the browser, that tells the machine's tier before anything is downloaded and then
+// installs what the person chooses (spec setup-wizard).
+func runSetup(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("setup", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	dir := fs.String("dir", "", "Install folder the page starts with (default: Veritmo in your home folder)")
+	port := fs.Int("port", 0, "Port of the page on 127.0.0.1 (0: a free one)")
+	noBrowser := fs.Bool("no-browser", false, "Do not open the browser: print the address (for a machine reached through SSH, with a tunnel)")
+	lang := fs.String("lang", "", "Language of the page: es or en (default: the browser's)")
+	manifestPath := fs.String("manifest", "", "A components.json to install from, instead of the release components.lock names (an offline install)")
+	modelsDir := fs.String("models-dir", os.Getenv("VERITMO_MODELS_DIR"), "A folder of models on this machine used as a local store: what is in it is not downloaded again, and what is downloaded is kept in it (also VERITMO_MODELS_DIR)")
+	modelsMirror := fs.String("models-mirror", os.Getenv("VERITMO_MODELS_MIRROR"), "Address of a server of your own with the model files (<address>/<file name>): each one is asked there first and downloaded from its own address if it is not there (also VERITMO_MODELS_MIRROR)")
+	mirrorToken := fs.String("models-mirror-token", os.Getenv("VERITMO_MODELS_MIRROR_TOKEN"), "Access token of the mirror, if it asks for one: sent to the mirror and to no other address (better as VERITMO_MODELS_MIRROR_TOKEN than here: a command line can be seen by other programs)")
+	status := fs.Bool("status", false, "Say which installs are running now (in --dir, or everywhere without it) and exit")
+	cancelRun := fs.Bool("cancel", false, "Cancel the installs that are running (the one in --dir, or all without it) and exit: what was downloaded stays")
+	uninstall := fs.Bool("uninstall", false, "Open the page on the removal of the install in --dir (what the Uninstall button of Windows' list of apps runs)")
+	uninstallRun := fs.String("uninstall-run", "", "Internal: the job file of an uninstall started from the dashboard; waits for the server to stop, removes and writes last-uninstall.json")
+	lockPath := fs.String("lock", "", "The components.lock to read (default: the one next to this program)")
+	unattended := fs.Bool("unattended", false, "Install without the page (over SSH, in a container): the essential package by default, or what --features, --backend and --dir say; exit 0 done, 1 stopped (run it again to resume), 2 cannot be done as asked")
+	features := fs.String("features", "essential", "With --unattended: essential, all (everything the machine supports) or ids of the capability table separated by commas (pictures.sd15,music.acestep)")
+	backend := fs.String("backend", "auto", "With --unattended: where the engines run: auto, cuda, vulkan, metal or cpu")
+	binaries := fs.Bool("binaries", false, "With --unattended: install the ready-made programs (the default)")
+	build := fs.Bool("build", false, "With --unattended: do not install the engines, print the commands that build them")
+	serverOnly := fs.Bool("server-only", false, "With --unattended: install the server and its engines without the dashboard (the server does not serve it and the install opens on its management page)")
+	shareModels := fs.String("share-models", "", "With --unattended: a folder outside the install folder (a mount shared with other installs) where the models are kept: models/ becomes a link to it before anything is downloaded, and the room for the models is looked for there")
+	acceptLicence := fs.String("accept-licence", "", "With --unattended: licences with conditions you accept, separated by commas (stability-community for Stable Fast 3D)")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if *lang != "" && *lang != "es" && *lang != "en" {
+		fmt.Fprintln(stderr, "fatal: --lang is es or en")
+		return 2
+	}
+	if *binaries && *build {
+		fmt.Fprintln(stderr, "fatal: --binaries and --build exclude each other")
+		return 2
+	}
+	if !*unattended {
+		for _, name := range []string{"features", "backend", "binaries", "build", "accept-licence", "share-models", "server-only"} {
+			set := false
+			fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
+			if set {
+				fmt.Fprintf(stderr, "fatal: --%s only goes with --unattended\n", name)
+				return 2
+			}
+		}
+	}
+	if *uninstallRun != "" {
+		if err := setup.RunUninstallJob(context.Background(), *uninstallRun); err != nil {
+			fmt.Fprintf(stderr, "uninstall: %v\n", err)
+			return 1
+		}
+		return 0
+	}
+	if *status || *cancelRun {
+		return setupActive(*dir, *status, stdout, stderr)
+	}
+	binary, err := os.Executable()
+	if err != nil {
+		fmt.Fprintf(stderr, "fatal: cannot tell which program this is: %v\n", err)
+		return 1
+	}
+	installDir := *dir
+	if installDir == "" {
+		installDir = setup.DefaultInstallDir()
+	}
+	if *uninstall {
+		if _, ok := setup.LoadRecord(installDir); !ok {
+			// nothing is installed there (it was removed by hand, or it is an entry that was left behind): the entry of Windows' list of apps goes away too
+			_ = launcher.UnregisterUninstall(launcher.Options{System: runtime.GOOS})
+			fmt.Fprintf(stdout, "There is no install of Veritmo in %s: there is nothing to remove.\n", installDir)
+			return 0
+		}
+	}
+	// another setup is already installing in that folder: its page is the one to use, not a second one that could not install there
+	if a, ok := setup.ActiveIn(installDir); ok && a.URL != "" {
+		page := a.URL + "/?t=" + a.Token
+		fmt.Fprintf(stdout, "An install is already running in %s (pid %d).\nIts page: %s\nTo stop it: veritmo setup --cancel --dir %q\n", a.Dir, a.PID, page, a.Dir)
+		if !*noBrowser {
+			if err := openBrowser(page); err != nil {
+				fmt.Fprintf(stderr, "could not open the browser (%v): open the address above yourself\n", err)
+			}
+		}
+		return 0
+	}
+	srv, err := newSetupServer(setupServerOptions{
+		Binary: binary, Lock: *lockPath, ManifestPath: *manifestPath, ModelsDir: *modelsDir, ModelsMirror: *modelsMirror, MirrorToken: *mirrorToken,
+		Dir: installDir, Lang: *lang,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "fatal: %v\n", err)
+		return 1
+	}
+	if *unattended {
+		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+		defer stop()
+		var accepted []string
+		for _, id := range strings.Split(*acceptLicence, ",") {
+			if id = strings.TrimSpace(id); id != "" {
+				accepted = append(accepted, id)
+			}
+		}
+		l := *lang
+		if l == "" && strings.HasPrefix(os.Getenv("LANG"), "es") {
+			l = "es"
+		}
+		err := srv.RunUnattended(ctx, setup.UnattendedOptions{Dir: installDir, Features: *features, Backend: *backend, Build: *build, Accepted: accepted, ShareModels: *shareModels, ServerOnly: *serverOnly, Lang: l}, stdout)
+		if err != nil {
+			fmt.Fprintf(stderr, "fatal: %v\n", err)
+			var ee *setup.ExitError
+			if errors.As(err, &ee) {
+				return ee.Code
+			}
+			return 1
+		}
+		fmt.Fprintf(stdout, "To start it: veritmo open --dir %q\n", installDir)
+		return 0
+	}
+	// started from the list of apps or an icon, Windows opens a console for this program: it is hidden (and goes with the program when it ends). A terminal that
+	// the person opened is never touched.
+	proc.HideOwnConsole()
+	url, serve, shutdown, err := srv.Listen(*port)
+	if err != nil {
+		fmt.Fprintf(stderr, "fatal: cannot listen on 127.0.0.1: %v\n", err)
+		return 1
+	}
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	errc := make(chan error, 1)
+	go func() { errc <- serve() }()
+
+	fmt.Fprintln(stdout, "Veritmo setup: nothing is downloaded or written until you confirm it on the page.")
+	if *uninstall {
+		url += "&view=uninstall"
+	}
+	fmt.Fprintf(stdout, "Open %s\n", url)
+	if !*noBrowser {
+		if err := openBrowser(url); err != nil {
+			fmt.Fprintf(stderr, "could not open the browser (%v): open the address above yourself\n", err)
+		}
+	}
+	select {
+	case <-srv.Done():
+	case <-ctx.Done():
+	case err := <-errc:
+		if err != nil {
+			fmt.Fprintf(stderr, "fatal: %v\n", err)
+			return 1
+		}
+	}
+	sctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	_ = shutdown(sctx)
+	return 0
+}
+
+// openBrowser opens url in the default browser of the system.
+func openBrowser(url string) error {
+	var cmd *exec.Cmd
+	switch runtime.GOOS {
+	case "darwin":
+		cmd = exec.Command("open", url)
+	case "windows":
+		cmd = exec.Command("rundll32", "url.dll,FileProtocolHandler", url)
+	default:
+		cmd = exec.Command("xdg-open", url)
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	go func() { _ = cmd.Wait() }()
+	return nil
+}
+
+// setupCatalog gives the setup the part of the model catalog it reads (the setup does not import the server).
+func setupCatalog() []setup.Model {
+	var out []setup.Model
+	for _, e := range server.Catalog() {
+		m := setup.Model{ID: e.ID, Name: e.Name, SizeBytes: e.SizeBytes, Licence: e.Licence, RequiresToken: e.RequiresToken}
+		// the folder the server looks in for this kind of model (models/music, models/video…): the files go there, not all in models/
+		if k, ok := srvmodels.FindKind(e.Kind); ok {
+			m.Dest = filepath.ToSlash(k.Dir)
+		}
+		for _, f := range e.Files {
+			mf := setup.ModelFile{Name: f.Name, URL: f.URL, Convert: f.Convert, Size: f.Size, SHA256: f.SHA256}
+			if len(e.Files) == 1 && f.Convert == "" && mf.Size == 0 {
+				mf.Size = e.SizeBytes // a model of one file: the catalog's size is the file's
+			}
+			m.Files = append(m.Files, mf)
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// setupActive implements `veritmo setup --status` and `--cancel`: the installs that run now, found by the notes they leave (not by the page, which may be
+// closed), and the way to stop them from the terminal. dir limits it to one folder.
+func setupActive(dir string, statusOnly bool, stdout, stderr io.Writer) int {
+	var list []setup.Active
+	if dir != "" {
+		if a, ok := setup.ActiveIn(dir); ok {
+			list = append(list, a)
+		}
+	} else {
+		list = setup.Actives()
+	}
+	if len(list) == 0 {
+		fmt.Fprintln(stdout, "No install is running.")
+		return 0
+	}
+	code := 0
+	for _, a := range list {
+		fmt.Fprintf(stdout, "Running: %s (pid %d, since %s)\n", a.Dir, a.PID, a.At)
+		if a.URL != "" {
+			fmt.Fprintf(stdout, "  Its page: %s/?t=%s\n", a.URL, a.Token)
+		}
+		if statusOnly {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		err := setup.CancelActive(ctx, a)
+		cancel()
+		if err != nil {
+			fmt.Fprintf(stderr, "  could not cancel it: %v\n", err)
+			code = 1
+			continue
+		}
+		fmt.Fprintln(stdout, "  Cancelled: what was downloaded stays, and installing again goes on from there.")
+	}
+	return code
+}

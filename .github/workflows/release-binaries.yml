@@ -1,0 +1,117 @@
+name: Release binaries
+
+# A tag like v0.1.0 builds the program for each system, packs it with the dashboard and attaches the archives to the GitHub release, so a
+# person who has nothing installed (no Go, no Node) downloads one file, unpacks it and runs `veritmo setup`. See docs/RELEASING.md.
+#
+#   veritmo-<version>-linux-x64.tar.gz      veritmo-<version>-macos-arm64.tar.gz      veritmo-<version>-windows-x64.zip
+#       the normal ones: the program, the dashboard and the programs of the components release that components.lock names (in components/),
+#       so `veritmo setup` installs them with no download of programs;
+#   veritmo-<version>-linux-x64-build.tar.gz (and macos-arm64, windows-x64)
+#       for building the programs yourself: the scripts and the list of what to install, no programs;
+#   + one .sha256 file for each and SHA256SUMS
+#
+# One job on Linux does it all: the Go build is cross-compiled without CGO (the SQLite driver is pure Go), and the dashboard is built once
+# (scripts/build-dashboard.sh, from the commit of web/DASHBOARD_COMMIT, with the guard that refuses a checkout with other dashboards or the compression service) and shared by the
+# three archives. The release notes are the section of CHANGELOG.md of that version.
+#
+# Run by hand ("Run workflow") it builds and packs everything and publishes nothing: the archives are left as the artifact
+# `release-archives`, to try them before tagging. Runs only in the public repository on GitHub;
+# in the Gitea of the house this file does nothing (the trial there is .gitea/workflows/release-binaries.yml).
+#
+# dashboards-labs is a repository of its own: if it is private, give this repository a secret DASHBOARDS_READ_TOKEN that can read it.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write   # to create the release and attach the archives to it
+
+jobs:
+  binaries:
+    if: github.repository == 'privadosIA/veritmo'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      # a tag is the version; by hand it is a name that cannot be mistaken for a release
+      VERITMO_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.0.0-run{0}', github.run_number) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: The pinned commit of the dashboard
+        id: pin
+        run: echo "commit=$(tr -d '[:space:]' < web/DASHBOARD_COMMIT)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: privadosIA/dashboards-labs
+          ref: ${{ steps.pin.outputs.commit }}
+          path: dashboards-labs
+          token: ${{ secrets.DASHBOARDS_READ_TOKEN || github.token }}
+
+      - name: Build the dashboard (and check it)
+        run: bash scripts/build-dashboard.sh --src dashboards-labs --out dist/bundle
+
+      # The components release this version was tested with (components.lock): its programs go inside the archives that carry them. A tag needs one:
+      # without it `veritmo setup` would have nothing to install. By hand it is optional (then only the archives for building are made).
+      - name: The components release of components.lock
+        id: lock
+        run: |
+          tag="$(grep -E '^components-[0-9]{4}\.[0-9]{2}\.[0-9]+ [0-9a-f]{64}$' components.lock | cut -d' ' -f1 || true)"
+          if [[ -z "$tag" && "$GITHUB_REF_TYPE" == tag ]]; then
+            echo "components.lock names no components release: make one first (docs/RELEASING.md, Components releases) and record it with scripts/lock-components.sh" >&2
+            exit 1
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Download its programs (SHA-256 checked)
+        if: steps.lock.outputs.tag != ''
+        run: |
+          set -euo pipefail
+          for target in "linux x64" "macos arm64" "windows x64"; do
+            set -- $target
+            bash scripts/fetch-components.sh "${{ steps.lock.outputs.tag }}" dist/components --system "$1" --arch "$2"
+          done
+
+      # Two archives for each system: the one with the programs inside (the normal one) and the one for building them yourself.
+      - name: Pack the archives
+        run: |
+          set -euo pipefail
+          for target in "linux x64" "macos arm64" "windows x64"; do
+            set -- $target
+            if [[ -n "${{ steps.lock.outputs.tag }}" ]]; then
+              bash scripts/package-release.sh --system "$1" --arch "$2" --web dist/bundle/web --out dist/release --version "$VERITMO_VERSION" --components dist/components
+            fi
+            bash scripts/package-release.sh --system "$1" --arch "$2" --web dist/bundle/web --out dist/release --version "$VERITMO_VERSION" --flavor build
+          done
+          (cd dist/release && cat ./*.sha256 > SHA256SUMS)
+          ls -l dist/release
+          # a release asset cannot be larger than 2 GiB
+          find dist/release -type f -size +2000M -print | grep . && { echo "an archive is larger than the 2 GiB GitHub allows" >&2; exit 1; } || true
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-archives
+          path: dist/release
+          if-no-files-found: error
+
+      # Only a tag publishes. The notes are the section of this version in CHANGELOG.md; without one, GitHub writes them from the commits.
+      - name: GitHub release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          v="${VERITMO_VERSION#v}"
+          awk -v v="$v" '$0 ~ "^## \\["v"\\]" {p=1; next} p && /^## \[/ {exit} p' CHANGELOG.md > notes.md
+          if [[ -s notes.md ]]; then notes=(--notes-file notes.md); else notes=(--generate-notes); fi
+          gh release create "$VERITMO_VERSION" dist/release/* --title "Veritmo $v" "${notes[@]}"

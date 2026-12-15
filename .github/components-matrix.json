@@ -1,0 +1,161 @@
+{
+ "engines": [
+  {
+   "id": "sd",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "cuda"
+  },
+  {
+   "id": "sd",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "vulkan"
+  },
+  {
+   "id": "sd",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "cpu"
+  },
+  {
+   "id": "sd",
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64",
+   "variant": "cuda"
+  },
+  {
+   "id": "sd",
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64",
+   "variant": "vulkan"
+  },
+  {
+   "id": "sd",
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64",
+   "variant": "cpu"
+  },
+  {
+   "id": "sd",
+   "os": "macos-15",
+   "system": "macos",
+   "arch": "arm64",
+   "variant": "metal"
+  },
+  {
+   "id": "acestep",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "cuda"
+  },
+  {
+   "id": "acestep",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "vulkan"
+  },
+  {
+   "id": "acestep",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "cpu"
+  },
+  {
+   "id": "acestep",
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64",
+   "variant": "cuda"
+  },
+  {
+   "id": "acestep",
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64",
+   "variant": "vulkan"
+  },
+  {
+   "id": "acestep",
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64",
+   "variant": "cpu"
+  },
+  {
+   "id": "acestep",
+   "os": "macos-15",
+   "system": "macos",
+   "arch": "arm64",
+   "variant": "metal"
+  },
+  {
+   "id": "whisper-cli",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "cpu"
+  },
+  {
+   "id": "whisper-cli",
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64",
+   "variant": "cpu"
+  },
+  {
+   "id": "whisper-cli",
+   "os": "macos-15",
+   "system": "macos",
+   "arch": "arm64",
+   "variant": "cpu"
+  },
+  {
+   "id": "demucs",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "cpu"
+  },
+  {
+   "id": "demucs",
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64",
+   "variant": "cpu"
+  },
+  {
+   "id": "demucs",
+   "os": "macos-15",
+   "system": "macos",
+   "arch": "arm64",
+   "variant": "cpu"
+  }
+ ],
+ "services": [
+  {
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64"
+  },
+  {
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64"
+  },
+  {
+   "os": "macos-15",
+   "system": "macos",
+   "arch": "arm64"
+  }
+ ]
+}

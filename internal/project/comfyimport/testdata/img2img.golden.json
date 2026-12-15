@@ -1,0 +1,46 @@
+{
+  "scene": {
+    "id": "scene-1",
+    "prompt": "the same cat as an oil painting",
+    "negative_prompt": "photo",
+    "seed": 7,
+    "tts_text": "",
+    "speed": 0,
+    "lora": "",
+    "strength": 0.6,
+    "render": {
+      "steps": 25,
+      "cfg_scale": 7
+    }
+  },
+  "defaults": {
+    "model": "dreamshaper_8.safetensors",
+    "voice": "",
+    "resolution": "",
+    "sampler": "euler_a",
+    "steps": 25,
+    "fps": 0,
+    "subject_prompt": "",
+    "negative_prompt": "",
+    "lora_model_dir": ""
+  },
+  "kind": "picture",
+  "models": [
+    {
+      "role": "checkpoint",
+      "file": "dreamshaper_8.safetensors",
+      "folder": "checkpoints"
+    }
+  ],
+  "inputs": [
+    {
+      "role": "init_image",
+      "name": "cat.png"
+    }
+  ],
+  "report": [
+    "scheduler \"normal\" is not applied: Veritmo has no scheduler setting",
+    "the size follows the input picture: the graph does not give one"
+  ],
+  "differs": false
+}

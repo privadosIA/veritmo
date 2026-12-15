@@ -1,0 +1,25 @@
+{
+  "as_of": "2026-12-12",
+  "note": "USD per million tokens. Only the models whose price is known are listed; a remote model that is not here is recorded without a cost and listed as 'sin precio' until a price is set in Settings (PUT /api/usage/prices). Check the figures against the provider's pricing page: they change.",
+  "models": [
+    {"provider": "openai", "model": "gpt-4.1", "input": 2.00, "cached_input": 0.50, "output": 8.00, "source": "https://openai.com/api/pricing/"},
+    {"provider": "openai", "model": "gpt-4.1-mini", "input": 0.40, "cached_input": 0.10, "output": 1.60, "source": "https://openai.com/api/pricing/"},
+    {"provider": "openai", "model": "gpt-4.1-nano", "input": 0.10, "cached_input": 0.025, "output": 0.40, "source": "https://openai.com/api/pricing/"},
+    {"provider": "openai", "model": "gpt-4o", "input": 2.50, "cached_input": 1.25, "output": 10.00, "source": "https://openai.com/api/pricing/"},
+    {"provider": "openai", "model": "gpt-4o-mini", "input": 0.15, "cached_input": 0.075, "output": 0.60, "source": "https://openai.com/api/pricing/"},
+    {"provider": "gemini", "model": "gemini-4-carbon", "input": 4.00, "cached_input": 0.20, "output": 20.00, "source": "https://aistudio.google.com/docs/pricing"},
+    {"provider": "gemini", "model": "gemini-4-neon", "input": 3.00, "cached_input": 0.15, "output": 15.00, "source": "https://aistudio.google.com/docs/pricing"},
+    {"provider": "gemini", "model": "gemini-4-hydrogen", "input": 1.50, "cached_input": 0.075, "output": 7.50, "source": "https://aistudio.google.com/docs/pricing"},
+    {"provider": "gemini", "model": "gemini-3.8-flash", "input": 0.75, "cached_input": 0.075, "output": 3.75, "until": "2026-12-31", "then": {"input": 1.50, "cached_input": 0.15, "output": 7.50}, "source": "https://aistudio.google.com/docs/pricing"},
+    {"provider": "gemini", "model": "gemini-2.5-pro", "input": 1.25, "cached_input": 0.31, "output": 10.00, "source": "https://ai.google.dev/gemini-api/docs/pricing"},
+    {"provider": "gemini", "model": "gemini-2.5-flash", "input": 0.30, "cached_input": 0.075, "output": 2.50, "source": "https://ai.google.dev/gemini-api/docs/pricing"},
+    {"provider": "gemini", "model": "gemini-2.5-flash-lite", "input": 0.10, "cached_input": 0.025, "output": 0.40, "source": "https://ai.google.dev/gemini-api/docs/pricing"},
+    {"provider": "anthropic", "model": "claude-opus-5-5", "input": 4.00, "cached_input": 0.20, "output": 20.00, "source": "https://platform.claude.com/docs/en/about-claude/pricing"},
+    {"provider": "anthropic", "model": "claude-sonnet-5-5", "input": 2.00, "cached_input": 0.10, "output": 10.00, "source": "https://platform.claude.com/docs/en/about-claude/pricing"},
+    {"provider": "openrouter", "model": "claude-opus-5.5", "input": 4.00, "cached_input": 0.20, "output": 20.00, "source": "https://platform.claude.com/docs/en/about-claude/pricing"},
+    {"provider": "openrouter", "model": "claude-sonnet-5.5", "input": 2.00, "cached_input": 0.10, "output": 10.00, "source": "https://platform.claude.com/docs/en/about-claude/pricing"},
+    {"provider": "anthropic", "model": "claude-sonnet-4-5", "input": 3.00, "cached_input": 0.30, "output": 15.00, "source": "https://www.anthropic.com/pricing"},
+    {"provider": "anthropic", "model": "claude-haiku-4-5", "input": 1.00, "cached_input": 0.10, "output": 5.00, "source": "https://www.anthropic.com/pricing"},
+    {"provider": "anthropic", "model": "claude-opus-4-5", "input": 5.00, "cached_input": 0.50, "output": 25.00, "source": "https://www.anthropic.com/pricing"}
+  ]
+}

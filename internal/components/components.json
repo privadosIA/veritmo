@@ -1,0 +1,1261 @@
+{
+  "release": "",
+  "components": [
+    {
+      "id": "sd",
+      "engine": "sd",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cuda",
+      "cuda_archs": ["75", "80", "86", "89", "120"],
+      "version": "7867f6da4af741d4d9d5fbd6c7f1197dfb8c6e39",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/stable-diffusion.cpp.txt"
+      },
+      "includes": [
+        {
+          "name": "libcudart.so.12",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "libcublas.so.12",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "libcublasLt.so.12",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        }
+      ],
+      "evidence": "measured"
+    },
+    {
+      "id": "sd",
+      "engine": "sd",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "7867f6da4af741d4d9d5fbd6c7f1197dfb8c6e39",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/stable-diffusion.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "sd",
+      "engine": "sd",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cuda",
+      "cuda_archs": ["75", "80", "86", "89", "120"],
+      "version": "7867f6da4af741d4d9d5fbd6c7f1197dfb8c6e39",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/stable-diffusion.cpp.txt"
+      },
+      "includes": [
+        {
+          "name": "cudart64_12.dll",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "cublas64_12.dll",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "cublasLt64_12.dll",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "sd",
+      "engine": "sd",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "7867f6da4af741d4d9d5fbd6c7f1197dfb8c6e39",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/stable-diffusion.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "sd",
+      "engine": "sd",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "metal",
+      "version": "7867f6da4af741d4d9d5fbd6c7f1197dfb8c6e39",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/stable-diffusion.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "acestep",
+      "engine": "acestep",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cuda",
+      "cuda_archs": ["75", "80", "86", "89", "120"],
+      "version": "d881ad2c080bac65cc73cb3bbcc831f79462b98b",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/acestep.cpp.txt"
+      },
+      "includes": [
+        {
+          "name": "libcudart.so.12",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "libcublas.so.12",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "libcublasLt.so.12",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        }
+      ],
+      "evidence": "measured"
+    },
+    {
+      "id": "acestep",
+      "engine": "acestep",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cuda",
+      "cuda_archs": ["75", "80", "86", "89", "120"],
+      "version": "d881ad2c080bac65cc73cb3bbcc831f79462b98b",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/acestep.cpp.txt"
+      },
+      "includes": [
+        {
+          "name": "cudart64_12.dll",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "cublas64_12.dll",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "cublasLt64_12.dll",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "sd",
+      "engine": "sd",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "vulkan",
+      "version": "7867f6da4af741d4d9d5fbd6c7f1197dfb8c6e39",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/stable-diffusion.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "acestep",
+      "engine": "acestep",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "vulkan",
+      "version": "d881ad2c080bac65cc73cb3bbcc831f79462b98b",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/acestep.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "acestep",
+      "engine": "acestep",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "d881ad2c080bac65cc73cb3bbcc831f79462b98b",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/acestep.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "sd",
+      "engine": "sd",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "vulkan",
+      "version": "7867f6da4af741d4d9d5fbd6c7f1197dfb8c6e39",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/stable-diffusion.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "acestep",
+      "engine": "acestep",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "vulkan",
+      "version": "d881ad2c080bac65cc73cb3bbcc831f79462b98b",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/acestep.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "acestep",
+      "engine": "acestep",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "d881ad2c080bac65cc73cb3bbcc831f79462b98b",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/acestep.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "acestep",
+      "engine": "acestep",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "metal",
+      "version": "d881ad2c080bac65cc73cb3bbcc831f79462b98b",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/acestep.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "whisper-cli",
+      "engine": "whisper",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "231638a0717b7822784297e5980965ffcec05810",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/whisper.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "whisper-cli",
+      "engine": "whisper",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "231638a0717b7822784297e5980965ffcec05810",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/whisper.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "whisper-cli",
+      "engine": "whisper",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "cpu",
+      "version": "231638a0717b7822784297e5980965ffcec05810",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/whisper.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "demucs",
+      "engine": "demucs",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "4edae497a114de1ccb17ac9b4a2b8fc0144714d7",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/demucs.cpp.txt"
+      },
+      "includes": [
+        {
+          "name": "Eigen (header-only)",
+          "licence": "MPL-2.0"
+        },
+        {
+          "name": "libnyquist",
+          "licence": "BSD-2-Clause"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "demucs",
+      "engine": "demucs",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "4edae497a114de1ccb17ac9b4a2b8fc0144714d7",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/demucs.cpp.txt"
+      },
+      "includes": [
+        {
+          "name": "Eigen (header-only)",
+          "licence": "MPL-2.0"
+        },
+        {
+          "name": "libnyquist",
+          "licence": "BSD-2-Clause"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "demucs",
+      "engine": "demucs",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "cpu",
+      "version": "4edae497a114de1ccb17ac9b4a2b8fc0144714d7",
+      "origin": "built",
+      "licence": {
+        "spdx": "MIT",
+        "notice": "LICENSES/demucs.cpp.txt"
+      },
+      "includes": [
+        {
+          "name": "Eigen (header-only)",
+          "licence": "MPL-2.0"
+        },
+        {
+          "name": "libnyquist",
+          "licence": "BSD-2-Clause"
+        },
+        {
+          "name": "LLVM OpenMP runtime (libomp, linked statically)",
+          "licence": "Apache-2.0 WITH LLVM-exception"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "heartmula",
+      "engine": "dotnet-torch",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "managed",
+      "version": "dotnet/heartmula",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/heartmula.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "heartmula",
+      "engine": "dotnet-torch",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "managed",
+      "version": "dotnet/heartmula",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/heartmula.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "heartmula",
+      "engine": "dotnet-torch",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "managed",
+      "version": "dotnet/heartmula",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/heartmula.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "diffrhythm2",
+      "engine": "dotnet-torch",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "managed",
+      "version": "dotnet/diffrhythm2",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/diffrhythm2.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "diffrhythm2",
+      "engine": "dotnet-torch",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "managed",
+      "version": "dotnet/diffrhythm2",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/diffrhythm2.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "diffrhythm2",
+      "engine": "dotnet-torch",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "managed",
+      "version": "dotnet/diffrhythm2",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/diffrhythm2.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "lionclap",
+      "engine": "dotnet-torch",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "managed",
+      "version": "dotnet/lion-clap",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/lionclap.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "lionclap",
+      "engine": "dotnet-torch",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "managed",
+      "version": "dotnet/lion-clap",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/lionclap.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "lionclap",
+      "engine": "dotnet-torch",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "managed",
+      "version": "dotnet/lion-clap",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/lionclap.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "triposr",
+      "engine": "dotnet-torch",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "managed",
+      "version": "dotnet/triposr",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/triposr.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "triposr",
+      "engine": "dotnet-torch",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "managed",
+      "version": "dotnet/triposr",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/triposr.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "triposr",
+      "engine": "dotnet-torch",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "managed",
+      "version": "dotnet/triposr",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/triposr.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "libtorch",
+      "engine": "dotnet-torch",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "2.10.0",
+      "origin": "nuget",
+      "via": "TorchSharp-cpu 0.107.0",
+      "licence": {
+        "spdx": "BSD-3-Clause"
+      },
+      "packages": [
+        {
+          "id": "libtorch-cpu-linux-x64",
+          "version": "2.10.0",
+          "sha512": "XjuaFwqqvwstyeUWyz/xtfhODesmagoPKO7T0VRmiW+r0pJwsXB/vHydA7it9xge36PSXW1qLyRRzvM3J8i9UA==",
+          "size": 128200806
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "libtorch",
+      "engine": "dotnet-torch",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "2.10.0",
+      "origin": "nuget",
+      "via": "TorchSharp-cpu 0.107.0",
+      "licence": {
+        "spdx": "BSD-3-Clause"
+      },
+      "packages": [
+        {
+          "id": "libtorch-cpu-win-x64",
+          "version": "2.10.0",
+          "sha512": "qvrEe8b8U1SPnsqShWgJ9gE/UfzFiq+QRPJdAegxwtEBgL/jZPQPvKAhqYkpEe5kb6AXCi840KDqvDaHQuAqEA==",
+          "size": 79854046
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "libtorch",
+      "engine": "dotnet-torch",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "cpu",
+      "version": "2.10.0",
+      "origin": "nuget",
+      "via": "TorchSharp-cpu 0.107.0",
+      "licence": {
+        "spdx": "BSD-3-Clause"
+      },
+      "packages": [
+        {
+          "id": "libtorch-cpu-osx-arm64",
+          "version": "2.10.0",
+          "sha512": "njbW4NbjnO3UYsZymJA5EA8kvFQZveW2rVS07QinYOxxgs6hyZFTI82zBDt0ix1yRRCZ+v+fm+pHXG37WKjyhA==",
+          "size": 56910439
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "libtorch",
+      "engine": "dotnet-torch",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cuda",
+      "version": "2.10.0",
+      "origin": "nuget",
+      "via": "TorchSharp-cuda-linux 0.107.0",
+      "licence": {
+        "spdx": "BSD-3-Clause"
+      },
+      "packages": [
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part1",
+          "version": "2.10.0",
+          "sha512": "+eyLiqtFM64mVhej+dMIElrFLqAldvlvbqhzMliAsj6GJyBwbMWLXxB5UhCbNC3k2y5STxSbgEEtEVmXddjhzQ==",
+          "size": 209641478
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part2-fragment1",
+          "version": "2.10.0",
+          "sha512": "GMbi79PWX/IHpsw8yYD95WXqqPhmHrf2Oy8T3k9mfwAl4NlVCG8qkKy2Lb5rMdBe4G5HFlulNt+rekg9JXwrtQ==",
+          "size": 42375019
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part2-primary",
+          "version": "2.10.0",
+          "sha512": "VnGbPJHmoebMsPwuX9pqa9NLAFPWxd4jeqpHfjHG2tryoDGr0GxrQoER53tTaXbWJPK6IhHBvr+h9f3KuTDtdA==",
+          "size": 76885619
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part3-fragment1",
+          "version": "2.10.0",
+          "sha512": "TwpxhTIeQZmpAAT3GC16qKn/EaH1h1fi4vFwYdloWNSMcyv78JF3vD9ABI91eXoBhm/i93nJQthBIQLNoxSNZQ==",
+          "size": 230107222
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part3-fragment2",
+          "version": "2.10.0",
+          "sha512": "x/8qd91k2oqJClnbBzM1xBzaqby6rZO9t1w85DIJnW1RcmoIiLtXutWjRo58tqrYO/VLTurqCaHF6i5se+W4RQ==",
+          "size": 210883908
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part3-fragment3",
+          "version": "2.10.0",
+          "sha512": "n9g4rRs/NSSMW2aRDpW0NP7cKGc5aK9DTEySFP5oJdMw981v2Rj4otXyjYGb8NDCTSUs85B1HFJ6I5750VJTlA==",
+          "size": 231842522
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part3-fragment4",
+          "version": "2.10.0",
+          "sha512": "Q8dXDBZAjZ2ss1/HTM0daT4ceCE0IwtgXzguEGE7Nm2xnblYJMOehJZkX9RMyNhzN2gM2Kba2W1SIs71v4uaRA==",
+          "size": 230550993
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part3-fragment5",
+          "version": "2.10.0",
+          "sha512": "nkeUT0G2gqYTpGT80CbAXzGkTdcvlRhzKY3BPagzH4aOsaHJKEOvqn82fMDrce6w4TvAVncRH5XgDwnEbngFiw==",
+          "size": 194094628
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part3-fragment6",
+          "version": "2.10.0",
+          "sha512": "+C4gqHAnfH+Td2FxHpvzeUBZBL6jCWrZwfn9iFGus/pKKsJAnkzO6RqWzWQPldNRTcJJpcVVl5LJXfvli6TlbA==",
+          "size": 104719086
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part3-primary",
+          "version": "2.10.0",
+          "sha512": "LpAt87k3dFIvT7DH/qTzs/1m4br5pKH0t4vhWEY21sbzakRyJiZEz8fUV7XmIR4OG4OBdjbqUJ2rSLqzRqwCwA==",
+          "size": 219638109
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part4-fragment1",
+          "version": "2.10.0",
+          "sha512": "Ys+bfQrMRIKIg3lOu50eQ8ZjrSRXZSNUg2AuWEqYXWOb6cHmMxvfSsnduPkmlvGR2xCrQ2L1d5eb3nOF7CcmiQ==",
+          "size": 198354065
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part4-primary",
+          "version": "2.10.0",
+          "sha512": "Cooy1Feca/p5nFGq43NjGf9aFeHiEH8+/F0SKBSAPlnlxa+Llo0dKzOayPb+3uyBpBdiypJpFRINmcdG8uGGcQ==",
+          "size": 168229499
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part5-fragment1",
+          "version": "2.10.0",
+          "sha512": "ilvQLXKqHToVma11yfJMQfSgLRe9cG4KxwJ8ZYfDshZi7OHrUnmMtGZrRhBLZwtl26v0CvEmXM/f1htWpepxNw==",
+          "size": 190692937
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part5-fragment2",
+          "version": "2.10.0",
+          "sha512": "5yijC2amF7MFbljUETylThWXEW33ul+9QQpDLluvddK0nLYgJmDH6IHy4VfQue46udrIZk59lkb4vYwy01f8fw==",
+          "size": 193180001
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part5-primary",
+          "version": "2.10.0",
+          "sha512": "DVUsJOZJw4wLT0XckW0TkRSqEEoc91pGZnJ+GkyoZg3tdR8fPmDQkZK1EUVjjvjPgKRIM1s4hmZ4lukaoYT56w==",
+          "size": 122075328
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part6",
+          "version": "2.10.0",
+          "sha512": "8KTYWc68UZgPbdLfWPj+1vXIjx5wzRJsN0+9uFgnmAdno7a4IRF6UW4GKTATo9BU6EasmeptPJMs8AcK6e60EA==",
+          "size": 196299767
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part7-fragment1",
+          "version": "2.10.0",
+          "sha512": "Cbqh6ypu9ihNkI9VHFRhIcLcDz4G+Eg6C6PPON2U+7NiqbAjbru+MvVbDUIU0+/A/Y5CsLa74U2dZSFjt1Ghgw==",
+          "size": 146684102
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part7-fragment2",
+          "version": "2.10.0",
+          "sha512": "6/6nrFPSRvzduADCQ7r1sEEy1gqMj6Q017uNsALZmgDqOpmm52jt+P7OTNJ1cPAIgSr767yirksRr/JfG7IEtQ==",
+          "size": 150613803
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part7-fragment3",
+          "version": "2.10.0",
+          "sha512": "mQlteApI7cDOJCyej66JGXAagl5HVMgGcDoE6r72UJz87lCw6S1ba9BXpRHjrm/2djIPvbXo1sHhI72jAjV1Sw==",
+          "size": 163116461
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part7-primary",
+          "version": "2.10.0",
+          "sha512": "QrxeIUCwixS3fDI5UJtxSRIBA3a9Xq44Ob44ssgaP1AB80WWrxo0akfYsqzt7ryQD4OBgHyvRX5LXvuX+gTWuA==",
+          "size": 83028400
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part8-fragment1",
+          "version": "2.10.0",
+          "sha512": "BaKKbb+a2uw0OM7L8sJMRPur59uMxCaJ+DFbiBLN0otj4SK+NRu4+kHO7/cCORzYbV3RZ1xQX0b0RXB/VGzc2Q==",
+          "size": 110181785
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part8-primary",
+          "version": "2.10.0",
+          "sha512": "xDgcgZ4KOufu+sIbQWfSofewm8J9/I6+bsKqNs6iFfx0FzuvjK1fIxcoW8D/0biz2604FiF5SLpMApVl+63TYA==",
+          "size": 177080022
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part9-fragment1",
+          "version": "2.10.0",
+          "sha512": "+11aD04YVrHDQky57esfNvmIOksYms4X3RAM7X4/KTqcdi5cP4YvEBHfMy8L5YzBq0aYxQC4eUA65D0Kux4eyg==",
+          "size": 100474863
+        },
+        {
+          "id": "libtorch-cuda-12.8-linux-x64-part9-primary",
+          "version": "2.10.0",
+          "sha512": "FZmMEsREGPIjhAjZdCBYrTSxW0cNb8rL4JkpkKQcd/IaA2z0jd3ailyxlDzJD1ZkZAgE8V4oDAL5Mfy6BthDkg==",
+          "size": 105603429
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "libtorch",
+      "engine": "dotnet-torch",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cuda",
+      "version": "2.10.0",
+      "origin": "nuget",
+      "via": "TorchSharp-cuda-windows 0.107.0",
+      "licence": {
+        "spdx": "BSD-3-Clause"
+      },
+      "packages": [
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part1",
+          "version": "2.10.0",
+          "sha512": "vkcEV1Cgp6vBCtoz/VhAJtS6opPzDLq8VVs2xmGE+isGChLy1P8tK0RSTaEsfm/6RidT+pIXPeH5lELa7oCJlA==",
+          "size": 175229346
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part10",
+          "version": "2.10.0",
+          "sha512": "ikM4GtlrVRyGeUegUyihDxCCMKy0JVqTsAfZNMxO7M3wLGXUf8n6O+nbS1BGwnD8qXJhVAyp0j/kV06Rorj7dw==",
+          "size": 157076018
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part2",
+          "version": "2.10.0",
+          "sha512": "aF/A0nQ+ZZfXf/WCtOPgs2ZhhlbLe9qG3STKDyFdzEPWO/GIbAmmclaPuBu5UvGs499iNpbda3IjjWS7OP2YWw==",
+          "size": 207103660
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part3-fragment1",
+          "version": "2.10.0",
+          "sha512": "6/UwnQHa8/qogE08k1ZPOJ8Ok8QUvKhkxe0+aE2OE9VbD56xm83kRTSSxnYt89RkslHD2O8vdOgTBmlCTyq0YQ==",
+          "size": 159289184
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part3-primary",
+          "version": "2.10.0",
+          "sha512": "0oQRtTRG8vTebVg1yhyOXN/ZPVemJS2C/fp8Weo0vay95FckqDlDaLuro/R4mKbXWZ4g9yvAmRq4OdjMiotfzQ==",
+          "size": 198707624
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part4",
+          "version": "2.10.0",
+          "sha512": "9+Jys09i35KAqCmGo9Lug32Alvoi3rCWSsLYsoRx2AA7e5P1KSUhn8KJS9rr9Dz6sRsNnB+bC3GezEZXLVG5kQ==",
+          "size": 195640459
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part5-fragment1",
+          "version": "2.10.0",
+          "sha512": "zAN5ALyqif0MI61o1oFwgVNB7IbmLIOLgLlq3cDhdG+Btth8Xj85nNs0xdaji8CfKrhtxEHPdpBuus6tRugVBA==",
+          "size": 228839059
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part5-fragment2",
+          "version": "2.10.0",
+          "sha512": "PhBW1F1ZyPvbsjCOwzqM/flHARMtcjoDSJdghpirhdSM1e2cHhd40trwm8l304D7WX5EF6NMMPNeCCzOBHJ7Uw==",
+          "size": 51713029
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part5-primary",
+          "version": "2.10.0",
+          "sha512": "t777/WuqDtiS3f70zT51688JUH2LrG+3XbZo9G2mrwURnMI/AvEtaNl6qtn8wRmvraKxDzkEwVjZHnVPsp3PeA==",
+          "size": 200757953
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part6",
+          "version": "2.10.0",
+          "sha512": "QPb7VyeaWe7oNwcgftlw7Zn1ZB8ucdFmCy+CjqQGVzhnUZlVrj2fRX+flKfTsHhHOr/APK7iJdHEbwaN3e36TA==",
+          "size": 169145604
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part7-fragment1",
+          "version": "2.10.0",
+          "sha512": "ctFkGfK5atP3O7CeKixVTp5b79pvC7sikrmIw+abc5Fe9tiDPP0vlI68ykdTZ/2Cuusnm/UCVo3nrVQaf4ltqg==",
+          "size": 60514694
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part7-primary",
+          "version": "2.10.0",
+          "sha512": "bXOGTK1yCWpEGtCdA2OkU5opLrdd9QM38XxqEAt/xoiUv5y4CXkqVdODwcnxhsYUnod1BjFgA4jS53yGBLMJzg==",
+          "size": 226072150
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part8",
+          "version": "2.10.0",
+          "sha512": "JodudPVosmhGbLS6s97XBrkw7lxmaqutKLCuOpgHWVEtWoWGG4Zv0hat/eoqHxBoqVh7M/1xy/Ta5hhy3DVdgA==",
+          "size": 233673724
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part9-fragment1",
+          "version": "2.10.0",
+          "sha512": "BJjAvEZ0/BRPy3ZqNk4MCvQkbQIj5fvnvA+l6NTi9mKj3ITY04WT1X57s4Ovmz4wvrXFxPrhdAXRr356ujG1PQ==",
+          "size": 232725696
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part9-fragment2",
+          "version": "2.10.0",
+          "sha512": "ttBj4M7WO2liz/PgvpMJwZI1hUcOXpZIVBSivMFinvtUfuHUB+i2BdNEY3lgyOEd5EGYAZugp0dNZcWfjsZ7pg==",
+          "size": 155453028
+        },
+        {
+          "id": "libtorch-cuda-12.8-win-x64-part9-primary",
+          "version": "2.10.0",
+          "sha512": "yR2zC/swEgf8A3Y6/PTMBTgoPvQx/dO5e2B7meJlKJvqBPcs4Uhk8IW0c/Sg9xXxE5vIq8UcXa+2XzAYm66gaw==",
+          "size": 201374319
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "piper",
+      "engine": "piper",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "2023.11.14-2",
+      "origin": "upstream",
+      "url": "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_linux_x86_64.tar.gz",
+      "sha256": "a50cb45f355b7af1f6d758c1b360717877ba0a398cc8cbe6d2a7a3a26e225992",
+      "size": 26460462,
+      "licence": {
+        "spdx": "MIT"
+      },
+      "includes": [
+        {
+          "name": "espeak-ng",
+          "licence": "GPL-3.0-or-later"
+        },
+        {
+          "name": "ONNX Runtime",
+          "licence": "MIT"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "piper",
+      "engine": "piper",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "2023.11.14-2",
+      "origin": "upstream",
+      "url": "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_windows_amd64.zip",
+      "sha256": "f3c58906402b24f3a96d92145f58acba6d86c9b5db896d207f78dc80811efcea",
+      "size": 22477236,
+      "licence": {
+        "spdx": "MIT"
+      },
+      "includes": [
+        {
+          "name": "espeak-ng",
+          "licence": "GPL-3.0-or-later"
+        },
+        {
+          "name": "ONNX Runtime",
+          "licence": "MIT"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "piper",
+      "engine": "piper",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "cpu",
+      "version": "2023.11.14-2",
+      "origin": "upstream",
+      "url": "https://github.com/rhasspy/piper/releases/download/2023.11.14-2/piper_macos_aarch64.tar.gz",
+      "sha256": "6b1eb03b3735946cb35216e063e7eebcc33a6bbf5dd96ec0217959bf1cdcb0cc",
+      "size": 19146957,
+      "licence": {
+        "spdx": "MIT"
+      },
+      "includes": [
+        {
+          "name": "espeak-ng",
+          "licence": "GPL-3.0-or-later"
+        },
+        {
+          "name": "ONNX Runtime",
+          "licence": "MIT"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "chrome",
+      "engine": "chrome",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "158.0.8127.36",
+      "origin": "upstream",
+      "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.36/linux64/chrome-linux64.zip",
+      "sha256": "dba9cc838e1ce269c33ea68170881127bd15d078fc3ca5891c90802819a4d7c7",
+      "size": 208062943,
+      "licence": {
+        "spdx": "LicenseRef-Chrome-for-Testing-Terms"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "chrome",
+      "engine": "chrome",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "158.0.8127.36",
+      "origin": "upstream",
+      "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.36/win64/chrome-win64.zip",
+      "sha256": "6a8ad290952cc612c7777ffb3eb62f345539a2a1a8d440cfac190c6d36b34d2c",
+      "size": 214927656,
+      "licence": {
+        "spdx": "LicenseRef-Chrome-for-Testing-Terms"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "chrome",
+      "engine": "chrome",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "cpu",
+      "version": "158.0.8127.36",
+      "origin": "upstream",
+      "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.36/mac-arm64/chrome-mac-arm64.zip",
+      "sha256": "b86d3b393def1f87d369b022abff0a51acb015d6fcb79ddfd1c379c9d72fbbe2",
+      "size": 200339070,
+      "licence": {
+        "spdx": "LicenseRef-Chrome-for-Testing-Terms"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "realesrgan",
+      "engine": "ncnn",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "vulkan",
+      "version": "v0.2.5.0 (20220424)",
+      "origin": "upstream",
+      "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-ubuntu.zip",
+      "sha256": "e5aa6eb131234b87c0c51f82b89390f5e3e642b7b70f2b9bbe95b6a285a40c96",
+      "size": 46931474,
+      "licence": {
+        "spdx": "MIT"
+      },
+      "includes": [
+        {
+          "name": "Real-ESRGAN models",
+          "licence": "BSD-3-Clause"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "rife",
+      "engine": "ncnn",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "vulkan",
+      "version": "20221029",
+      "origin": "upstream",
+      "url": "https://github.com/nihui/rife-ncnn-vulkan/releases/download/20221029/rife-ncnn-vulkan-20221029-ubuntu.zip",
+      "sha256": "1e2c7ee7fa7daa326542d50622f0afedc80cf6f1858bda411d16385ffa5cdf68",
+      "size": 431302796,
+      "licence": {
+        "spdx": "MIT"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "realesrgan",
+      "engine": "ncnn",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "vulkan",
+      "version": "v0.2.5.0 (20220424)",
+      "origin": "upstream",
+      "url": "https://github.com/xinntao/Real-ESRGAN/releases/download/v0.2.5.0/realesrgan-ncnn-vulkan-20220424-windows.zip",
+      "sha256": "abc02804e17982a3be33675e4d471e91ea374e65b70167abc09e31acb412802d",
+      "size": 45474481,
+      "licence": {
+        "spdx": "MIT"
+      },
+      "includes": [
+        {
+          "name": "Real-ESRGAN models",
+          "licence": "BSD-3-Clause"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "rife",
+      "engine": "ncnn",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "vulkan",
+      "version": "20221029",
+      "origin": "upstream",
+      "url": "https://github.com/nihui/rife-ncnn-vulkan/releases/download/20221029/rife-ncnn-vulkan-20221029-windows.zip",
+      "sha256": "d8e4d772d26cd8006ef0ad0bc82eb191b53c68677d1ae2f42506d74cbbbea606",
+      "size": 431540241,
+      "licence": {
+        "spdx": "MIT"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "yt-dlp",
+      "engine": "yt-dlp",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "2026.11.23",
+      "origin": "upstream",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_linux",
+      "sha256": "249ddb058234276bc449b9cd9492aad9f133bda5923c61a9e39983ae114ef17d",
+      "size": 41184064,
+      "licence": {
+        "spdx": "Unlicense"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "yt-dlp",
+      "engine": "yt-dlp",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "2026.11.23",
+      "origin": "upstream",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp.exe",
+      "sha256": "622ed48023cac1daa52a3bf3a6ac38f03514de214b5f0fa069389fd0f6d17e5c",
+      "size": 23627865,
+      "licence": {
+        "spdx": "Unlicense"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "yt-dlp",
+      "engine": "yt-dlp",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "cpu",
+      "version": "2026.11.23",
+      "origin": "upstream",
+      "url": "https://github.com/yt-dlp/yt-dlp/releases/download/2026.11.23/yt-dlp_macos",
+      "sha256": "57654854886d0398a798895aadf5173e2749fbb5e249b9f3728022ab376e11fb",
+      "size": 37478576,
+      "licence": {
+        "spdx": "Unlicense"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "blender",
+      "engine": "blender",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cpu",
+      "backends": [
+        "cpu",
+        "cuda"
+      ],
+      "version": "5.3.0",
+      "origin": "upstream",
+      "url": "https://download.blender.org/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz",
+      "sha256": "dacb8264197a3f7fda6001285a5a506fc97ee943881261c2c3bd63c882f22e05",
+      "size": 406944100,
+      "licence": {
+        "spdx": "GPL-3.0-or-later"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "blender",
+      "engine": "blender",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cpu",
+      "backends": [
+        "cpu",
+        "cuda"
+      ],
+      "version": "5.3.0",
+      "origin": "upstream",
+      "url": "https://download.blender.org/release/Blender5.3/blender-5.3.0-windows-x64.zip",
+      "sha256": "3ac567a63d59d9934f7b9213bfb27ba05760e1fb366f8f55c381573ec3eabfa8",
+      "size": 425299259,
+      "licence": {
+        "spdx": "GPL-3.0-or-later"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "blender",
+      "engine": "blender",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "cpu",
+      "backends": [
+        "cpu",
+        "cuda"
+      ],
+      "version": "5.3.0",
+      "origin": "upstream",
+      "url": "https://download.blender.org/release/Blender5.3/blender-5.3.0-macos-arm64.dmg",
+      "sha256": "2d802b54766741e612cead50b03ebbc8eb64dadc71eda932573d256b8a784720",
+      "size": 359893873,
+      "licence": {
+        "spdx": "GPL-3.0-or-later"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "ffmpeg",
+      "engine": "ffmpeg",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "n9.1-34-g0cad0744d7 (autobuild 2026-12-13-12-49)",
+      "origin": "upstream",
+      "url": "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-13-12-49/ffmpeg-n9.1-34-g0cad0744d7-win64-gpl-9.1.zip",
+      "sha256": "30e7c25190c0f57262d0694eacac5768300f6894e4890a96255b80ee346fe3bf",
+      "size": 204984754,
+      "licence": {
+        "spdx": "GPL-3.0-or-later"
+      },
+      "includes": [
+        {
+          "name": "libx264",
+          "licence": "GPL-2.0-or-later"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "ffmpeg",
+      "engine": "ffmpeg",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "cpu",
+      "version": "9.1 (martin-riedl.de 1795207104)",
+      "origin": "upstream",
+      "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffmpeg.zip",
+      "sha256": "1f66e9a690a7f1c9e60b012379f8869c11818d1797f45b21dbb2f2564ba61ae1",
+      "size": 28623086,
+      "licence": {
+        "spdx": "GPL-3.0-or-later"
+      },
+      "includes": [
+        {
+          "name": "libx264",
+          "licence": "GPL-2.0-or-later"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "ffprobe",
+      "engine": "ffmpeg",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "cpu",
+      "version": "9.1 (martin-riedl.de 1795207104)",
+      "origin": "upstream",
+      "url": "https://ffmpeg.martin-riedl.de/download/macos/arm64/1795207104_9.1/ffprobe.zip",
+      "sha256": "6ef2df5f575042923a28537ab37adf936f28bf3e7b85de23a1447ed447ec1dbd",
+      "size": 28541295,
+      "licence": {
+        "spdx": "GPL-3.0-or-later"
+      },
+      "includes": [
+        {
+          "name": "libx264",
+          "licence": "GPL-2.0-or-later"
+        }
+      ],
+      "evidence": "not-measured"
+    }
+  ]
+}

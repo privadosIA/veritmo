@@ -1,0 +1,102 @@
+{
+  "parameters": "they dance\nSteps: 8, CFG scale: 1, Seed: 201, Size: 864x480, Model: h3.gguf",
+  "recipe": {
+    "v": 1,
+    "veritmo": "dev",
+    "mode": "video",
+    "kind": "clip",
+    "project": {
+      "name": "demo",
+      "scene": "s01"
+    },
+    "engine": "minimax-h3",
+    "model": {
+      "file": "h3.gguf",
+      "role": "diffusion_model"
+    },
+    "settings": {
+      "animate": {
+        "audio_vae": "models/h3avae.safetensors",
+        "cfg_scale": 1,
+        "diffusion_model": "models/h3.gguf",
+        "engine": "minimax-h3",
+        "first_frame": true,
+        "fps": 24,
+        "frames": 56,
+        "llm": "models/h3llm.gguf",
+        "lora": "models/h3turbo.safetensors@1##true|models/style.safetensors@0.7#sty#false",
+        "prompt": "they dance",
+        "resolution": "864x480",
+        "seed": 201,
+        "steps": 8,
+        "t5xxl": "",
+        "vae": "models/h3vae.safetensors"
+      },
+      "image": {
+        "cfg_scale": 1,
+        "diffusion_model": "krea2_turbo-Q4_K_M.gguf",
+        "global_negative_prompt": "blurry",
+        "llm": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        "model": "",
+        "negative_prompt": "",
+        "prompt": "wide shot of the cats dancing",
+        "resolution": "1024x576",
+        "sampler": "euler",
+        "seed": 201,
+        "steps": 8,
+        "subject_prompt": "two cats in colourful shirts",
+        "vae": "wan_2.1_vae.safetensors"
+      }
+    },
+    "loras": [
+      {
+        "file": "h3turbo.safetensors",
+        "weight": 1,
+        "turbo": true
+      },
+      {
+        "file": "style.safetensors",
+        "weight": 0.7,
+        "trigger": "sty"
+      }
+    ],
+    "files": [
+      {
+        "file": "krea2_turbo-Q4_K_M.gguf",
+        "role": "diffusion_model"
+      },
+      {
+        "file": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        "role": "text_encoder"
+      },
+      {
+        "file": "wan_2.1_vae.safetensors",
+        "role": "vae"
+      },
+      {
+        "file": "h3.gguf",
+        "role": "video_model"
+      },
+      {
+        "file": "h3vae.safetensors",
+        "role": "vae"
+      },
+      {
+        "file": "h3avae.safetensors",
+        "role": "audio_vae"
+      },
+      {
+        "file": "h3llm.gguf",
+        "role": "text_encoder"
+      },
+      {
+        "file": "h3turbo.safetensors",
+        "role": "lora"
+      },
+      {
+        "file": "style.safetensors",
+        "role": "lora"
+      }
+    ]
+  }
+}

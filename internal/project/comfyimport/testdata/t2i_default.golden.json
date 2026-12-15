@@ -1,0 +1,40 @@
+{
+  "scene": {
+    "id": "scene-1",
+    "prompt": "beautiful scenery nature glass bottle landscape, , purple galaxy bottle,",
+    "negative_prompt": "text, watermark",
+    "seed": 156680208700286,
+    "tts_text": "",
+    "speed": 0,
+    "lora": "",
+    "render": {
+      "resolution": "512x512",
+      "steps": 20,
+      "cfg_scale": 8
+    }
+  },
+  "defaults": {
+    "model": "v1-5-pruned-emaonly-fp16.safetensors",
+    "voice": "",
+    "resolution": "512x512",
+    "sampler": "euler",
+    "steps": 20,
+    "fps": 0,
+    "subject_prompt": "",
+    "negative_prompt": "",
+    "lora_model_dir": ""
+  },
+  "kind": "picture",
+  "models": [
+    {
+      "role": "checkpoint",
+      "file": "v1-5-pruned-emaonly-fp16.safetensors",
+      "folder": "checkpoints"
+    }
+  ],
+  "inputs": [],
+  "report": [
+    "scheduler \"normal\" is not applied: Veritmo has no scheduler setting"
+  ],
+  "differs": false
+}

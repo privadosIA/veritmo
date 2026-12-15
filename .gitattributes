@@ -1,0 +1,8 @@
+# Line endings: every text file is checked out with LF on every system. On Windows, Git for Windows would otherwise write CRLF and the tests
+# that compare a file with a golden one, or read a one-line file such as web/DASHBOARD_COMMIT, would fail there only.
+* text=auto eol=lf
+
+# Scripts that Windows runs through Git Bash or cmd must keep their own endings.
+*.sh text eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf

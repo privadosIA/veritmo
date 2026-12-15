@@ -1,0 +1,58 @@
+{
+  "scene": {
+    "id": "scene-1",
+    "prompt": "a woman turns her head and smiles, soft light",
+    "negative_prompt": "worst quality, inconsistent motion, blurry",
+    "seed": 42,
+    "tts_text": "",
+    "speed": 0,
+    "lora": "",
+    "animate": true,
+    "motion_prompt": "a woman turns her head and smiles, soft light"
+  },
+  "defaults": {
+    "model": "",
+    "voice": "",
+    "resolution": "768x512",
+    "sampler": "euler",
+    "steps": 0,
+    "fps": 24,
+    "subject_prompt": "",
+    "negative_prompt": "",
+    "lora_model_dir": "",
+    "animate": {
+      "engine": "ltx-2.3",
+      "diffusion_model": "ltx-video-2b-v0.9.5.safetensors",
+      "llm": "t5xxl_fp16.safetensors",
+      "resolution": "768x512",
+      "frames": 97,
+      "fps": 24,
+      "steps": 30,
+      "cfg_scale": 3
+    }
+  },
+  "kind": "clip",
+  "models": [
+    {
+      "role": "checkpoint",
+      "file": "ltx-video-2b-v0.9.5.safetensors",
+      "folder": "checkpoints"
+    },
+    {
+      "role": "text_encoder",
+      "file": "t5xxl_fp16.safetensors",
+      "folder": "text_encoders"
+    }
+  ],
+  "inputs": [
+    {
+      "role": "first_frame",
+      "name": "portrait.png"
+    }
+  ],
+  "report": [
+    "scheduler \"ltxv\" is not applied: Veritmo has no scheduler setting",
+    "LTX graph: Veritmo's ltx-2.3 engine has its own model files (Gemma encoder, connectors); the files of the graph are listed in the models"
+  ],
+  "differs": false
+}

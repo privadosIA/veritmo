@@ -1,0 +1,24 @@
+# Written by `veritmo service install`: starts Veritmo at boot. `veritmo service remove` takes it away.
+[Unit]
+Description=Veritmo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/veritmo
+EnvironmentFile=/etc/veritmo/env
+User=veritmo
+Group=veritmo
+Environment=MEM_MAX=off
+MemoryMax=85%
+MemorySwapMax=0
+ExecStartPre=/usr/local/bin/veritmo data migrate --db .orchestrator/orchestrator.db
+ExecStart=/usr/local/bin/veritmo serve --addr ${VERITMO_ADDR} --projects-dir projects --models-dir models --db .orchestrator/orchestrator.db
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=60
+
+[Install]
+WantedBy=multi-user.target

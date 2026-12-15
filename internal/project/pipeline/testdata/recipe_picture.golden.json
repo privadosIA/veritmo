@@ -1,0 +1,49 @@
+{
+  "parameters": "two cats in colourful shirts, wide shot of the cats dancing\nSteps: 8, Sampler: euler, CFG scale: 1, Seed: 201, Size: 1024x576, Model: krea2_turbo-Q4_K_M.gguf",
+  "recipe": {
+    "v": 1,
+    "veritmo": "dev",
+    "mode": "video",
+    "kind": "picture",
+    "project": {
+      "name": "demo",
+      "scene": "s01"
+    },
+    "engine": "sd",
+    "model": {
+      "file": "krea2_turbo-Q4_K_M.gguf",
+      "role": "diffusion_model"
+    },
+    "settings": {
+      "image": {
+        "cfg_scale": 1,
+        "diffusion_model": "krea2_turbo-Q4_K_M.gguf",
+        "global_negative_prompt": "blurry",
+        "llm": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        "model": "",
+        "negative_prompt": "",
+        "prompt": "wide shot of the cats dancing",
+        "resolution": "1024x576",
+        "sampler": "euler",
+        "seed": 201,
+        "steps": 8,
+        "subject_prompt": "two cats in colourful shirts",
+        "vae": "wan_2.1_vae.safetensors"
+      }
+    },
+    "files": [
+      {
+        "file": "krea2_turbo-Q4_K_M.gguf",
+        "role": "diffusion_model"
+      },
+      {
+        "file": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        "role": "text_encoder"
+      },
+      {
+        "file": "wan_2.1_vae.safetensors",
+        "role": "vae"
+      }
+    ]
+  }
+}

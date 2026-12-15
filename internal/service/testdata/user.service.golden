@@ -1,0 +1,17 @@
+# Written by `veritmo service install`: starts Veritmo at boot. `veritmo service remove` takes it away.
+[Unit]
+Description=Veritmo
+
+[Service]
+Type=simple
+WorkingDirectory=/home/ana/Veritmo
+EnvironmentFile=/home/ana/.config/veritmo/env
+ExecStartPre=/home/ana/bin/veritmo data migrate --db .orchestrator/orchestrator.db
+ExecStart=/home/ana/bin/veritmo serve --addr ${VERITMO_ADDR} --projects-dir projects --models-dir models --db .orchestrator/orchestrator.db
+Restart=on-failure
+RestartSec=5
+KillSignal=SIGTERM
+TimeoutStopSec=60
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,50 @@
+name: Dashboard bundle
+
+# Builds dashboard-full, the only front end a Veritmo release carries, from dashboards-labs at the commit written in web/DASHBOARD_COMMIT, lays it
+# out as web/dashboard-full/ (with VERSION) and runs the guard (scripts/check-bundle.sh: exactly one dashboard, the pinned commit). The result is the
+# artifact `web-dashboard-full`: the packaging of each release archive (Windows installer, macOS zip, Linux tar.gz) takes it from here, so the user
+# never needs Node. It starts with the release tag, by hand ("Run workflow") and when the pin or the build changes.
+#
+# dashboards-labs is a repository of its own: if it is private, give this repository a secret DASHBOARDS_READ_TOKEN that can read it.
+# Runs only in the public repository on GitHub; in the Gitea of the house this file does nothing.
+
+on:
+  push:
+    tags: ['v*']
+    paths: ['web/DASHBOARD_COMMIT', 'scripts/build-dashboard.sh', 'scripts/check-bundle.sh']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bundle:
+    if: github.repository == 'privadosIA/veritmo'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: The pinned commit
+        id: pin
+        run: echo "commit=$(tr -d '[:space:]' < web/DASHBOARD_COMMIT)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          repository: privadosIA/dashboards-labs
+          ref: ${{ steps.pin.outputs.commit }}
+          path: dashboards-labs
+          token: ${{ secrets.DASHBOARDS_READ_TOKEN || github.token }}
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 22
+
+      - name: Build and check
+        run: bash scripts/build-dashboard.sh --src dashboards-labs --out dist/bundle
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: web-dashboard-full
+          path: dist/bundle/web
+          if-no-files-found: error

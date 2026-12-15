@@ -1,0 +1,143 @@
+name: Build and package a component
+description: >-
+  Sets up the toolchain of a backend, builds one engine with the script of this repository, packs it with its licences
+  (scripts/package-component.sh, which runs the guard scripts/check-components.sh); the archives are left in out/ and the CALLER uploads them: an
+  upload action declares the Node runtime of its own version, and the Gitea runner refuses to read one it does not know even in a step that does not run,
+  so the upload cannot live here. Used by
+  .github/workflows/components.yml and .gitea/workflows/components-windows.yml; check the repository out first.
+
+inputs:
+  id:
+    description: The component of the manifest (sd, acestep, whisper-cli, demucs)
+    required: true
+  system:
+    description: linux, windows or macos
+    required: true
+  arch:
+    description: x64 or arm64
+    required: true
+  variant:
+    description: cuda, vulkan, metal or cpu
+    required: true
+  build:
+    description: 'The command that builds it, run with bash, e.g. "bash scripts/build-sd.sh"'
+    required: true
+  build-script:
+    description: The script the build cache is keyed on (the pinned revision lives in it)
+    required: true
+  cache-path:
+    description: The CMake build folder to cache between runs
+    required: false
+    default: ''
+  cuda-version:
+    description: 'CUDA toolkit for the cuda variant (12.8 or newer, which Blackwell needs)'
+    default: '12.8.1'
+  cuda-archs:
+    description: CUDA architectures of the published builds (Turing to Blackwell)
+    default: '75;80;86;89;120'
+  vulkan-version:
+    description: LunarG Vulkan SDK for the vulkan variant
+    default: '1.4.309.0'
+  toolchain:
+    description: >-
+      'actions' installs the CUDA toolkit and the Vulkan SDK with the actions below (GitHub's runners). 'preinstalled' installs nothing: the
+      runner is a machine of the owner's (act_runner in host mode) where the toolchain was installed once, and the steps that would
+      install it are skipped; scripts/check-toolchain.sh is the first thing such a workflow runs.
+    default: 'actions'
+  cache-dir:
+    description: >-
+      A persistent folder outside the workspace (a persistent runner): the sources, the build folders and bin/ go in
+      <cache-dir>/<id>-<variant>/<revision>, so a second run reuses the build, and the packaged outputs of the previous run are removed before
+      packing. Empty (the default): the build is in the workspace and actions/cache keeps its folder between runs (GitHub's runners).
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    # ---- toolchains: NVIDIA's CUDA toolkit and the LunarG Vulkan SDK, both by actions pinned by commit ----
+    - name: CUDA toolkit
+      if: inputs.variant == 'cuda' && inputs.toolchain == 'actions'
+      uses: Jimver/cuda-toolkit@b8bf9c6c28f8a92fbb04dcfcaee872e60c57462d # v0.2.36
+      with:
+        cuda: ${{ inputs.cuda-version }}
+        method: network
+        sub-packages: ${{ inputs.system == 'windows' && '["nvcc", "cudart", "cublas", "cublas_dev", "thrust", "visual_studio_integration"]' || '["nvcc", "cudart", "cudart-dev"]' }}
+        non-cuda-sub-packages: '["libcublas", "libcublas-dev"]'
+
+    - name: Vulkan SDK
+      if: inputs.variant == 'vulkan' && inputs.toolchain == 'actions'
+      uses: jakoch/install-vulkan-sdk-action@7fe84289ddbf750f7eff9f8e4588e600e1dd06c8 # v1.8.1
+      with:
+        vulkan_version: ${{ inputs.vulkan-version }}
+
+    # ggml's Vulkan backend asks CMake for the package SPIRV-Headers, and the LunarG SDK on Windows does not carry its CMake package (on Linux the apt package
+    # does): vcpkg, which the Windows runners have, installs the headers and CMake finds them through CMAKE_PREFIX_PATH
+    - name: SPIRV-Headers
+      if: inputs.variant == 'vulkan' && inputs.toolchain == 'actions' && inputs.system == 'windows'
+      shell: bash
+      run: |
+        "$VCPKG_INSTALLATION_ROOT/vcpkg.exe" install spirv-headers:x64-windows --no-print-usage
+        prefix="$(cygpath -m "$VCPKG_INSTALLATION_ROOT/installed/x64-windows")"
+        echo "CMAKE_PREFIX_PATH=$prefix" >> "$GITHUB_ENV"
+        echo "SPIRV-Headers: $prefix"
+
+    # Apple clang has no OpenMP: demucs links libomp statically (scripts/get-demucs.sh)
+    - name: libomp
+      if: inputs.system == 'macos' && inputs.id == 'demucs'
+      shell: bash
+      run: brew install libomp
+
+    - name: Build cache
+      if: inputs.cache-dir == '' && inputs.cache-path != ''
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.cache-path }}
+        key: build-${{ inputs.id }}-${{ inputs.system }}-${{ inputs.arch }}-${{ inputs.variant }}-${{ hashFiles(inputs.build-script) }}
+
+    # A persistent runner builds outside the workspace, in a folder per component, variant and pinned revision (like a CARGO_TARGET_DIR): the
+    # scripts take it as COMPONENTS_BUILD_ROOT. The revision is the one the build script pins.
+    - name: Work folder
+      if: inputs.cache-dir != ''
+      shell: bash
+      env:
+        CACHE_DIR: ${{ inputs.cache-dir }}
+        BUILD_SCRIPT: ${{ inputs.build-script }}
+        COMPONENT: ${{ inputs.id }}
+        VARIANT: ${{ inputs.variant }}
+      run: |
+        rev="$(sed -n 's/.*\(REF\|REV\):-\([0-9a-f]\{40\}\).*/\2/p' "$BUILD_SCRIPT" | head -n1)"
+        [[ -n "$rev" ]] || { echo "no pinned revision in $BUILD_SCRIPT" >&2; exit 1; }
+        root="$CACHE_DIR"
+        if command -v cygpath >/dev/null 2>&1; then root="$(cygpath -u "$CACHE_DIR")"; fi
+        work="$root/$COMPONENT-$VARIANT/$rev"
+        mkdir -p "$work"
+        echo "COMPONENTS_BUILD_ROOT=$work" >> "$GITHUB_ENV"
+        echo "building in $work"
+
+    # ---- build, pack, check ----
+    - name: Build
+      shell: bash
+      env:
+        BACKEND: ${{ inputs.variant }}
+        CUDA_ARCHS: ${{ inputs.cuda-archs }}
+        BUILD_COMMAND: ${{ inputs.build }}
+      # the command comes from the matrix of the calling workflow ("bash scripts/build-sd.sh"), never from an event of the repository
+      run: eval "$BUILD_COMMAND"
+
+    - name: Package
+      shell: bash
+      env:
+        COMPONENT: ${{ inputs.id }}
+        SYSTEM: ${{ inputs.system }}
+        ARCH: ${{ inputs.arch }}
+        VARIANT: ${{ inputs.variant }}
+      run: |
+        cuda_args=(); where=()
+        if [[ "$VARIANT" == cuda ]]; then cuda_args=(--cuda "${CUDA_PATH:-/usr/local/cuda}"); fi
+        if [[ -n "${COMPONENTS_BUILD_ROOT:-}" ]]; then
+          # a persistent runner: what the build left is outside the workspace, and the archives of the last run must not stay
+          rm -rf out
+          where=(--bin "$COMPONENTS_BUILD_ROOT/bin" --src "$COMPONENTS_BUILD_ROOT/third_party")
+        fi
+        bash scripts/package-component.sh "$COMPONENT" --system "$SYSTEM" --arch "$ARCH" \
+          --variant "$VARIANT" --out out "${cuda_args[@]}" "${where[@]}"

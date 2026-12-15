@@ -1,0 +1,49 @@
+name: Machine report / Informe de equipo
+description: Tell us how Veritmo runs on your machine / Cuéntanos cómo va Veritmo en tu equipo
+title: "Machine report: "
+labels: ["machine-report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for trying it. Nothing is sent by Veritmo itself: you paste or attach the report here, and you decide what to share. It holds no paths, user name or machine name.
+        Gracias por probarlo. Veritmo no envía nada por sí mismo: pegas o adjuntas el informe aquí y decides qué compartir. No lleva rutas, ni usuario, ni nombre del equipo.
+  - type: textarea
+    id: report
+    attributes:
+      label: Report / Informe
+      description: "The output of `veritmo machine --json`, or the benchmark report file of the setup (Export the report › Download). / La salida de `veritmo machine --json`, o el fichero del informe del benchmark del asistente (Exportar el informe › Descargar)."
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: tried
+    attributes:
+      label: What you tried / Qué probaste
+      description: "Which features (pictures, video, music, lyrics, 3D…) and with which engine (CUDA, Vulkan, CPU). / Qué funciones y con qué motor."
+    validations:
+      required: true
+  - type: dropdown
+    id: worked
+    attributes:
+      label: Did it work? / ¿Funcionó?
+      options:
+        - "Yes / Sí"
+        - "Partly / En parte"
+        - "No"
+    validations:
+      required: true
+  - type: input
+    id: time
+    attributes:
+      label: Time and peak memory / Tiempo y memoria pico
+      description: "If you have them (the benchmark gives both). / Si los tienes (el benchmark da los dos)."
+  - type: input
+    id: system
+    attributes:
+      label: System and driver / Sistema y controlador
+      description: "For example: Ubuntu 24.04, Mesa 25.0 (RADV) / Por ejemplo: Windows 11, driver 25.x"
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else / Algo más

@@ -1,0 +1,33 @@
+name: Report misuse / Denunciar un mal uso
+description: You think Veritmo, or a model that runs in it, is being used in a way its licence or acceptable-use policy forbids / Crees que se usa Veritmo, o un modelo que corre en él, de un modo que su licencia o su política de uso prohíbe
+title: "Misuse report: "
+labels: ["misuse"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this for suspected misuse of a model that Veritmo runs (for example MiniMax H3, whose licence and Acceptable Use Policy Veritmo passes on to whoever installs it) or of Veritmo's own checks. Do not put personal data, private images or the harmful content itself here: describe it and say where it can be seen. If it is a security problem of the program, use the private report of SECURITY.md instead. A report about outputs of H3 that concerns its licence is passed to MiniMax.
+        Úsalo para un presunto mal uso de un modelo que corre en Veritmo (por ejemplo MiniMax H3, cuya licencia y política de uso aceptable Veritmo transmite a quien lo instala) o de las comprobaciones del propio Veritmo. No pongas aquí datos personales, imágenes privadas ni el contenido dañino: descríbelo y di dónde se ve. Si es un problema de seguridad del programa, usa el informe privado de SECURITY.md. Un informe sobre salidas de H3 que afecte a su licencia se pasa a MiniMax.
+  - type: dropdown
+    id: model
+    attributes:
+      label: Model or part / Modelo o parte
+      options:
+        - MiniMax H3
+        - Ideogram 4.6
+        - Another model / Otro modelo
+        - A check or safeguard of Veritmo / Una comprobación de Veritmo
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What you saw / Qué viste
+      description: "What the misuse is, which rule it breaks if you know it (the licence, its policy, the law of where it happens) and where it can be seen. / Qué es el mal uso, qué norma incumple si la conoces y dónde se ve."
+    validations:
+      required: true
+  - type: textarea
+    id: how
+    attributes:
+      label: How Veritmo comes into it / Cómo interviene Veritmo
+      description: "A service that offers it, a way round a check, a project or a page. No private links. / Un servicio que lo ofrece, un modo de saltarse una comprobación, un proyecto o una página. Sin enlaces privados."

@@ -1,0 +1,135 @@
+# The same 30-second clip as cats-macarena.scenes.yaml (two cats in colourful shirts dance the Macarena on a sunny plaza), made with Wan 2.2
+# (Apache-2.0) instead of MiniMax H3, so anyone can run it wherever they live: H3 is not licensed in the European Union, the United Kingdom,
+# South Korea or the United States without a licence from MiniMax. The pictures are drawn with Krea 2 Turbo (install it from the Models screen
+# and accept its licence); each shot is then animated by Wan 2.2 TI2V 5B from the picture, 33 frames (about 85 s per shot on a 16 GB card).
+# `subject_prompt` describes the two cats and the place once and is prepended to every shot so they are the same in every cut. The clip is silent.
+# Run it from the project folder, with `models/` and `voices/` next to it:
+#   bin/veritmo --gpu 1 --keep-tmp cats-macarena.wan.scenes.yaml
+project: cats-macarena-wan
+output:
+  mode: video
+  file: out/cats-macarena-wan.mp4
+  contact_sheet: true
+defaults:
+  voice: voices/en_US-ljspeech-medium.onnx   # not used (every scene is silent), but required
+  resolution: 1024x576
+  sampler: euler
+  steps: 8
+  fps: 24
+  model_set:
+    diffusion_model: models/krea2_turbo-Q4_K_M.gguf
+    llm: models/Qwen3VL-4B-Instruct-Q4_K_M.gguf
+    vae: models/wan_2.1_vae.safetensors
+    cfg_scale: 1
+  subject_prompt: >-
+    photo of an orange tabby cat in a red shirt and a grey tuxedo cat in a yellow shirt, both standing upright on two legs like dancers, detailed fur, sunny stone plaza with colourful bunting and palm trees, warm light, cinematic, 35mm
+  negative_prompt: blurry, low quality, human, human face, extra limbs, extra tails, deformed paws, bad anatomy, text, watermark, blood, injury, cartoon
+  animate:
+    diffusion_model: models/video/Wan2.2-TI2V-5B-Q4_K_S.gguf
+    t5xxl: models/video/umt5-xxl-encoder-Q4_K_S.gguf
+    vae: models/video/wan2.2_vae.safetensors
+scenes:
+  - id: s01_ready
+    seed: 301
+    silence_seconds: 2
+    animate: true
+    prompt: wide shot of the two cats side by side facing the camera in the centre of the plaza, arms relaxed, ready to dance
+    motion_prompt: the two cats sway gently to a beat, tails swish, static camera
+
+  - id: s02_orange_face
+    seed: 302
+    silence_seconds: 2
+    animate: true
+    prompt: close-up of the orange tabby cat's face, big happy grin
+    motion_prompt: the orange cat grins and nods its head to the beat, whiskers twitch, static camera
+
+  - id: s03_grey_face
+    seed: 303
+    silence_seconds: 2
+    animate: true
+    prompt: close-up of the grey tuxedo cat's face, cheerful look
+    motion_prompt: the grey cat smiles and bobs its head to the beat, ears flick, static camera
+
+  - id: s04_right_arm
+    seed: 304
+    silence_seconds: 2
+    animate: true
+    prompt: medium shot of the two cats facing the camera, both stretching the right arm straight forward with the palm facing down
+    motion_prompt: both cats extend the right arm forward palm down, then the left arm forward palm down, in perfect sync, static camera
+
+  - id: s05_palms_up
+    seed: 305
+    silence_seconds: 2
+    animate: true
+    prompt: medium shot of the two cats facing the camera, both with arms stretched forward and palms turned up
+    motion_prompt: both cats turn their palms up one arm after the other, in perfect sync, static camera
+
+  - id: s06_shoulders
+    seed: 306
+    silence_seconds: 2
+    animate: true
+    prompt: medium shot of the two cats facing the camera, both crossing a paw to the opposite shoulder
+    motion_prompt: both cats put the right paw on the left shoulder and then the left paw on the right shoulder, in sync, static camera
+
+  - id: s07_behind_head
+    seed: 307
+    silence_seconds: 2
+    animate: true
+    prompt: medium shot of the two cats facing the camera, both with paws behind their heads
+    motion_prompt: both cats bring the right paw and then the left paw behind the head, elbows out, in sync, static camera
+
+  - id: s08_hips
+    seed: 308
+    silence_seconds: 2
+    animate: true
+    prompt: medium shot of the two cats facing the camera, both with paws on their hips
+    motion_prompt: both cats put the right paw on the left hip and then the left paw on the right hip, in sync, static camera
+
+  - id: s09_hip_swing
+    seed: 309
+    silence_seconds: 2
+    animate: true
+    prompt: wide shot of the two cats from the front, hips swung to one side, paws on hips
+    motion_prompt: both cats swing their hips from side to side three times, tails swaying, static camera
+
+  - id: s10_jump_turn
+    seed: 310
+    silence_seconds: 2
+    animate: true
+    prompt: wide shot of the two cats in mid-jump, turning a quarter turn, fur lifting
+    motion_prompt: both cats jump and turn a quarter turn to the right in sync, static camera
+
+  - id: s11_new_front
+    seed: 311
+    silence_seconds: 2
+    animate: true
+    prompt: wide shot of the two cats landing and now facing a new direction, arms ready, big smiles
+    motion_prompt: both cats land and start the arm sequence again, static camera
+
+  - id: s12_arms_again
+    seed: 312
+    silence_seconds: 2
+    animate: true
+    prompt: medium shot of the two cats from a slight angle, arms stretched forward palms down
+    motion_prompt: both cats repeat the arm sequence forward, palms down then up, in sync, static camera
+
+  - id: s13_hips_again
+    seed: 313
+    silence_seconds: 2
+    animate: true
+    prompt: wide shot of the two cats dancing, hips swinging, bunting fluttering above
+    motion_prompt: both cats swing their hips and shoulders to the beat, bunting flutters in the breeze, static camera
+
+  - id: s14_second_jump
+    seed: 314
+    silence_seconds: 2
+    animate: true
+    prompt: wide shot of the two cats jumping and turning together, confetti in the air
+    motion_prompt: both cats jump and turn another quarter turn in sync, confetti falls, static camera
+
+  - id: s15_finish
+    seed: 315
+    silence_seconds: 2
+    animate: true
+    prompt: wide shot of the two cats striking a final pose side by side, arms up, golden light
+    motion_prompt: both cats freeze in a final pose with arms up, then wave to the camera, static camera

@@ -1,0 +1,61 @@
+name: Tests
+
+# `go test ./...` on the three systems the program runs on: Linux, Windows and macOS (Apple Silicon). The platform code (processes, disk, memory,
+# paths, signals) has one file per system, and only a run on each tells that all of them work. The public repository only: the private Gitea has
+# its own workflows (.gitea/workflows/calidad.yml for Linux, .gitea/workflows/test-windows.yml for the Windows VM).
+
+# By hand only, for now: the tests do not pass on the three systems yet, and a run on every push only spends minutes on what is known to fail.
+# Run one system first (Linux, then macOS, then Windows) and fix what it shows. When the three are green, put the automatic runs back:
+#   push:  {branches: [main]}   and   pull_request:
+on:
+  workflow_dispatch:
+    inputs:
+      system:
+        description: System to test (one at a time to start with)
+        type: choice
+        options: [linux, macos, windows, all]
+        default: linux
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    if: github.repository == 'privadosIA/veritmo'
+    name: What to test
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.pick.outputs.matrix }}
+    steps:
+      - name: Pick the system
+        id: pick
+        env:
+          SYSTEM: ${{ inputs.system }}
+        run: |
+          all='[{"name":"linux","os":"ubuntu-24.04"},{"name":"windows","os":"windows-2022"},{"name":"macos","os":"macos-15"}]'
+          if [ "${SYSTEM:-linux}" = all ]; then pick="$all"; else pick="$(echo "$all" | jq -c --arg s "${SYSTEM:-linux}" '[.[] | select(.name == $s)]')"; fi
+          echo "matrix={\"include\":$pick}" >> "$GITHUB_OUTPUT"
+
+  test:
+    needs: plan
+    if: github.repository == 'privadosIA/veritmo'
+    name: go test (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      - name: Build for this system
+        run: go build ./...
+
+      # a test that needs a program or a shell this system lacks skips itself and says why (go test -v ... | grep SKIP)
+      - name: Tests
+        # the packages that drive a real browser (every built-in part of the music videos, rendered) take longer than the 10 minutes `go test` gives a package
+        run: go test ./... -count=1 -timeout 40m

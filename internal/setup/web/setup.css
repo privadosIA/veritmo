@@ -1,0 +1,230 @@
+/* The look of dashboard-full (apps/dashboard-full/src/theme/_tokens.scss), copied: the setup runs before anything else is installed, so it cannot
+   link to the dashboard. Dark by default, as the dashboard; the light theme follows the system. */
+@font-face { font-family: 'Geist Variable'; font-weight: 100 900; font-display: swap; src: url('fonts/geist-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Plus Jakarta Sans Variable'; font-weight: 200 800; font-display: swap; src: url('fonts/plus-jakarta-sans-latin-wght-normal.woff2') format('woff2'); }
+
+:root {
+  color-scheme: dark light;
+  --lab-bg: #0b1316; --lab-surface: #111c20; --lab-surface-high: #19272c;
+  --lab-ink: #e7eff0; --lab-ink-dim: #9db3b7; --lab-line: #24373d;
+  --lab-accent: #6ec4a4; --lab-on-accent: #0a241d;
+  --lab-success: #90c987; --lab-warn: #f0c05a; --lab-danger: #ff8a80;
+  --lab-control-line: #668086; --lab-shadow: rgb(2 10 12 / 0.6);
+  --lab-font: 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --lab-font-display: 'Plus Jakarta Sans Variable', 'Geist Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --lab-font-mono: ui-monospace, 'SF Mono', Menlo, monospace;
+  --lab-fs-meta: 12px; --lab-fs-body: 14px; --lab-fs-section: 15px; --lab-fs-title: 24px; --lab-fs-hero: 44px;
+  --lab-radius: 12px; --lab-radius-panel: 20px; --lab-radius-pill: 999px; --lab-radius-button: 10px;
+  --lab-ease: cubic-bezier(0.16, 1, 0.3, 1); --lab-dur: 200ms;
+  --lab-elev-1: 0 1px 2px color-mix(in srgb, var(--lab-shadow) 55%, transparent), 0 0.25rem 1rem color-mix(in srgb, var(--lab-shadow) 35%, transparent);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --lab-bg: #f3f6f6; --lab-surface: #ffffff; --lab-surface-high: #e6eded;
+    --lab-ink: #0f1c1f; --lab-ink-dim: #4a6268; --lab-line: #d0dcde;
+    --lab-accent: #246655; --lab-on-accent: #ffffff;
+    --lab-success: #265e30; --lab-warn: #8a5a1a; --lab-danger: #b42318;
+    --lab-control-line: #62797e; --lab-shadow: rgb(15 28 31 / 0.16);
+  }
+}
+
+* { box-sizing: border-box; }
+html { background: var(--lab-bg); }
+body { margin: 0; font: var(--lab-fs-body)/1.45 var(--lab-font); color: var(--lab-ink); background: var(--lab-bg); }
+main { max-width: 860px; margin: 0 auto; padding: 24px 16px 96px; }
+h1, h2, h3 { font-family: var(--lab-font-display); letter-spacing: -0.02em; margin: 0; }
+h1 { font-size: var(--lab-fs-title); }
+h2 { font-size: var(--lab-fs-section); font-weight: 700; margin-bottom: 8px; }
+p { margin: 0 0 8px; }
+a { color: var(--lab-accent); }
+.dim { color: var(--lab-ink-dim); }
+.meta { font-size: var(--lab-fs-meta); color: var(--lab-ink-dim); }
+.mono { font-family: var(--lab-font-mono); }
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 24px; }
+.brand { font-family: var(--lab-font-display); font-weight: 800; letter-spacing: -0.02em; font-size: 18px; }
+.steps { display: flex; gap: 6px; list-style: none; padding: 0; margin: 0 0 24px; }
+.steps li { flex: 1; height: 4px; border-radius: 2px; background: var(--lab-line); }
+.steps li.on { background: var(--lab-accent); }
+
+.panel { background: var(--lab-surface); border: 1px solid var(--lab-line); border-radius: var(--lab-radius-panel); padding: 20px; margin-bottom: 16px; box-shadow: var(--lab-elev-1); }
+.hero { font-family: var(--lab-font-display); font-size: var(--lab-fs-hero); line-height: 1.05; letter-spacing: -0.03em; font-weight: 800; margin: 4px 0 12px; }
+.invite { border: 1px dashed var(--lab-warn); color: var(--lab-warn); border-radius: var(--lab-radius); padding: 10px 12px; margin: 12px 0 0; }
+.can, .cannot { margin: 6px 0 0; }
+.facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
+.facts dt { color: var(--lab-ink-dim); }
+.facts dd { margin: 0; }
+
+.row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--lab-line); }
+.row:first-child { border-top: 0; }
+.row .grow { flex: 1; min-width: 0; }
+.row input[type=checkbox], .row input[type=radio] { margin-top: 3px; accent-color: var(--lab-accent); width: 16px; height: 16px; }
+.row.disabled { opacity: 0.55; }
+.chip { display: inline-block; border: 1px solid var(--lab-control-line); border-radius: var(--lab-radius-pill); padding: 0 8px; font-size: var(--lab-fs-meta); white-space: nowrap; }
+.chip.yes { border-color: var(--lab-success); color: var(--lab-success); }
+.chip.tight, .chip.experimental, .chip.cpu-slow, .chip.yes-slow, .chip.tight-slow { border-color: var(--lab-warn); color: var(--lab-warn); }
+.chip.no, .chip.cpu-impractical { border-color: var(--lab-danger); color: var(--lab-danger); }
+
+details { margin-top: 12px; }
+summary { cursor: pointer; color: var(--lab-accent); }
+.area { margin-top: 12px; }
+
+button, .btn { font: inherit; font-weight: 600; border-radius: var(--lab-radius-button); border: 1px solid var(--lab-control-line); background: transparent; color: var(--lab-ink); padding: 9px 16px; min-height: 40px; cursor: pointer; transition: transform var(--lab-dur) var(--lab-ease), box-shadow var(--lab-dur) var(--lab-ease); }
+button:hover:not(:disabled) { box-shadow: 0 0.25rem 1rem var(--lab-shadow); }
+button:active:not(:disabled) { transform: translateY(1px); }
+button.primary { background: var(--lab-accent); color: var(--lab-on-accent); border-color: var(--lab-accent); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+button:focus-visible, input:focus-visible, summary:focus-visible { outline: 2px solid var(--lab-ink); outline-offset: 2px; }
+.actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; margin-top: 16px; }
+.actions .left { margin-right: auto; }
+input[type=text] { font: inherit; width: 100%; color: var(--lab-ink); background: var(--lab-bg); border: 1px solid var(--lab-control-line); border-radius: var(--lab-radius); padding: 9px 12px; }
+.lang button { padding: 4px 10px; min-height: 30px; font-size: var(--lab-fs-meta); }
+.lang button[aria-pressed=true] { background: var(--lab-surface-high); }
+
+.bar { height: 8px; border-radius: 4px; background: var(--lab-line); overflow: hidden; }
+.bar > i { display: block; height: 100%; background: var(--lab-accent); transition: width var(--lab-dur) var(--lab-ease); }
+.bar.warn > i { background: var(--lab-warn); }
+.bar.bad > i { background: var(--lab-danger); }
+.msg { border-radius: var(--lab-radius); padding: 10px 12px; margin-top: 10px; border: 1px solid var(--lab-line); }
+.msg.warn { border-color: var(--lab-warn); color: var(--lab-warn); }
+.msg.bad { border-color: var(--lab-danger); color: var(--lab-danger); }
+.msg.ok { border-color: var(--lab-success); color: var(--lab-success); }
+.step-row { display: grid; grid-template-columns: 1fr 120px; gap: 6px 12px; padding: 10px 0; border-top: 1px solid var(--lab-line); }
+.step-row:first-child { border-top: 0; }
+.step-row .bar { grid-column: 1 / -1; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+@media (max-width: 560px) { .hero { font-size: 34px; } .facts { grid-template-columns: 1fr; } }
+
+/* the items of an install in folds: models, files and the rest */
+.fold { border-top: 1px solid var(--lab-line); padding: 4px 0; }
+.fold:first-of-type { border-top: 0; }
+.fold > summary { cursor: pointer; padding: 10px 0; list-style: none; display: flex; align-items: baseline; gap: 10px; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: '▸'; display: inline-block; width: 1em; color: var(--lab-text-dim, inherit); transition: transform .15s; }
+.fold[open] > summary::before { transform: rotate(90deg); }
+.fold > .row:first-of-type, .fold > .step-row:first-of-type { border-top: 0; }
+
+/* the cards of the tests while the benchmark runs */
+.card { display: flex; align-items: center; gap: 12px; padding: 12px 0; border-top: 1px solid var(--lab-line); }
+.card:first-child { border-top: 0; }
+.card .ico { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-size: 16px; border: 1px solid var(--lab-line); flex: none; }
+.card.waiting { opacity: .55; }
+.card.ok .ico { background: var(--lab-accent); color: #fff; border-color: transparent; }
+.card.ko .ico { border-color: currentColor; color: #c0392b; }
+.card .bar { height: 8px; border-radius: 4px; background: var(--lab-line); overflow: hidden; margin: 8px 0 4px; }
+.card .bar i { display: block; height: 100%; background: var(--lab-accent); border-radius: 4px; transition: width .6s ease; }
+.card .bar.live i { background-image: linear-gradient(110deg, transparent 30%, rgba(255,255,255,.45) 50%, transparent 70%); background-size: 200% 100%; background-color: var(--lab-accent); animation: shimmer 1.6s linear infinite; }
+.card .quip { font-style: italic; min-height: 1.3em; }
+.card .ico.spin { animation: spin 1.2s linear infinite; }
+@keyframes shimmer { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .card .ico.spin, .card .bar.live i { animation: none; } }
+
+#bench-live { margin: 12px 0 8px; }
+#bench-results { margin-top: 24px; }
+
+.card .side { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; min-width: 84px; }
+.card.skipped { opacity: .6; }
+#bench-export { margin-top: 16px; }
+#bench-export .bar { height: 8px; border-radius: 4px; background: var(--lab-line); overflow: hidden; margin: 8px 0 4px; }
+#bench-export .bar i { display: block; height: 100%; background: var(--lab-accent); transition: width .6s ease; }
+#bench-export button:disabled { opacity: .45; cursor: not-allowed; }
+
+.output { margin: 8px 0 4px; }
+.output .thumb { display: block; max-width: 220px; max-height: 140px; border-radius: 8px; border: 1px solid var(--lab-line); }
+.output audio { width: 260px; max-width: 100%; }
+.output video { max-width: 100%; border-radius: 8px; }
+button.link { background: none; border: 0; padding: 0; color: inherit; text-decoration: underline; cursor: pointer; font: inherit; }
+button.link:disabled { opacity: .45; cursor: not-allowed; }
+#bench-export .danger { margin-left: 0; }
+
+#where dl { margin: 8px 0; }
+#where code { word-break: break-all; }
+#no-icon code { display: block; margin-top: 6px; }
+
+/* where to install */
+#volumes { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+button.vol { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 10px 14px; }
+button.vol.on { border-color: var(--lab-accent); box-shadow: 0 0 0 1px var(--lab-accent) inset; }
+.dirrow { display: flex; gap: 8px; align-items: center; }
+.dirrow input { flex: 1; min-width: 0; }
+#location-status { margin-top: 8px; }
+
+.tool .mark { width: 1.4em; font-weight: 700; text-align: center; margin-top: 1px; }
+.tool .mark.ok { color: var(--lab-success); }
+.tool .mark.no { color: var(--lab-danger); }
+.msg.ok { border-color: var(--lab-success); color: var(--lab-success); }
+
+.row .fallback { color: var(--lab-warn); }
+.row.program .mono { word-break: break-all; }
+.chip.bundled { border-color: var(--lab-success); color: var(--lab-success); }
+#device .row .meta { white-space: nowrap; }
+
+/* the banner of the install that runs: on every screen but the install's own */
+#job-banner { max-width: 960px; margin: 12px auto 0; padding: 0 16px; }
+#job-banner .msg { margin-top: 0; }
+#job-banner .actions { margin-top: 8px; justify-content: flex-start; gap: 8px; flex-wrap: wrap; align-items: center; }
+
+/* a step without figures (checking, unpacking) moves instead of showing a percentage it does not have */
+.bar.indeterminate i { width: 40%; animation: indeterminate 1.4s ease-in-out infinite; }
+.bar.bad i { background: var(--lab-danger); }
+@keyframes indeterminate { 0% { margin-left: -40%; } 100% { margin-left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .bar.indeterminate i { animation: none; width: 100%; opacity: .5; } }
+.overall { margin-bottom: 12px; }
+.meta.doing { word-break: break-word; }
+.chip.installed { border-color: var(--lab-border, currentColor); opacity: .7; }
+.chip.new { border-color: var(--lab-success); color: var(--lab-success); }
+
+.step-row .files { grid-column: 1 / -1; margin-top: 4px; }
+.step-row .files summary { cursor: pointer; }
+.file-row { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 6px 0 2px 12px; font-size: 0.9em; }
+.file-row .bar { grid-column: 1 / -1; height: 5px; }
+.file-row .mono { overflow-wrap: anywhere; }
+
+/* breathing room in the benchmark: the cards, the total and the export panel were glued together */
+.card { padding: 16px 0; }
+.card .grow .meta { margin-top: 4px; }
+.card .grow .output, .card .grow .engine-chooser { margin-top: 8px; }
+#bench-total, #bench-live + .meta { margin-top: 14px; }
+#bench-export h3 { margin-bottom: 12px; }
+#bench-export p.meta, #bench-export .meta { margin: 8px 0; line-height: 1.5; }
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 12px; }
+
+/* spacing of the rest of the screens: lists of facts, hints under fields, rows with long paths, the bar of the install that runs */
+.panel h2 { margin-bottom: 12px; }
+.panel h2 + .meta, .panel h3 + .meta, .panel h3 + .msg { margin-top: 4px; }
+.panel dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 12px 0; }
+.panel dl dt { color: var(--lab-ink-dim); }
+.panel dl dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 560px) { .panel dl { grid-template-columns: 1fr; gap: 2px; } .panel dl dd { margin-bottom: 8px; } }
+.row .grow.mono { overflow-wrap: anywhere; }
+.row > button { flex: none; align-self: center; }
+input[type=text] + .meta, .dirrow + .meta { display: block; margin-top: 8px; }
+.msg + button, .msg + .actions { margin-top: 12px; }
+.panel .meta.mono { margin: 4px 0; }
+.panel > .meta + .meta { margin-top: 6px; }
+.overall { margin: 4px 0 18px; }
+.overall .bar { margin: 8px 0; }
+.step-row > .meta:nth-child(2) { text-align: right; white-space: nowrap; }
+.step-row .meta.doing { margin-top: 2px; }
+.file-row { padding: 8px 0 4px 12px; }
+.file-row .bar { margin-top: 4px; }
+#installs .row { padding: 12px 0; }
+
+/* the files of an installed item, unfolded under it */
+.row .files { margin-top: 2px; }
+.row .files summary { cursor: pointer; }
+.row .files .file-row { padding: 4px 0 4px 12px; border-top: 0; }
+.row .files .file-more { padding: 4px 0 4px 12px; }
+#btn-manage { margin-left: 0; }
+
+/* leaving: the Exit button at the top and the dialog that asks what to do with a running install */
+.top .exit { margin-left: auto; padding: 4px 10px; min-height: 30px; font-size: var(--lab-fs-meta); }
+.overlay { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(0, 0, 0, 0.55); }
+.dialog { max-width: 520px; width: 100%; max-height: 100%; overflow: auto; background: var(--lab-bg); color: var(--lab-ink); border: 1px solid var(--lab-line); border-radius: var(--lab-radius); padding: 20px; }
+.dialog .choice { margin-top: 14px; }
+.dialog .choice button { display: block; width: 100%; text-align: left; }
+.dialog .choice .meta { margin-top: 4px; }

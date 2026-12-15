@@ -1,0 +1,61 @@
+{
+  "scene": {
+    "id": "scene-1",
+    "prompt": "a fox in a misty forest, watercolor",
+    "negative_prompt": "blurry, lowres",
+    "seed": 42,
+    "tts_text": "",
+    "speed": 0,
+    "lora": "",
+    "loras": [
+      {
+        "file": "watercolor.safetensors",
+        "weight": 0.8
+      },
+      {
+        "file": "detail.safetensors",
+        "weight": 0.5
+      }
+    ],
+    "render": {
+      "resolution": "1024x1024",
+      "steps": 28,
+      "cfg_scale": 5.5
+    }
+  },
+  "defaults": {
+    "model": "juggernautXL_v9.safetensors",
+    "voice": "",
+    "resolution": "1024x1024",
+    "sampler": "dpm++2m",
+    "steps": 28,
+    "fps": 0,
+    "subject_prompt": "",
+    "negative_prompt": "",
+    "lora_model_dir": ""
+  },
+  "kind": "picture",
+  "models": [
+    {
+      "role": "checkpoint",
+      "file": "juggernautXL_v9.safetensors",
+      "folder": "checkpoints"
+    },
+    {
+      "role": "lora",
+      "file": "watercolor.safetensors",
+      "folder": "loras"
+    },
+    {
+      "role": "lora",
+      "file": "detail.safetensors",
+      "folder": "loras"
+    }
+  ],
+  "inputs": [],
+  "report": [
+    "scheduler \"karras\" is not applied: Veritmo has no scheduler setting",
+    "LoRA detail.safetensors: clip strength 1 differs from the model strength and is not applied"
+  ],
+  "differs": false
+}

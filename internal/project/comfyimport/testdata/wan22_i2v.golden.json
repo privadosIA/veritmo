@@ -1,0 +1,83 @@
+{
+  "scene": {
+    "id": "scene-1",
+    "prompt": "a red kite rises over a calm sea at sunrise, the camera follows it slowly",
+    "negative_prompt": "static, blurry, worst quality",
+    "seed": 12345,
+    "tts_text": "",
+    "speed": 0,
+    "lora": "",
+    "animate": true,
+    "motion_prompt": "a red kite rises over a calm sea at sunrise, the camera follows it slowly"
+  },
+  "defaults": {
+    "model": "",
+    "voice": "",
+    "resolution": "640x640",
+    "sampler": "euler",
+    "steps": 0,
+    "fps": 16,
+    "subject_prompt": "",
+    "negative_prompt": "",
+    "lora_model_dir": "",
+    "animate": {
+      "engine": "wan",
+      "diffusion_model": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+      "t5xxl": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "vae": "wan_2.1_vae.safetensors",
+      "resolution": "640x640",
+      "frames": 81,
+      "fps": 16,
+      "steps": 2,
+      "cfg_scale": 1,
+      "high_noise_diffusion_model": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+      "high_noise_steps": 2,
+      "high_noise_cfg_scale": 1
+    }
+  },
+  "kind": "clip",
+  "models": [
+    {
+      "role": "diffusion_model",
+      "file": "wan2.2_i2v_high_noise_14B_fp8_scaled.safetensors",
+      "folder": "diffusion_models"
+    },
+    {
+      "role": "text_encoder",
+      "file": "umt5_xxl_fp8_e4m3fn_scaled.safetensors",
+      "folder": "text_encoders"
+    },
+    {
+      "role": "vae",
+      "file": "wan_2.1_vae.safetensors",
+      "folder": "vae"
+    },
+    {
+      "role": "diffusion_model",
+      "file": "wan2.2_i2v_low_noise_14B_fp8_scaled.safetensors",
+      "folder": "diffusion_models"
+    },
+    {
+      "role": "lora",
+      "file": "wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors",
+      "folder": "loras"
+    },
+    {
+      "role": "lora",
+      "file": "wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors",
+      "folder": "loras"
+    }
+  ],
+  "inputs": [
+    {
+      "role": "first_frame",
+      "name": "kite_start.png"
+    }
+  ],
+  "report": [
+    "scheduler \"simple\" is not applied: Veritmo has no scheduler setting",
+    "LoRA wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors is not applied: Veritmo's animation takes no LoRAs for this engine",
+    "LoRA wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors is not applied: Veritmo's animation takes no LoRAs for this engine"
+  ],
+  "differs": true
+}

@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "video item \"own-video\" is locked: it cannot be moved (it starts at 0.00 s)"
+  }
+}

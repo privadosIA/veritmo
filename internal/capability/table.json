@@ -1,0 +1,686 @@
+[
+  {
+    "id": "pictures.sd15",
+    "area": "pictures",
+    "tier": 2,
+    "title": {
+      "es": "Imágenes: Stable Diffusion 1.5",
+      "en": "Pictures: Stable Diffusion 1.5"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "sd-1-5",
+    "vram_mb": 4685,
+    "vram_source": "catalog",
+    "vram_mb_low": 2897,
+    "ram_mb_low": 4096,
+    "vram_note": {
+      "es": "2,8 GB en el modo de poca memoria (los dos medidos en una RTX 5060 de 8 GB)",
+      "en": "2.8 GB in the low-memory mode (both measured on an RTX 5060 8 GB)"
+    },
+    "ram_mb": 0,
+    "cpu": "slow",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "pictures.sd-turbo",
+    "area": "pictures",
+    "title": {
+      "es": "Imágenes: SD-Turbo",
+      "en": "Pictures: SD-Turbo"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "vram_mb": null,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "slow",
+    "licence": "",
+    "evidence": {
+      "vram": "not-measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "pictures.sdxl",
+    "area": "pictures",
+    "tier": 3,
+    "title": {
+      "es": "Imágenes: SDXL, Juggernaut XL, Pony",
+      "en": "Pictures: SDXL, Juggernaut XL, Pony"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "sdxl-base-1-0",
+    "vram_mb": 10240,
+    "vram_source": "catalog",
+    "ram_mb": 0,
+    "cpu": "slow",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "pictures.krea2-turbo-q4",
+    "area": "pictures",
+    "tier": 4,
+    "title": {
+      "es": "Imágenes: Krea 2 Turbo (Q4)",
+      "en": "Pictures: Krea 2 Turbo (Q4)"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "krea2-turbo-q4",
+    "vram_mb": 14336,
+    "vram_source": "catalog",
+    "ram_mb": 0,
+    "cpu": "slow",
+    "licence": "Krea 2 Community License",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "retouch.flux-kontext-q4",
+    "area": "retouch",
+    "title": {
+      "es": "Retoque: FLUX.1 Kontext (Q4)",
+      "en": "Retouch: FLUX.1 Kontext (Q4)"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "image-edit-flux-kontext-q4",
+    "vram_mb": 8192,
+    "vram_source": "catalog",
+    "ram_mb": 16384,
+    "cpu": "slow",
+    "licence": "FLUX.1 [dev] Non-Commercial",
+    "evidence": {
+      "vram": "estimated",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "retouch.qwen-image-edit-q4",
+    "area": "retouch",
+    "title": {
+      "es": "Retoque: Qwen-Image-Edit (Q4)",
+      "en": "Retouch: Qwen-Image-Edit (Q4)"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "image-edit-qwen-image-edit-q4",
+    "vram_mb": 11500,
+    "vram_source": "catalog",
+    "vram_label": "11.5 GB",
+    "ram_mb": 24576,
+    "cpu": "slow",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "retouch.ideogram-4-6-q4",
+    "area": "retouch",
+    "title": {
+      "es": "Retoque: Ideogram 4.6 (Q4, varias referencias)",
+      "en": "Retouch: Ideogram 4.6 (Q4, several references)"
+    },
+    "engine": "sd-ideogram",
+    "backends": [
+      "cuda"
+    ],
+    "model": "image-edit-ideogram-4-6-q4",
+    "vram_mb": 12288,
+    "vram_source": "catalog",
+    "vram_note": {
+      "es": "pico medido de 10 GB; se pide 12 GB (decisión del dueño: por debajo no se ofrece)",
+      "en": "measured peak of 10 GB; 12 GB is asked for (the owner's decision: it is not offered below that)"
+    },
+    "ram_mb": 8192,
+    "cpu": "not-measured",
+    "licence": "Ideogram Non-Commercial Model Agreement",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "not-measured",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "retouch.ideogram-4-6-q8",
+    "area": "retouch",
+    "title": {
+      "es": "Retoque: Ideogram 4.6 (Q8, varias referencias)",
+      "en": "Retouch: Ideogram 4.6 (Q8, several references)"
+    },
+    "engine": "sd-ideogram",
+    "backends": [
+      "cuda"
+    ],
+    "model": "image-edit-ideogram-4-6-q8",
+    "vram_mb": 12288,
+    "vram_source": "catalog",
+    "vram_note": {
+      "es": "14,1 GB en la RTX 5060 Ti",
+      "en": "14.1 GB on the RTX 5060 Ti"
+    },
+    "ram_mb": 12288,
+    "cpu": "not-measured",
+    "licence": "Ideogram Non-Commercial Model Agreement",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "not-measured",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "video.wan22-5b-q4",
+    "area": "video",
+    "tier": 2,
+    "title": {
+      "es": "Vídeo: Wan 2.2 5B (Q4)",
+      "en": "Video: Wan 2.2 5B (Q4)"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "video-wan-2-2-ti2v-5b-q4",
+    "vram_mb": 6144,
+    "vram_source": "catalog",
+    "ram_mb": 0,
+    "cpu": "impractical",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "video.wan22-5b-q8",
+    "area": "video",
+    "title": {
+      "es": "Vídeo: Wan 2.2 5B (Q8)",
+      "en": "Video: Wan 2.2 5B (Q8)"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "vram_mb": null,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "impractical",
+    "licence": "",
+    "evidence": {
+      "vram": "not-measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "video.wan22-a14b-q4",
+    "area": "video",
+    "tier": 3,
+    "title": {
+      "es": "Vídeo: Wan 2.2 A14B (Q4)",
+      "en": "Video: Wan 2.2 A14B (Q4)"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "video-wan-2-2-i2v-a14b-q4",
+    "vram_mb": 11264,
+    "vram_source": "catalog",
+    "ram_mb": 21504,
+    "cpu": "impractical",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "video.minimax-h3-q4",
+    "area": "video",
+    "title": {
+      "es": "Vídeo: MiniMax H3 (Q4)",
+      "en": "Video: MiniMax H3 (Q4)"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "video-minimax-h3-fl2va-q4",
+    "vram_mb": 14336,
+    "vram_source": "catalog",
+    "vram_note": {
+      "es": "11,2 GB a 768x416",
+      "en": "11.2 GB at 768x416"
+    },
+    "vram_low_mb": 11520,
+    "ram_mb": 24576,
+    "cpu": "impractical",
+    "licence": "MiniMax H3 Community License",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "video.ltx23-q4",
+    "area": "video",
+    "tier": 4,
+    "title": {
+      "es": "Vídeo: LTX 2.3 (Q4, con sonido)",
+      "en": "Video: LTX 2.3 (Q4, with sound)"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "video-ltx-2-3-distilled-q4",
+    "vram_mb": 11520,
+    "vram_source": "catalog",
+    "vram_label": "11.5 GB",
+    "vram_note": {
+      "es": "11,1 GB medidos",
+      "en": "11.1 GB measured"
+    },
+    "ram_mb": 24576,
+    "cpu": "impractical",
+    "licence": "LTX-2.x Community License + Gemma Terms",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "video.animatediff-v3",
+    "area": "video",
+    "title": {
+      "es": "Vídeo: AnimateDiff v3",
+      "en": "Video: AnimateDiff v3"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "video-animatediff-sd15-v3",
+    "vram_mb": 6144,
+    "vram_source": "catalog",
+    "vram_note": {
+      "es": "5,6 GB medidos",
+      "en": "5.6 GB measured"
+    },
+    "ram_mb": 0,
+    "cpu": "impractical",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "video.wan-vace-motion-control",
+    "area": "video",
+    "title": {
+      "es": "Vídeo: control de movimiento (Wan VACE 1.3B)",
+      "en": "Video: motion control (Wan VACE 1.3B)"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "video-wan-vace-1-3b-motion-control",
+    "vram_mb": 6144,
+    "vram_source": "catalog",
+    "ram_mb": 0,
+    "cpu": "impractical",
+    "licence": "",
+    "evidence": {
+      "vram": "estimated",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "video.realesrgan-rife",
+    "area": "video",
+    "title": {
+      "es": "Vídeo: ampliar y subir fotogramas (Real-ESRGAN, RIFE)",
+      "en": "Video: upscale and frame rate (Real-ESRGAN, RIFE)"
+    },
+    "engine": "ncnn",
+    "backends": [
+      "vulkan"
+    ],
+    "vram_mb": null,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "not-measured",
+    "licence": "",
+    "evidence": {
+      "vram": "not-measured",
+      "cpu": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
+    "id": "video.narration-piper",
+    "area": "video",
+    "title": {
+      "es": "Vídeo: narración (Piper)",
+      "en": "Video: narration (Piper)"
+    },
+    "engine": "piper",
+    "backends": [
+      "cpu"
+    ],
+    "vram_mb": 0,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "usable",
+    "licence": "",
+    "evidence": {
+      "vram": "estimated",
+      "cpu": "estimated"
+    }
+  },
+  {
+    "id": "music.acestep",
+    "area": "music",
+    "tier": 3,
+    "title": {
+      "es": "Música: ACE-Step 1.5",
+      "en": "Music: ACE-Step 1.5"
+    },
+    "engine": "acestep",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "model": "music-acestep-1-7b-turbo",
+    "vram_mb": 9216,
+    "vram_source": "catalog",
+    "vram_note": {
+      "es": "8,4 GB medidos",
+      "en": "8.4 GB measured"
+    },
+    "ram_mb": 0,
+    "cpu": "not-measured",
+    "licence": "",
+    "evidence": {
+      "vram": "estimated",
+      "cpu": "not-measured",
+      "vulkan": "not-measured",
+      "metal": "not-measured"
+    }
+  },
+  {
+    "id": "music.heartmula-3b",
+    "area": "music",
+    "title": {
+      "es": "Música: HeartMuLa 3B",
+      "en": "Music: HeartMuLa 3B"
+    },
+    "engine": "dotnet-torch",
+    "backends": [
+      "cuda",
+      "cpu"
+    ],
+    "vram_mb": 8192,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "not-measured",
+    "licence": "",
+    "evidence": {
+      "vram": "estimated",
+      "cpu": "not-measured"
+    }
+  },
+  {
+    "id": "music.diffrhythm2",
+    "area": "music",
+    "title": {
+      "es": "Música: DiffRhythm2",
+      "en": "Music: DiffRhythm2"
+    },
+    "engine": "dotnet-torch",
+    "backends": [
+      "cuda",
+      "cpu"
+    ],
+    "vram_mb": 5734,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "not-measured",
+    "licence": "MuQ-MuLan weights CC-BY-NC",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "not-measured"
+    }
+  },
+  {
+    "id": "3d.triposr",
+    "area": "3d",
+    "title": {
+      "es": "Modelos 3D: TripoSR",
+      "en": "3D models: TripoSR"
+    },
+    "engine": "dotnet-torch",
+    "backends": [
+      "cuda",
+      "cpu"
+    ],
+    "vram_mb": 6144,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "not-measured",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "not-measured"
+    }
+  },
+  {
+    "id": "3d.stable-fast-3d",
+    "area": "3d",
+    "title": {
+      "es": "Modelos 3D: Stable Fast 3D",
+      "en": "3D models: Stable Fast 3D"
+    },
+    "engine": "dotnet-torch",
+    "backends": [
+      "cuda",
+      "cpu"
+    ],
+    "vram_mb": 7680,
+    "vram_source": "own",
+    "ram_mb": 4096,
+    "cpu": "not-measured",
+    "licence": "Stability AI Community Licence",
+    "evidence": {
+      "vram": "estimated",
+      "cpu": "not-measured"
+    }
+  },
+  {
+    "id": "3d.blender",
+    "area": "3d",
+    "title": {
+      "es": "Escenas 3D (Blender)",
+      "en": "3D scenes (Blender)"
+    },
+    "engine": "blender",
+    "backends": [
+      "cuda",
+      "cpu"
+    ],
+    "vram_mb": null,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "slow",
+    "licence": "",
+    "evidence": {
+      "vram": "not-measured",
+      "cpu": "estimated"
+    }
+  },
+  {
+    "id": "motion.chrome",
+    "area": "motion",
+    "title": {
+      "es": "Gráficos animados (Chrome)",
+      "en": "Motion graphics (Chrome)"
+    },
+    "engine": "chrome",
+    "backends": [
+      "cpu"
+    ],
+    "vram_mb": 0,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "usable",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "measured"
+    }
+  },
+  {
+    "id": "lyrics.whisper",
+    "area": "lyrics",
+    "title": {
+      "es": "Letras: Whisper, reconocimiento de canciones",
+      "en": "Lyrics: Whisper, song recognition"
+    },
+    "engine": "whisper",
+    "backends": [
+      "cpu"
+    ],
+    "vram_mb": 0,
+    "vram_source": "own",
+    "vram_note": {
+      "es": "en la CPU por defecto",
+      "en": "on the CPU by default"
+    },
+    "ram_mb": 0,
+    "cpu": "usable",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "measured"
+    }
+  },
+  {
+    "id": "lyrics.demucs",
+    "area": "lyrics",
+    "title": {
+      "es": "Letras: separar la voz (demucs)",
+      "en": "Lyrics: voice separation (demucs)"
+    },
+    "engine": "demucs",
+    "backends": [
+      "cpu"
+    ],
+    "vram_mb": 0,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "usable",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "measured"
+    }
+  }
+]

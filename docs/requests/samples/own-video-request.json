@@ -1,0 +1,10 @@
+{
+  "client": "dashboard",
+  "clip": "mi-video.mp4",
+  "lyrics": "uno dos tres\ncuatro cinco seis",
+  "rights_confirmed": true,
+  "title": "Mi canción",
+  "transcribe": false,
+  "verse_style": "karaoke",
+  "vocal_language": "es"
+}

@@ -1,0 +1,11 @@
+{
+  "os": "linux",
+  "arch": "amd64",
+  "ram_mb": 32768,
+  "cpu_model": "AMD Ryzen 7 5800X 8-Core Processor",
+  "cores": 16,
+  "gpus": [
+    {"vendor": "nvidia", "name": "NVIDIA GeForce RTX 4070 Laptop GPU", "vram_mb": 8188, "backend": "cuda"}
+  ],
+  "vulkan": true
+}

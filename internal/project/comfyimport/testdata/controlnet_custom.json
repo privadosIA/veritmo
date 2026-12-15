@@ -1,0 +1,17 @@
+{
+  "3": {
+    "inputs": {"seed": 99, "steps": 20, "cfg": 7, "sampler_name": "uni_pc", "scheduler": "normal", "denoise": 1,
+      "model": ["4", 0], "positive": ["12", 0], "negative": ["12", 1], "latent_image": ["5", 0]},
+    "class_type": "KSampler", "_meta": {"title": "KSampler"}
+  },
+  "4": {"inputs": {"ckpt_name": "sd_xl_base_1.0.safetensors"}, "class_type": "CheckpointLoaderSimple", "_meta": {"title": "Load Checkpoint"}},
+  "5": {"inputs": {"width": 832, "height": 1216, "batch_size": 1}, "class_type": "EmptyLatentImage", "_meta": {"title": "Empty Latent Image"}},
+  "6": {"inputs": {"text": "a robot reading a book in a library", "clip": ["4", 1]}, "class_type": "CLIPTextEncode", "_meta": {"title": "CLIP Text Encode (Prompt)"}},
+  "7": {"inputs": {"text": "lowres", "clip": ["4", 1]}, "class_type": "CLIPTextEncode", "_meta": {"title": "CLIP Text Encode (Prompt)"}},
+  "8": {"inputs": {"samples": ["3", 0], "vae": ["4", 2]}, "class_type": "VAEDecode", "_meta": {"title": "VAE Decode"}},
+  "9": {"inputs": {"filename_prefix": "ComfyUI", "images": ["14", 0]}, "class_type": "SaveImage", "_meta": {"title": "Save Image"}},
+  "10": {"inputs": {"control_net_name": "control-lora-canny-rank256.safetensors"}, "class_type": "ControlNetLoader", "_meta": {"title": "Load ControlNet Model"}},
+  "11": {"inputs": {"image": "edges.png", "upload": "image"}, "class_type": "LoadImage", "_meta": {"title": "Load Image"}},
+  "12": {"inputs": {"strength": 0.8, "start_percent": 0, "end_percent": 1, "positive": ["6", 0], "negative": ["7", 0], "control_net": ["10", 0], "image": ["11", 0], "vae": ["4", 2]}, "class_type": "ControlNetApplyAdvanced", "_meta": {"title": "Apply ControlNet"}},
+  "14": {"inputs": {"strength": 0.4, "images": ["8", 0]}, "class_type": "FilmGrainFoo", "_meta": {"title": "My title"}}
+}

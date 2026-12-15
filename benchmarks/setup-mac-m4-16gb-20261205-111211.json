@@ -1,0 +1,484 @@
+{
+  "kind": "veritmo-benchmark",
+  "version": 1,
+  "veritmo": "dev",
+  "at": "2026-12-05T11:12:11Z",
+  "machine": {
+    "machine": {
+      "os": "darwin",
+      "arch": "arm64",
+      "ram_mb": 16384,
+      "cpu_model": "Apple M4",
+      "cores": 10,
+      "gpus": [
+        {
+          "vendor": "apple",
+          "name": "Apple M4",
+          "vram_mb": 12288,
+          "unified_memory": true,
+          "backend": "metal"
+        }
+      ],
+      "vulkan": false
+    },
+    "device": {
+      "requested": "auto",
+      "resolved": "gpu:0",
+      "name": "Apple M4"
+    },
+    "tier": {
+      "level": 2,
+      "name": {
+        "es": "Apañao",
+        "en": "Decent"
+      },
+      "headline": {
+        "es": "Tu equipo es nivel Apañao",
+        "en": "Your machine is Decent tier"
+      },
+      "invite": {
+        "es": "",
+        "en": ""
+      },
+      "can": {
+        "es": "Funciona: videoclips de música, imágenes con IA, retoque con IA, vídeo con IA, música con IA, gráficos animados y letras de canciones.",
+        "en": "It runs: music videos, AI pictures, AI retouch, AI video, AI music, motion graphics and song lyrics."
+      },
+      "cannot": {
+        "es": "No cabe: modelos 3D.",
+        "en": "It does not fit: 3D models."
+      },
+      "experimental": false
+    },
+    "areas": [
+      {
+        "id": "pictures",
+        "title": {
+          "es": "Imágenes",
+          "en": "Pictures"
+        },
+        "verdicts": [
+          {
+            "id": "pictures.sd15",
+            "area": "pictures",
+            "title": {
+              "es": "Imágenes: Stable Diffusion 1.5",
+              "en": "Pictures: Stable Diffusion 1.5"
+            },
+            "verdict": "yes",
+            "reason": {
+              "es": "necesita 4 GB de memoria de vídeo; la tarjeta ofrece 12 GB (11.6 GB con el escritorio) y sobran 7.6 GB",
+              "en": "needs 4 GB of video memory; the card has 12 GB (11.6 GB with the desktop) and 7.6 GB are left"
+            }
+          },
+          {
+            "id": "pictures.sd-turbo",
+            "area": "pictures",
+            "title": {
+              "es": "Imágenes: SD-Turbo",
+              "en": "Pictures: SD-Turbo"
+            },
+            "verdict": "not-measured",
+            "reason": {
+              "es": "nadie ha medido su memoria de vídeo",
+              "en": "its video memory has not been measured"
+            }
+          },
+          {
+            "id": "pictures.sdxl",
+            "area": "pictures",
+            "title": {
+              "es": "Imágenes: SDXL, Juggernaut XL, Pony",
+              "en": "Pictures: SDXL, Juggernaut XL, Pony"
+            },
+            "verdict": "yes",
+            "reason": {
+              "es": "necesita 10 GB de memoria de vídeo; la tarjeta ofrece 12 GB (11.6 GB con el escritorio) y sobran 1.6 GB",
+              "en": "needs 10 GB of video memory; the card has 12 GB (11.6 GB with the desktop) and 1.6 GB are left"
+            }
+          },
+          {
+            "id": "pictures.krea2-turbo-q4",
+            "area": "pictures",
+            "title": {
+              "es": "Imágenes: Krea 2 Turbo (Q4)",
+              "en": "Pictures: Krea 2 Turbo (Q4)"
+            },
+            "verdict": "no",
+            "reason": {
+              "es": "necesita 14 GB de memoria de vídeo y la tarjeta ofrece 11.6 GB",
+              "en": "needs 14 GB of video memory and the card offers 11.6 GB"
+            }
+          }
+        ]
+      },
+      {
+        "id": "retouch",
+        "title": {
+          "es": "Retoque",
+          "en": "Retouch"
+        },
+        "verdicts": [
+          {
+            "id": "retouch.flux-kontext-q4",
+            "area": "retouch",
+            "title": {
+              "es": "Retoque: FLUX.1 Kontext (Q4)",
+              "en": "Retouch: FLUX.1 Kontext (Q4)"
+            },
+            "verdict": "yes",
+            "reason": {
+              "es": "necesita 8 GB de memoria de vídeo; la tarjeta ofrece 12 GB (11.6 GB con el escritorio) y sobran 3.6 GB",
+              "en": "needs 8 GB of video memory; the card has 12 GB (11.6 GB with the desktop) and 3.6 GB are left"
+            }
+          },
+          {
+            "id": "retouch.qwen-image-edit-q4",
+            "area": "retouch",
+            "title": {
+              "es": "Retoque: Qwen-Image-Edit (Q4)",
+              "en": "Retouch: Qwen-Image-Edit (Q4)"
+            },
+            "verdict": "no",
+            "reason": {
+              "es": "necesita 24 GB de RAM y la máquina tiene 16 GB",
+              "en": "needs 24 GB of RAM and the machine has 16 GB"
+            }
+          }
+        ]
+      },
+      {
+        "id": "video",
+        "title": {
+          "es": "Vídeo",
+          "en": "Video"
+        },
+        "verdicts": [
+          {
+            "id": "video.wan22-5b-q4",
+            "area": "video",
+            "title": {
+              "es": "Vídeo: Wan 2.2 5B (Q4)",
+              "en": "Video: Wan 2.2 5B (Q4)"
+            },
+            "verdict": "yes",
+            "reason": {
+              "es": "necesita 6 GB de memoria de vídeo; la tarjeta ofrece 12 GB (11.6 GB con el escritorio) y sobran 5.6 GB",
+              "en": "needs 6 GB of video memory; the card has 12 GB (11.6 GB with the desktop) and 5.6 GB are left"
+            }
+          },
+          {
+            "id": "video.wan22-5b-q8",
+            "area": "video",
+            "title": {
+              "es": "Vídeo: Wan 2.2 5B (Q8)",
+              "en": "Video: Wan 2.2 5B (Q8)"
+            },
+            "verdict": "not-measured",
+            "reason": {
+              "es": "nadie ha medido su memoria de vídeo",
+              "en": "its video memory has not been measured"
+            }
+          },
+          {
+            "id": "video.wan22-a14b-q4",
+            "area": "video",
+            "title": {
+              "es": "Vídeo: Wan 2.2 A14B (Q4)",
+              "en": "Video: Wan 2.2 A14B (Q4)"
+            },
+            "verdict": "no",
+            "reason": {
+              "es": "necesita 21 GB de RAM y la máquina tiene 16 GB",
+              "en": "needs 21 GB of RAM and the machine has 16 GB"
+            }
+          },
+          {
+            "id": "video.minimax-h3-q4",
+            "area": "video",
+            "title": {
+              "es": "Vídeo: MiniMax H3 (Q4)",
+              "en": "Video: MiniMax H3 (Q4)"
+            },
+            "verdict": "no",
+            "reason": {
+              "es": "necesita 24 GB de RAM y la máquina tiene 16 GB",
+              "en": "needs 24 GB of RAM and the machine has 16 GB"
+            }
+          },
+          {
+            "id": "video.ltx23-q4",
+            "area": "video",
+            "title": {
+              "es": "Vídeo: LTX 2.3 (Q4, con sonido)",
+              "en": "Video: LTX 2.3 (Q4, with sound)"
+            },
+            "verdict": "no",
+            "reason": {
+              "es": "necesita 24 GB de RAM y la máquina tiene 16 GB",
+              "en": "needs 24 GB of RAM and the machine has 16 GB"
+            }
+          },
+          {
+            "id": "video.animatediff-v3",
+            "area": "video",
+            "title": {
+              "es": "Vídeo: AnimateDiff v3",
+              "en": "Video: AnimateDiff v3"
+            },
+            "verdict": "yes",
+            "reason": {
+              "es": "necesita 6 GB de memoria de vídeo; la tarjeta ofrece 12 GB (11.6 GB con el escritorio) y sobran 5.6 GB",
+              "en": "needs 6 GB of video memory; the card has 12 GB (11.6 GB with the desktop) and 5.6 GB are left"
+            }
+          },
+          {
+            "id": "video.wan-vace-motion-control",
+            "area": "video",
+            "title": {
+              "es": "Vídeo: control de movimiento (Wan VACE 1.3B)",
+              "en": "Video: motion control (Wan VACE 1.3B)"
+            },
+            "verdict": "yes",
+            "reason": {
+              "es": "necesita 6 GB de memoria de vídeo; la tarjeta ofrece 12 GB (11.6 GB con el escritorio) y sobran 5.6 GB",
+              "en": "needs 6 GB of video memory; the card has 12 GB (11.6 GB with the desktop) and 5.6 GB are left"
+            }
+          },
+          {
+            "id": "video.realesrgan-rife",
+            "area": "video",
+            "title": {
+              "es": "Vídeo: ampliar y subir fotogramas (Real-ESRGAN, RIFE)",
+              "en": "Video: upscale and frame rate (Real-ESRGAN, RIFE)"
+            },
+            "verdict": "no",
+            "reason": {
+              "es": "este motor no tiene backend metal: este motor no funciona en la CPU",
+              "en": "no metal for this engine: this engine does not run on the CPU"
+            }
+          },
+          {
+            "id": "video.narration-piper",
+            "area": "video",
+            "title": {
+              "es": "Vídeo: narración (Piper)",
+              "en": "Video: narration (Piper)"
+            },
+            "verdict": "yes",
+            "reason": {
+              "es": "no necesita memoria de vídeo",
+              "en": "needs no video memory"
+            }
+          }
+        ]
+      },
+      {
+        "id": "music",
+        "title": {
+          "es": "Música",
+          "en": "Music"
+        },
+        "verdicts": [
+          {
+            "id": "music.acestep",
+            "area": "music",
+            "title": {
+              "es": "Música: ACE-Step 1.5",
+              "en": "Music: ACE-Step 1.5"
+            },
+            "verdict": "yes",
+            "reason": {
+              "es": "necesita 9 GB de memoria de vídeo; la tarjeta ofrece 12 GB (11.6 GB con el escritorio) y sobran 2.6 GB",
+              "en": "needs 9 GB of video memory; the card has 12 GB (11.6 GB with the desktop) and 2.6 GB are left"
+            }
+          },
+          {
+            "id": "music.heartmula-3b",
+            "area": "music",
+            "title": {
+              "es": "Música: HeartMuLa 3B",
+              "en": "Music: HeartMuLa 3B"
+            },
+            "verdict": "not-measured",
+            "reason": {
+              "es": "este motor no tiene backend metal: nadie lo ha probado en la CPU",
+              "en": "no metal for this engine: nobody has tried it on the CPU"
+            }
+          },
+          {
+            "id": "music.diffrhythm2",
+            "area": "music",
+            "title": {
+              "es": "Música: DiffRhythm2",
+              "en": "Music: DiffRhythm2"
+            },
+            "verdict": "not-measured",
+            "reason": {
+              "es": "este motor no tiene backend metal: nadie lo ha probado en la CPU",
+              "en": "no metal for this engine: nobody has tried it on the CPU"
+            }
+          }
+        ]
+      },
+      {
+        "id": "3d",
+        "title": {
+          "es": "3D",
+          "en": "3D"
+        },
+        "verdicts": [
+          {
+            "id": "3d.triposr",
+            "area": "3d",
+            "title": {
+              "es": "Modelos 3D: TripoSR",
+              "en": "3D models: TripoSR"
+            },
+            "verdict": "not-measured",
+            "reason": {
+              "es": "este motor no tiene backend metal: nadie lo ha probado en la CPU",
+              "en": "no metal for this engine: nobody has tried it on the CPU"
+            }
+          },
+          {
+            "id": "3d.stable-fast-3d",
+            "area": "3d",
+            "title": {
+              "es": "Modelos 3D: Stable Fast 3D",
+              "en": "3D models: Stable Fast 3D"
+            },
+            "verdict": "not-measured",
+            "reason": {
+              "es": "este motor no tiene backend metal: nadie lo ha probado en la CPU",
+              "en": "no metal for this engine: nobody has tried it on the CPU"
+            }
+          },
+          {
+            "id": "3d.blender",
+            "area": "3d",
+            "title": {
+              "es": "Escenas 3D (Blender)",
+              "en": "3D scenes (Blender)"
+            },
+            "verdict": "cpu-slow",
+            "reason": {
+              "es": "este motor no tiene backend metal: funciona en la CPU, en decenas de minutos o más",
+              "en": "no metal for this engine: runs on the CPU, in tens of minutes or more"
+            }
+          }
+        ]
+      },
+      {
+        "id": "motion",
+        "title": {
+          "es": "Gráficos animados",
+          "en": "Motion graphics"
+        },
+        "verdicts": [
+          {
+            "id": "motion.chrome",
+            "area": "motion",
+            "title": {
+              "es": "Gráficos animados (Chrome)",
+              "en": "Motion graphics (Chrome)"
+            },
+            "verdict": "yes",
+            "reason": {
+              "es": "no necesita memoria de vídeo",
+              "en": "needs no video memory"
+            }
+          }
+        ]
+      },
+      {
+        "id": "lyrics",
+        "title": {
+          "es": "Letras",
+          "en": "Lyrics"
+        },
+        "verdicts": [
+          {
+            "id": "lyrics.whisper",
+            "area": "lyrics",
+            "title": {
+              "es": "Letras: Whisper, reconocimiento de canciones",
+              "en": "Lyrics: Whisper, song recognition"
+            },
+            "verdict": "yes",
+            "reason": {
+              "es": "no necesita memoria de vídeo",
+              "en": "needs no video memory"
+            }
+          },
+          {
+            "id": "lyrics.demucs",
+            "area": "lyrics",
+            "title": {
+              "es": "Letras: separar la voz (demucs)",
+              "en": "Lyrics: voice separation (demucs)"
+            },
+            "verdict": "yes",
+            "reason": {
+              "es": "no necesita memoria de vídeo",
+              "en": "needs no video memory"
+            }
+          }
+        ]
+      }
+    ],
+    "cpu_note": {
+      "es": "Casi todo puede funcionar en la CPU si tienes mucho tiempo; el vídeo por difusión tarda horas por clip.",
+      "en": "Almost everything can run on the CPU if you have plenty of time; diffusion video takes hours per clip."
+    }
+  },
+  "results": [
+    {
+      "id": "picture",
+      "title": {
+        "es": "Una imagen de 512×512 con Stable Diffusion 1.5",
+        "en": "A 512×512 picture with Stable Diffusion 1.5"
+      },
+      "status": "ok",
+      "seconds": 52.876319542,
+      "peak_rss_mb": 3468,
+      "backend": "metal"
+    },
+    {
+      "id": "motion",
+      "title": {
+        "es": "Un clip de gráficos animados de 4 segundos",
+        "en": "A 4-second motion-graphics clip"
+      },
+      "status": "ok",
+      "seconds": 6.597594958,
+      "phases": [
+        {
+          "name": "motion",
+          "seconds": 0.007
+        },
+        {
+          "name": "render",
+          "seconds": 6.229
+        },
+        {
+          "name": "clip",
+          "seconds": 0.137
+        },
+        {
+          "name": "concat",
+          "seconds": 0.125
+        }
+      ]
+    },
+    {
+      "id": "music",
+      "title": {
+        "es": "Una canción instrumental de 10 segundos",
+        "en": "A 10-second instrumental song"
+      },
+      "status": "skipped",
+      "reason": "The music models are not in models/music."
+    }
+  ]
+}

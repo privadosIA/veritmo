@@ -1,0 +1,44 @@
+{
+  "scene": {
+    "id": "scene-1",
+    "prompt": "a robot reading a book in a library",
+    "negative_prompt": "lowres",
+    "seed": 99,
+    "tts_text": "",
+    "speed": 0,
+    "lora": "",
+    "render": {
+      "resolution": "832x1216",
+      "steps": 20,
+      "cfg_scale": 7
+    }
+  },
+  "defaults": {
+    "model": "sd_xl_base_1.0.safetensors",
+    "voice": "",
+    "resolution": "832x1216",
+    "sampler": "",
+    "steps": 20,
+    "fps": 0,
+    "subject_prompt": "",
+    "negative_prompt": "",
+    "lora_model_dir": ""
+  },
+  "kind": "picture",
+  "models": [
+    {
+      "role": "checkpoint",
+      "file": "sd_xl_base_1.0.safetensors",
+      "folder": "checkpoints"
+    }
+  ],
+  "inputs": [],
+  "report": [
+    "sampler \"uni_pc\" has no Veritmo equivalent: the default sampler is used",
+    "scheduler \"normal\" is not applied: Veritmo has no scheduler setting",
+    "node ControlNetLoader (\"Load ControlNet Model\"): not translated, the result will differ",
+    "node ControlNetApplyAdvanced (\"Apply ControlNet\"): not translated, the result will differ",
+    "custom node FilmGrainFoo (\"My title\"): not translated, the result will differ"
+  ],
+  "differs": true
+}

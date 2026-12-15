@@ -1,0 +1,7 @@
+{
+  "error": {
+    "code": "invalid_request",
+    "message": "send rights_confirmed: true after the person said that the video, its music and its lyrics are theirs, or that they may use them. The server never confirms it for anyone.",
+    "reason": "rights_confirmation_required"
+  }
+}

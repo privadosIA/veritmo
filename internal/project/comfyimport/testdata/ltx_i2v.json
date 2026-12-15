@@ -1,0 +1,14 @@
+{
+  "1": {"inputs": {"ckpt_name": "ltx-video-2b-v0.9.5.safetensors"}, "class_type": "CheckpointLoaderSimple", "_meta": {"title": "Load Checkpoint"}},
+  "2": {"inputs": {"clip_name": "t5xxl_fp16.safetensors", "type": "ltxv", "device": "default"}, "class_type": "CLIPLoader", "_meta": {"title": "Load CLIP"}},
+  "3": {"inputs": {"image": "portrait.png", "upload": "image"}, "class_type": "LoadImage", "_meta": {"title": "Load Image"}},
+  "4": {"inputs": {"text": "a woman turns her head and smiles, soft light", "clip": ["2", 0]}, "class_type": "CLIPTextEncode", "_meta": {"title": "Positive"}},
+  "5": {"inputs": {"text": "worst quality, inconsistent motion, blurry", "clip": ["2", 0]}, "class_type": "CLIPTextEncode", "_meta": {"title": "Negative"}},
+  "6": {"inputs": {"width": 768, "height": 512, "length": 97, "batch_size": 1, "positive": ["4", 0], "negative": ["5", 0], "vae": ["1", 2], "image": ["3", 0]}, "class_type": "LTXVImgToVideo", "_meta": {"title": "LTXVImgToVideo"}},
+  "7": {"inputs": {"frame_rate": 24, "positive": ["6", 0], "negative": ["6", 1]}, "class_type": "LTXVConditioning", "_meta": {"title": "LTXVConditioning"}},
+  "8": {"inputs": {"sampler_name": "euler"}, "class_type": "KSamplerSelect", "_meta": {"title": "KSamplerSelect"}},
+  "9": {"inputs": {"steps": 30, "max_shift": 2.05, "base_shift": 0.95, "stretch": true, "terminal": 0.1, "latent": ["6", 2]}, "class_type": "LTXVScheduler", "_meta": {"title": "LTXVScheduler"}},
+  "10": {"inputs": {"add_noise": true, "noise_seed": 42, "cfg": 3, "model": ["1", 0], "positive": ["7", 0], "negative": ["7", 1], "sampler": ["8", 0], "sigmas": ["9", 0], "latent_image": ["6", 2]}, "class_type": "SamplerCustom", "_meta": {"title": "SamplerCustom"}},
+  "11": {"inputs": {"samples": ["10", 0], "vae": ["1", 2]}, "class_type": "VAEDecode", "_meta": {"title": "VAE Decode"}},
+  "12": {"inputs": {"filename_prefix": "ComfyUI", "fps": 24, "lossless": false, "quality": 90, "method": "default", "images": ["11", 0]}, "class_type": "SaveAnimatedWEBP", "_meta": {"title": "SaveAnimatedWEBP"}}
+}

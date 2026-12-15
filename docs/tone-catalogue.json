@@ -1,0 +1,279 @@
+{
+ "_about": "The texts of the installation that carry a joke, in Spanish and English (docs/TONE.md). Each phrase is a piece of text that is in `file`; a test reads this file: both languages must exist, the English must not copy the Spanish, the phrase must really be in the file, and no serious text may contain one. Add a line here when you add a joke.",
+ "entries": [
+  {
+   "id": "setup.iconHere",
+   "file": "internal/setup/web/setup.js",
+   "kind": "success",
+   "es": "que esto no es la NASA.",
+   "en": "this is not rocket science."
+  },
+  {
+   "id": "setup.iconNone",
+   "file": "internal/setup/web/setup.js",
+   "kind": "empty",
+   "es": "Dale al botón y te lo dejo a mano.",
+   "en": "Press the button and I will leave it handy."
+  },
+  {
+   "id": "setup.locIntro",
+   "file": "internal/setup/web/setup.js",
+   "kind": "welcome",
+   "es": "Veritmo es grandote",
+   "en": "Veritmo is a big one"
+  },
+  {
+   "id": "setup.locOk",
+   "file": "internal/setup/web/setup.js",
+   "kind": "success",
+   "es": "Sin trucos.",
+   "en": "No tricks."
+  },
+  {
+   "id": "setup.wait.picture.pixels",
+   "file": "internal/setup/web/setup.js",
+   "kind": "wait",
+   "es": "Convenciendo a los píxeles de que se pongan en fila…",
+   "en": "Persuading the pixels to line up…"
+  },
+  {
+   "id": "setup.wait.picture.cat",
+   "file": "internal/setup/web/setup.js",
+   "kind": "wait",
+   "es": "Si sale un gato con seis patas, es arte moderno.",
+   "en": "If it comes out with six legs, call it modern art."
+  },
+  {
+   "id": "setup.wait.motion.chrome",
+   "file": "internal/setup/web/setup.js",
+   "kind": "wait",
+   "es": "Pidiéndole a Chrome que anime sin quejarse…",
+   "en": "Asking Chrome to animate without complaining…"
+  },
+  {
+   "id": "setup.wait.music.guitar",
+   "file": "internal/setup/web/setup.js",
+   "kind": "wait",
+   "es": "Afinando la guitarra virtual…",
+   "en": "Tuning the virtual guitar…"
+  },
+  {
+   "id": "setup.wait.music.singer",
+   "file": "internal/setup/web/setup.js",
+   "kind": "wait",
+   "es": "Sin cantante, que no queremos pelear por el camerino.",
+   "en": "No singer, we do not want to fight over the dressing room."
+  },
+  {
+   "id": "setup.wait.any.fan",
+   "file": "internal/setup/web/setup.js",
+   "kind": "wait",
+   "es": "Nadie ha sido maltratado: solo el ventilador.",
+   "en": "Nobody was harmed: only the fan."
+  },
+  {
+   "id": "proxmox.welcome.cachondos",
+   "file": "scripts/proxmox/veritmo-lxc.sh",
+   "kind": "welcome",
+   "es": "no somos buenos pero sí unos cachondos, de graciosos, ¿eh? Y algo raros, también",
+   "en": "which sounds better there. And a bit weird, too"
+  },
+  {
+   "id": "proxmox.welcome.cards",
+   "file": "scripts/proxmox/veritmo-lxc.sh",
+   "kind": "welcome",
+   "es": "ni las miro: lo prometo.",
+   "en": "I will not even look at: promise."
+  },
+  {
+   "id": "proxmox.wait.network",
+   "file": "scripts/proxmox/veritmo-lxc.sh",
+   "kind": "wait",
+   "es": "dándole un café al contenedor mientras espera a que le llegue la red",
+   "en": "giving the container a coffee while it waits for its network"
+  },
+  {
+   "id": "proxmox.wait.download",
+   "file": "scripts/proxmox/veritmo-lxc.sh",
+   "kind": "wait",
+   "es": "no está colgado, está pensando en sus cosas",
+   "en": "it is not stuck, it is just thinking about life"
+  },
+  {
+   "id": "proxmox.success.done",
+   "file": "scripts/proxmox/veritmo-lxc.sh",
+   "kind": "success",
+   "es": "¡Listo! Veritmo ya está currando en el contenedor",
+   "en": "Done! Veritmo is up and working in the container"
+  },
+  {
+   "id": "proxmox.volume.reuse",
+   "file": "scripts/proxmox/veritmo-lxc.sh",
+   "kind": "summary",
+   "es": "que yo no duplico cosas por deporte",
+   "en": "I do not make another one for sport"
+  },
+  {
+   "id": "proxmox.password.promise",
+   "file": "scripts/proxmox/veritmo-lxc.sh",
+   "kind": "welcome",
+   "es": "prometo no apuntarla en ningún sitio",
+   "en": "I promise not to write it down anywhere"
+  },
+  {
+   "id": "proxmox.confirm",
+   "file": "scripts/proxmox/veritmo-lxc.sh",
+   "kind": "summary",
+   "es": "¿Le damos?",
+   "en": "Shall we?"
+  },
+  {
+   "id": "proxmox.banner.enjoy",
+   "file": "scripts/proxmox/veritmo-lxc.sh",
+   "kind": "summary",
+   "es": "Disfrútalo. Si algo falla, seguro que no fue culpa tuya.",
+   "en": "Enjoy it. If something breaks, it surely was not your fault."
+  },
+  {
+   "id": "proxmox.banner.click",
+   "file": "scripts/proxmox/veritmo-lxc.sh",
+   "kind": "summary",
+   "es": "copiar tantos caracteres es de otro siglo",
+   "en": "copying that many characters is so last century"
+  },
+  {
+   "id": "setup.closed",
+   "file": "internal/setup/web/setup.js",
+   "kind": "success",
+   "es": "ni un solo byte, palabra de scout.",
+   "en": "not a single byte, scout\\'s honour."
+  },
+  {
+   "id": "setup.toolsAllOk",
+   "file": "internal/setup/web/setup.js",
+   "kind": "success",
+   "es": "Mira qué ordenado.",
+   "en": "Look how tidy."
+  },
+  {
+   "id": "setup.benchNone",
+   "file": "internal/setup/web/setup.js",
+   "kind": "empty",
+   "es": "Instala algo primero: yo no hago milagros.",
+   "en": "Install something first: I do not do miracles."
+  },
+  {
+   "id": "setup.opened",
+   "file": "internal/setup/web/setup.js",
+   "kind": "success",
+   "es": "A currar.",
+   "en": "Time to work."
+  },
+  {
+   "id": "setup.benchOffer",
+   "file": "internal/setup/web/setup.js",
+   "kind": "summary",
+   "es": "Nadie te va a juzgar si pasas.",
+   "en": "Nobody will judge you if you skip it."
+  },
+  {
+   "id": "setup.installed",
+   "file": "internal/setup/web/setup.js",
+   "kind": "success",
+   "es": "Instalado. Ahora, a lo bueno.",
+   "en": "Installed. Now for the good part."
+  },
+  {
+   "id": "unattended.welcome",
+   "file": "internal/setup/unattended.go",
+   "kind": "welcome",
+   "es": "sin pantallas ni preguntas: tú tranquilo",
+   "en": "no screens, no questions: you relax"
+  },
+  {
+   "id": "unattended.done",
+   "file": "internal/setup/unattended.go",
+   "kind": "success",
+   "es": "Sin un solo clic.",
+   "en": "Not a single click."
+  },
+  {
+   "id": "music-containers.ni",
+   "file": "scripts/music-containers.sh",
+   "kind": "wink",
+   "es": "piden un arbusto para el motor de Python y, de postre, talar el árbol más alto del bosque con un arenque.",
+   "en": "want a shrubbery for the Python engine and, for dessert, the tallest tree in the forest cut down with a herring."
+  },
+  {
+   "id": "install.dryrun",
+   "file": "scripts/install.sh",
+   "kind": "summary",
+   "es": "Tu sistema duerme tranquilo.",
+   "en": "Your system sleeps soundly."
+  },
+  {
+   "id": "install.done",
+   "file": "scripts/install.sh",
+   "kind": "success",
+   "es": "y a disfrutar del espectáculo.",
+   "en": "and enjoy the show."
+  },
+  {
+   "id": "build-sd.wait",
+   "file": "scripts/build-sd.sh",
+   "kind": "wait",
+   "es": "el ventilador te lo confirmará.",
+   "en": "your fan will confirm it."
+  },
+  {
+   "id": "build-acestep.wait",
+   "file": "scripts/build-acestep.sh",
+   "kind": "wait",
+   "es": "el ventilador te lo confirmará.",
+   "en": "your fan will confirm it."
+  },
+  {
+   "id": "get-services.done",
+   "file": "scripts/get-services.sh",
+   "kind": "success",
+   "es": "son tímidos y no arrancan solos.",
+   "en": "they are shy and do not start by themselves."
+  }
+ ],
+ "serious": {
+  "setup_keys": [
+   "accept",
+   "acceptTyped",
+   "binariesD",
+   "failed",
+   "iconFailed",
+   "licences",
+   "localErrors",
+   "locProblems",
+   "manageServerUnknown",
+   "noRelease",
+   "removeConfirm",
+   "removeData",
+   "removeDataToo",
+   "removeDataWarn",
+   "removeIgnore",
+   "removeKept",
+   "removeServedHere",
+   "removeWhat",
+   "toolsError"
+  ],
+  "script_error_files": [
+   "scripts/proxmox/veritmo-lxc.sh",
+   "scripts/music-containers.sh",
+   "scripts/install.sh",
+   "scripts/build-sd.sh",
+   "scripts/build-acestep.sh",
+   "scripts/get-services.sh"
+  ],
+  "go_error_files": [
+   "internal/setup/unattended.go",
+   "cmd/veritmo/service.go",
+   "cmd/veritmo/setup.go"
+  ]
+ }
+}

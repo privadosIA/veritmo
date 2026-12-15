@@ -1,0 +1,281 @@
+name: Components
+
+# The engines Veritmo runs, built once for each system and backend and published in a release of their own (docs/COMPONENTS.md).
+#
+# A tag like components-2026.12.1 builds, on GitHub's runners (Ubuntu, Windows, macOS arm64):
+#   sd and acestep.cpp   CUDA, Vulkan and CPU on Linux and Windows; Metal on macOS
+#   whisper-cli, demucs  CPU on the three systems
+#   the .NET services    self-contained and without libtorch (the installer fetches that from NuGet)
+# checks each archive (scripts/check-components.sh: no models, no Stable Fast 3D, no Chrome, licences present, only the NVIDIA
+# libraries the CUDA EULA lets us distribute), writes components.json with their hashes, verifies the pinned programs of other
+# projects against their SHA-256, and publishes everything as the release of that tag.
+#
+# Run by hand ("Run workflow") with dry_run on, it builds and checks everything and publishes nothing: that is how it is tried before a
+# tag. When the tag then lands on the same commit as a green full dry run, nothing is built again: the release job takes the archives of that run
+# (they live 7 days) and only writes components.json with the name of the tag, checks and publishes. With no such run, or with its archives gone, the tag builds
+# everything as before. The Windows jobs can also be tried on the owner's own runner, .gitea/workflows/components-windows.yml.
+#
+# The Linux programs are built on ubuntu-24.04 and need its glibc (2.39) or newer.
+
+on:
+  push:
+    tags: ['components-*']
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and check everything, publish nothing
+        type: boolean
+        default: true
+      systems:
+        description: 'Systems to build, separated by spaces: linux, windows, macos (a partial run is always a dry run: it makes no release)'
+        type: string
+        default: 'linux windows macos'
+      only:
+        description: 'Only these jobs, separated by spaces, as component/system/variant (sd/linux/cuda) or services/linux for the .NET services of a system; empty builds every job of the systems. Always a dry run: it is how one job that failed is tried again without the rest'
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+env:
+  # published binaries must run on the CPUs of the users, not only on the runner's: no -march=native (scripts/lib/portable-cpu.sh)
+  PORTABLE: '1'
+  # macos-14 was retired by GitHub (2 November 2026): the Macs are built on macos-15, and what they build still runs on macOS 14
+  MACOSX_DEPLOYMENT_TARGET: '14.0'
+  # a dry run has a name of its own, so the manifest is valid and nothing can be mistaken for a release
+  RELEASE: ${{ github.event_name == 'push' && github.ref_name || format('components-0000.00.{0}', github.run_number) }}
+
+jobs:
+  # What to build: the matrix lives in .github/components-matrix.json and this job keeps the systems asked for (by hand, `systems`; a tag builds all).
+  # A first run of one system shows the errors of the workflow at a third of the cost; the other two follow when it is green.
+  plan:
+    if: github.repository == 'privadosIA/veritmo'
+    name: What to build
+    runs-on: ubuntu-24.04
+    outputs:
+      engines: ${{ steps.pick.outputs.engines }}
+      services: ${{ steps.pick.outputs.services }}
+      partial: ${{ steps.pick.outputs.partial }}
+      reuse: ${{ steps.reuse.outputs.run_id }}
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # A tag on the commit of a dry run that came out green builds nothing: the archives of that run are the ones published. The run has to be a
+      # full one (its release job succeeded, with the publish step skipped, so it was a dry run) and its artifacts must not have expired.
+      - name: Look for a green dry run of this commit
+        id: reuse
+        if: ${{ github.event_name == 'push' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run_id=""
+          for id in $(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/components.yml/runs?head_sha=$GITHUB_SHA&event=workflow_dispatch&status=success&per_page=20" --jq '.workflow_runs[].id'); do
+            full=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/jobs?per_page=100" --jq '[.jobs[] | select(.name == "components.json and release" and .conclusion == "success") | .steps[] | select(.name == "Publish the release" and .conclusion == "skipped")] | length')
+            live=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired | not)] | length')
+            gone=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id/artifacts?per_page=100" --jq '[.artifacts[] | select(.expired)] | length')
+            if [ "$full" = 1 ] && [ "$live" -gt 0 ] && [ "$gone" = 0 ]; then run_id="$id"; break; fi
+            echo "Run $id does not do: full=$full, artifacts alive=$live, expired=$gone"
+          done
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          if [ -n "$run_id" ]; then
+            echo "Reusing the archives of the dry run $run_id: nothing is built again." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No green dry run of this commit with its archives alive: everything is built." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Pick the systems
+        id: pick
+        shell: bash
+        env:
+          SYSTEMS: ${{ inputs.systems }}
+          ONLY: ${{ inputs.only }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          systems="${SYSTEMS:-linux windows macos}"
+          for s in $systems; do
+            case "$s" in linux|windows|macos) ;; *) echo "::error::unknown system '$s': use linux, windows or macos"; exit 1 ;; esac
+          done
+          want="$(printf '%s\n' $systems | jq -R . | jq -sc .)"
+          only="$(printf '%s\n' ${ONLY:-} | jq -R . | jq -sc 'map(select(. != ""))')"
+          # a job is kept when its system was asked for and, when `only` names some, when one of those names it (id/system/variant, or id/system)
+          pick() { jq -c --argjson want "$want" --argjson only "$only" --arg k "$1" '{include: [.[$k][] | select(.system as $s | $want | index($s)) | select(($only | length) == 0 or ([((.id // "services") + "/" + .system + "/" + (.variant // "")), ((.id // "services") + "/" + .system)] | any(. as $key | $only | index($key))))]}' .github/components-matrix.json; }
+          echo "engines=$(pick engines)" >> "$GITHUB_OUTPUT"
+          echo "services=$(pick services)" >> "$GITHUB_OUTPUT"
+          if [ "$(printf '%s\n' $systems | sort -u | tr '\n' ' ')" = "linux macos windows " ] && [ "$only" = "[]" ]; then partial=false; else partial=true; fi
+          echo "partial=$partial" >> "$GITHUB_OUTPUT"
+          if [ "$partial" = true ] && [ "$DRY_RUN" = false ]; then
+            echo "::error::a release needs the three systems; a run of some of them has to be a dry run"; exit 1
+          fi
+          echo "Systems: $systems, only: ${ONLY:-all} (partial: $partial)" >> "$GITHUB_STEP_SUMMARY"
+
+  engines:
+    needs: plan
+    # Runs only in the public repository on GitHub; in the Gitea of the house this file does nothing (the trial there is .gitea/workflows/components-*.yml).
+    if: github.repository == 'privadosIA/veritmo' && needs.plan.outputs.reuse == '' && needs.plan.outputs.engines != '{"include":[]}'
+    name: ${{ matrix.id }} ${{ matrix.system }} ${{ matrix.variant }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.engines) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: What this job builds
+        id: what
+        shell: bash
+        run: |
+          case "${{ matrix.id }}" in
+            sd)          echo "build=bash scripts/build-sd.sh"                  >> "$GITHUB_OUTPUT"
+                         echo "script=scripts/build-sd.sh"                      >> "$GITHUB_OUTPUT"
+                         echo "cache=third_party/stable-diffusion.cpp/build"    >> "$GITHUB_OUTPUT" ;;
+            acestep)     echo "build=bash scripts/build-acestep.sh"             >> "$GITHUB_OUTPUT"
+                         echo "script=scripts/build-acestep.sh"                 >> "$GITHUB_OUTPUT"
+                         echo "cache=third_party/acestep.cpp/build"             >> "$GITHUB_OUTPUT" ;;
+            whisper-cli) echo "build=bash scripts/get-whisper.sh --build-only"  >> "$GITHUB_OUTPUT"
+                         echo "script=scripts/get-whisper.sh"                   >> "$GITHUB_OUTPUT"
+                         echo "cache=third_party/whisper.cpp/build"             >> "$GITHUB_OUTPUT" ;;
+            demucs)      echo "build=bash scripts/get-demucs.sh --build-only"   >> "$GITHUB_OUTPUT"
+                         echo "script=scripts/get-demucs.sh"                    >> "$GITHUB_OUTPUT"
+                         echo "cache=third_party/demucs.cpp/build"              >> "$GITHUB_OUTPUT" ;;
+          esac
+
+      - uses: ./.github/actions/build-component
+        with:
+          id: ${{ matrix.id }}
+          system: ${{ matrix.system }}
+          arch: ${{ matrix.arch }}
+          variant: ${{ matrix.variant }}
+          build: ${{ (matrix.system == 'windows' && matrix.variant == 'vulkan' && format('bash scripts/with-msvc.sh {0}', steps.what.outputs.build)) || steps.what.outputs.build }}
+          build-script: ${{ steps.what.outputs.script }}
+          cache-path: ${{ steps.what.outputs.cache }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: component-${{ matrix.id }}-${{ matrix.system }}-${{ matrix.arch }}-${{ matrix.variant }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  services:
+    needs: plan
+    # a run of `only` that names no service leaves this list empty, and GitHub fails a run whose matrix has no values: it is skipped instead
+    if: github.repository == 'privadosIA/veritmo' && needs.plan.outputs.reuse == '' && needs.plan.outputs.services != '{"include":[]}'
+    name: .NET services ${{ matrix.system }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.services) }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # dotnet/ is not exported to the public repository (scripts/sync-public.sh), so the ports are taken from their own repositories, each at
+      # a commit of that repository's main branch, the one that carries the managed backend of its Directory.Build.props (the folder names are the ones
+      # scripts/get-services.sh looks for). Stable Fast 3D is not among them:
+      # it is never built here. video-vision is not published either, until its repository is: it comes back to the manifest and to this job then.
+      - name: Sources of the services
+        shell: bash
+        run: |
+          mkdir -p services-src
+          while read -r dir repo sha; do
+            git clone --quiet "https://github.com/privadosIA/${repo}.git" "services-src/${dir}"
+            git -C "services-src/${dir}" checkout --quiet "${sha}"
+          done <<'REVISIONS'
+          heartmula       heartmula       f87eebc4c281c85cb82792d4055cf951100991a7
+          diffrhythm2     DiffRhythm2     ad6c81483c332b08fb4127f6835dea32af8f5d5b
+          lion-clap       lion-clap       9ceb1c8866537b543cfff4d9e47cab333484c0c8
+          musicgen-core   musicgen-core   c9379847549d4282dcebba862201d0771a78cbf1
+          triposr         triposr         058d06d9c7e880a6bc20eb282bfae03c9dad820e
+          REVISIONS
+
+      # self-contained and without libtorch: about 50 MB each as an archive (scripts/get-services.sh --publish-dir)
+      - name: Publish the services
+        shell: bash
+        env:
+          VERITMO_SERVICES_SRC: services-src
+        run: bash scripts/get-services.sh --publish-dir services --only heartmula,diffrhythm2,lionclap,triposr
+
+      - name: Package
+        shell: bash
+        env:
+          VERITMO_SERVICES_SRC: services-src
+        run: |
+          for id in heartmula diffrhythm2 lionclap triposr; do
+            bash scripts/package-component.sh "$id" --system "${{ matrix.system }}" --arch "${{ matrix.arch }}" --variant managed --out out
+          done
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: component-services-${{ matrix.system }}-${{ matrix.arch }}
+          path: out/*
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    # components.json needs the archives of the three systems: a run of one or two of them stops at the builds and their checks
+    # engines and services are skipped when the archives of a green dry run are reused, hence the always-style condition: only a failure or a cancel stops it
+    if: ${{ !cancelled() && !contains(needs.*.result, 'failure') && github.repository == 'privadosIA/veritmo' && needs.plan.outputs.partial != 'true' }}
+    name: components.json and release
+    needs: [plan, engines, services]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version-file: go.mod
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.plan.outputs.reuse == '' }}
+        with:
+          pattern: component-*
+          merge-multiple: true
+          path: release
+
+      # the archives of the green dry run of this commit: the same ones that were checked, now with the name of the tag
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        if: ${{ needs.plan.outputs.reuse != '' }}
+        with:
+          run-id: ${{ needs.plan.outputs.reuse }}
+          github-token: ${{ github.token }}
+          pattern: component-*
+          merge-multiple: true
+          path: release
+
+      - name: Build veritmo
+        run: go build -o veritmo ./cmd/veritmo
+
+      # every built entry of internal/components/components.json gets its URL, hash and size; an entry with no archive, or an archive
+      # with no entry, fails here
+      - name: Write components.json
+        run: ./veritmo components assemble --release "$RELEASE" --repo "$GITHUB_REPOSITORY" --fragments release --out release/components.json
+
+      - name: Check it against the capability table
+        run: ./veritmo components check release/components.json
+
+      # Piper, Chrome for Testing, Real-ESRGAN, RIFE, yt-dlp, ffmpeg and Blender are not uploaded: their SHA-256 is checked here on every run
+      - name: Verify the pinned programs of other projects
+        run: ./veritmo components verify-upstream release/components.json
+
+      - name: Publish the release
+        if: ${{ github.event_name == 'push' || inputs.dry_run == false }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$RELEASE" release/*.tar.gz release/components.json \
+            --title "Components $RELEASE" \
+            --notes "The engines built for each system and backend, and components.json with the hash and licence of every file. See docs/COMPONENTS.md."
+
+      - name: Dry run
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          echo "Dry run: everything was built and checked, nothing was published." >> "$GITHUB_STEP_SUMMARY"
+          ls -l release >> "$GITHUB_STEP_SUMMARY"

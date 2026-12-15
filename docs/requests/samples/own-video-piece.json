@@ -1,0 +1,21 @@
+{
+  "fps": 24,
+  "height": 180,
+  "id": "api-mm-20261212-092537-23bb11",
+  "own_video": "mi-video.mp4",
+  "script": {
+    "video": [
+      {
+        "id": "own-video",
+        "clip": "mi-video.mp4",
+        "start": 0,
+        "end": 6,
+        "clip_start": 0,
+        "clip_speed": 1,
+        "scrim": 0.15,
+        "locked": true
+      }
+    ]
+  },
+  "width": 320
+}

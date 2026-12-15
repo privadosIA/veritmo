@@ -1,0 +1,3 @@
+# The components release this version of Veritmo was tested with: its tag and the SHA-256 of its components.json.
+# Written by scripts/lock-components.sh (docs/RELEASING.md); read by the installer.
+components-2026.12.2 702ad0a08730c69bf91748607f79a9d96ae72efa2875054195c323a919b62d4f

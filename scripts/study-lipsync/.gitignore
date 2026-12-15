@@ -1,0 +1,10 @@
+# nothing heavy is kept here: the weights go to LIPSYNC_WEIGHTS (default ~/.cache/veritmo-lipsync) and the outputs wherever --out says
+weights/
+out/
+*.mp4
+*.wav
+*.mp3
+*.pt
+*.pth
+*.safetensors
+*.onnx
