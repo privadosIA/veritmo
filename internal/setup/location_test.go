@@ -353,3 +353,42 @@ func TestThePageLetsThePersonChooseWhereToInstall(t *testing.T) {
 		t.Error("and that one can be installed in")
 	}
 }
+
+// A folder that the desktop app's own dialog picked goes through the same treatment as one picked here, with no dialog of the setup shown.
+func TestBrowseWithAPickedFolderShowsNoDialogAndTreatsItTheSame(t *testing.T) {
+	f := &fakeEnv{free: 500 * gb}
+	deps := f.deps(t)
+	deps.Browse = func(context.Context, string) (string, error) {
+		t.Error("no dialog of the setup is needed")
+		return "", nil
+	}
+	s, err := New(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := s.Handler()
+	home := t.TempDir()
+	full := filepath.Join(home, "full")
+	_ = os.MkdirAll(full, 0o755)
+	_ = os.WriteFile(filepath.Join(full, "a"), []byte("x"), 0o644)
+	var b struct {
+		Cancelled bool   `json:"cancelled"`
+		Picked    string `json:"picked"`
+		Dir       string `json:"dir"`
+		Appended  bool   `json:"appended"`
+	}
+	decode(t, call(h, s, "POST", "/setup/api/browse", map[string]any{"picked": full}), &b)
+	if b.Cancelled || b.Picked != full || !b.Appended || b.Dir != filepath.Join(full, "Veritmo") {
+		t.Errorf("a folder with things gets a Veritmo folder inside: %+v", b)
+	}
+	decode(t, call(h, s, "POST", "/setup/api/browse", map[string]any{"picked": full, "raw": true}), &b)
+	if b.Appended || b.Dir != full {
+		t.Errorf("raw: %+v", b)
+	}
+	// without a dialog and without a folder, as before
+	deps2 := f.deps(t)
+	s2, _ := New(deps2)
+	if w := call(s2.Handler(), s2, "POST", "/setup/api/browse", map[string]any{}); w.Code != http.StatusNotImplemented {
+		t.Errorf("%d", w.Code)
+	}
+}

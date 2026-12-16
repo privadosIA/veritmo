@@ -2,6 +2,22 @@
 
 [← Back to the README](../README.md)
 
+### The desktop app (Windows, macOS and Linux)
+
+On a desktop the easiest way is the **app**: one window, no terminal and no browser tab. From the [releases page](https://github.com/privadosIA/veritmo/releases) take the installer of your system (they are made by `.github/workflows/release-desktop.yml`, next to the archives; they are not signed yet):
+
+| System | Installer | Uninstall |
+|---|---|---|
+| Windows 10/11 | `Veritmo-<version>-windows-x64-setup.exe` (per user, no administrator; it brings WebView2 if your machine lacks it) | *Settings › Apps › Veritmo*. If Veritmo is open it asks to close it (the app stops what it started in an orderly way and asks you first if something is running), then asks whether to delete your data too |
+| macOS (Apple Silicon) | `Veritmo-<version>-macos-arm64.dmg`: drag the app to Applications (*Open Anyway* in *System Settings › Privacy & Security* the first time, as it is not signed) | the app's menu *Veritmo › Uninstall Veritmo…* (dragging the app to the Bin runs no code and leaves the install), and at the end it offers to move itself to the Bin |
+| Linux (x86_64) | `veritmo_<version>_amd64.deb`, or `Veritmo-<version>-linux-x64.AppImage` | `sudo apt remove veritmo` takes away what each user installed (their data stays); the AppImage has the app's own *Uninstall Veritmo…* |
+
+The installers hold the app, the `veritmo` program, the dashboard and `components.lock`, **not the engines**: the first time the app opens it shows the same page as `veritmo setup` (it tells you what your machine is, and nothing is downloaded until you confirm), and downloads what you choose from the components release, checking every SHA-256. When it ends, *Open Veritmo* shows the dashboard in that same window. Afterwards the app opens on the dashboard; *Veritmo › Manage installation…* goes back to the page that adds features, removes one or uninstalls.
+
+Closing the window ends everything it started; if a render or an install is running it asks first. A second launch brings the open window to the front. Links to other sites open in your browser, and choosing a folder or saving a report uses your system's dialogs.
+
+The app makes its own icon and entry in your list of apps and **never** the ones of `veritmo setup` (`--for-app`); if the folder holds an install made by an archive, it removes the icons and the entry that one left, so there is one Veritmo, not two. The archive below stays for servers (Proxmox, Docker, SSH), for building the engines yourself and for whoever prefers the terminal; the browser way is the same page.
+
 ### Getting the program
 
 `veritmo` is one program, and the repository holds its source, not the program. A person who only wants to use Veritmo needs no Go, no Node and no compiler: from the [releases page](https://github.com/privadosIA/veritmo/releases) take **the archive of their system**, unpack it and, from that folder, run `./veritmo setup` (`.\veritmo.exe setup` in PowerShell). There are two per system:

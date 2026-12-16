@@ -24,6 +24,15 @@ The child prints `{"url": "http://127.0.0.1:53121/?t=…"}` once listening; the 
 shows the error view with its last log lines. `--parent-pid` makes `veritmo` exit when the app process disappears (crash, kill). On Windows the
 child is started with `CREATE_NO_WINDOW` and in a job object with kill-on-close (`platform/proc`), so no console appears and nothing outlives the app.
 
+**First run ends in the app, not in a server of its own (decision 2026-12-09).** In the app, `veritmo setup` runs with `--for-app`: it never starts
+a server by itself (no detached `veritmo serve` on 4666, which would outlive the app and share the database with the app's own `serve`) and never
+creates the `internal/launcher` icons. Its "Open Veritmo" button prints one more JSON line, `{"event":"installed","dir":"<install folder>"}`, and
+the program exits cleanly; the app then starts `veritmo serve` from that folder as in the second case above and loads the dashboard in the same
+window. Cancelling or Exit print `{"event":"exit"}` and the app closes (first run) or goes back to the dashboard (manage mode). The same flag is used
+for "Manage installation": after a change the app restarts its `serve` so the server picks up what was added or removed.
+Why not `veritmo serve` from the start (its `/setup/`): on a first run there is no install folder yet, the person picks it in the page, and a server
+running from one folder would have to move to another; two short-lived processes, each owned by the app, are simpler than one that changes its root.
+
 ## D3. Window and closing
 
 Window title "Veritmo", remembered size and position. On close: ask the child `GET /api/busy` (or `/setup/api/state`); if busy, a native dialog

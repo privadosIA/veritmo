@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Veritmo
+Comment=Animated videos and music from a script, on your own machine
+Comment[es]=Vídeos animados y música a partir de un guion, en tu propio equipo
+Exec=veritmo-desktop
+Icon=veritmo
+Terminal=false
+Categories=AudioVideo;Graphics;
+StartupWMClass=veritmo-desktop

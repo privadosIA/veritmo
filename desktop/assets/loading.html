@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Veritmo</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; min-height: 100vh; display: grid; place-items: center; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: Canvas; color: CanvasText; }
+  main { max-width: 38rem; padding: 2rem; text-align: center; }
+  h1 { font-size: 1.6rem; margin: 0 0 .5rem; }
+  p { opacity: .75; margin: .4rem 0; }
+  .dot { display: inline-block; width: .55rem; height: .55rem; margin: 0 .15rem; border-radius: 50%; background: currentColor; opacity: .25; animation: b 1.2s infinite ease-in-out; }
+  .dot:nth-child(2) { animation-delay: .2s } .dot:nth-child(3) { animation-delay: .4s }
+  @keyframes b { 0%, 80%, 100% { opacity: .2 } 40% { opacity: 1 } }
+  @media (prefers-reduced-motion: reduce) { .dot { animation: none; opacity: .6 } }
+  pre { text-align: left; max-height: 14rem; overflow: auto; padding: .8rem; border-radius: .5rem; background: color-mix(in srgb, CanvasText 8%, Canvas); font-size: .8rem; white-space: pre-wrap; word-break: break-word; }
+  button { font: inherit; padding: .5rem 1rem; border-radius: .5rem; border: 1px solid color-mix(in srgb, CanvasText 30%, Canvas); background: transparent; color: inherit; cursor: pointer; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main>
+  <section id="starting">
+    <h1 id="t-starting">Starting Veritmo…</h1>
+    <p><span class="dot"></span><span class="dot"></span><span class="dot"></span></p>
+    <p id="t-wait">One moment: it is not stuck, it is warming up.</p>
+  </section>
+  <section id="failed" hidden>
+    <h1 id="t-failed">Veritmo could not start</h1>
+    <p id="t-why">This is what it said:</p>
+    <pre id="details"></pre>
+    <button id="copy" type="button">Copy details</button>
+  </section>
+</main>
+<script>
+  const es = (navigator.language || 'en').toLowerCase().startsWith('es');
+  const T = es
+    ? { starting: 'Arrancando Veritmo…', wait: 'Un momento: no se ha colgado, está calentando.', failed: 'Veritmo no ha podido arrancar', why: 'Esto es lo que ha dicho:', copy: 'Copiar los detalles', copied: 'Copiado' }
+    : { starting: 'Starting Veritmo…', wait: 'One moment: it is not stuck, it is warming up.', failed: 'Veritmo could not start', why: 'This is what it said:', copy: 'Copy details', copied: 'Copied' };
+  document.documentElement.lang = es ? 'es' : 'en';
+  document.getElementById('t-starting').textContent = T.starting;
+  document.getElementById('t-wait').textContent = T.wait;
+  document.getElementById('t-failed').textContent = T.failed;
+  document.getElementById('t-why').textContent = T.why;
+  const copy = document.getElementById('copy');
+  copy.textContent = T.copy;
+  const err = new URLSearchParams(location.search).get('error');
+  if (err) {
+    document.getElementById('starting').hidden = true;
+    document.getElementById('failed').hidden = false;
+    document.getElementById('details').textContent = err;
+    copy.addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(err); copy.textContent = T.copied; } catch (e) { /* the text is on screen: it can be selected */ }
+    });
+  }
+</script>
+</body>
+</html>

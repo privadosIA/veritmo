@@ -1,0 +1,16 @@
+#!/bin/sh
+# Removing the package takes away what the setup installed for each user of this machine that used the app (engines and models; their data stays). The app
+# remembers the folder of each user's install in ~/.config/Veritmo Desktop/config.json and removes it by itself with --remove-install.
+set -e
+case "$1" in
+    remove|purge)
+        for home in /home/* /root; do
+            [ -f "$home/.config/Veritmo Desktop/config.json" ] || continue
+            user="$(stat -c %U "$home")"
+            echo "veritmo: removing the install of $user"
+            (cd / && runuser -u "$user" -- env HOME="$home" /opt/veritmo/veritmo-desktop --remove-install) \
+                || echo "veritmo: could not remove the install of $user: run '/opt/veritmo/veritmo-desktop --remove-install' as that user" >&2
+        done
+        ;;
+esac
+exit 0

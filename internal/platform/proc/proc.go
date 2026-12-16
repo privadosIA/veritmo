@@ -27,8 +27,19 @@ func Prepare(cmd *exec.Cmd) {
 }
 
 // Start puts cmd in its own group (Unix) or job (Windows) and starts it. Kill and Stop end the whole tree.
-func Start(cmd *exec.Cmd) (*Proc, error) {
-	prepare(cmd)
+func Start(cmd *exec.Cmd) (*Proc, error) { return start(cmd, false) }
+
+// StartHidden is Start for a program started by an application that has no console (the desktop app): on Windows the child gets no console window of its own
+// (CREATE_NO_WINDOW), which a console program started by a program without a console would otherwise open. It is Start everywhere else. Its stop is not
+// CTRL_BREAK (it has no console to receive it): ask it over HTTP, or Kill it.
+func StartHidden(cmd *exec.Cmd) (*Proc, error) { return start(cmd, true) }
+
+func start(cmd *exec.Cmd, hidden bool) (*Proc, error) {
+	if hidden {
+		prepareHidden(cmd)
+	} else {
+		prepare(cmd)
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, err
 	}

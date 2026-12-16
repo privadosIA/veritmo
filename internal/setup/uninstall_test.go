@@ -2,6 +2,8 @@ package setup
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -639,4 +641,65 @@ func TestAnIconTheRecordListsAndThePersonChangedIsListedAsLeft(t *testing.T) {
 	if _, err := os.Stat(icon); err != nil {
 		t.Error("what the person changed stays")
 	}
+}
+
+// The desktop app has its own icon and entry: the ones an archive install made are taken away, and the record forgets them.
+func TestRemoveIconsTakesTheIconsOfAnArchiveInstallAndForgetsThem(t *testing.T) {
+	dir := installFolder(t, twoFiles, twoItems)
+	icon := filepath.Join(t.TempDir(), "Veritmo.app")
+	if err := os.MkdirAll(filepath.Join(icon, "Contents", "MacOS"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(icon, "Contents", "MacOS", "Veritmo")
+	os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755)
+	changed := filepath.Join(t.TempDir(), "veritmo.desktop")
+	os.WriteFile(changed, []byte("the person's own"), 0o644)
+	rec, _ := LoadRecord(dir)
+	rec.Launchers = []launcher.Entry{
+		{Path: icon, Check: "Contents/MacOS/Veritmo", SHA256: sha256hex(t, exe)},
+		{Path: changed, SHA256: "0000"}, // it is not what the setup wrote
+	}
+	rec.Registry = launcher.UninstallKey
+	if err := rec.save(dir); err != nil {
+		t.Fatal(err)
+	}
+	entries := 0
+	old := removeUninstallEntry
+	removeUninstallEntry = func() { entries++ }
+	t.Cleanup(func() { removeUninstallEntry = old })
+
+	removed, left, err := RemoveIcons(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if removed != 2 || entries != 1 { // the app, and the entry of the list of apps
+		t.Errorf("removed %d, entries %d", removed, entries)
+	}
+	if _, err := os.Stat(icon); err == nil {
+		t.Error("the app is still there")
+	}
+	if len(left) != 1 || left[0].Path != changed {
+		t.Errorf("what the person changed stays and is said: %+v", left)
+	}
+	after, _ := LoadRecord(dir)
+	if len(after.Launchers) != 0 || after.Registry != "" || len(after.Items) != len(rec.Items) {
+		t.Errorf("the record forgets the icons and keeps the install: %+v", after)
+	}
+	// again, and in a folder with no record: nothing to do and no error
+	if n, _, err := RemoveIcons(dir); err != nil || n != 0 {
+		t.Errorf("again: %d %v", n, err)
+	}
+	if n, l, err := RemoveIcons(t.TempDir()); err != nil || n != 0 || l != nil {
+		t.Errorf("no record: %d %v %v", n, l, err)
+	}
+}
+
+func sha256hex(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
 }

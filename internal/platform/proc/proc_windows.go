@@ -26,6 +26,7 @@ const (
 	createNewProcessGroup  = 0x00000200
 	detachedProcess        = 0x00000008
 	createBreakawayFromJob = 0x01000000
+	createNoWindow         = 0x08000000
 	stillActive            = 259
 )
 
@@ -269,4 +270,8 @@ func hideOwnConsole() bool {
 
 func detachApart(cmd *exec.Cmd) {
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNewProcessGroup | detachedProcess | createBreakawayFromJob, HideWindow: true}
+}
+
+func prepareHidden(cmd *exec.Cmd) {
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: createNewProcessGroup | createNoWindow, HideWindow: true}
 }

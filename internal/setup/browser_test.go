@@ -563,3 +563,69 @@ func TestThePageUsesAFolderOfModelsThePersonHas(t *testing.T) {
 	pg.eval(`(() => { const i = document.querySelector('#models-dir'); i.value = ` + jsString(f.dir) + `; i.dispatchEvent(new Event('change', {bubbles: true})); return 'ok'; })()`)
 	pg.waitFor("the refusal", `document.querySelector('#local-error') ? 'yes' : ''`)
 }
+
+// Inside the desktop app the page asks the app for the system's dialogs and sends links to the system browser. Here the app is a stand-in that answers the
+// messages the page posts (the real one is veritmo-desktop; its side is tested in desktop/internal/bridge).
+func TestThePageInsideTheDesktopAppUsesTheAppForFoldersLinksAndFiles(t *testing.T) {
+	dir := installFolder(t, twoFiles, twoItems)
+	f := &fakeEnv{mach: nvidia8GB, dir: dir}
+	s, _ := newTestServer(t, f)
+	url, serve, shutdown, err := s.Listen(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go serve()
+	defer shutdown(context.Background())
+	pg := launch(t)
+	pg.navigate(url + "&desktop=1&lang=en")
+	pg.waitFor("the page", `typeof pickFolder === 'function' && document.querySelector('#app') ? 'yes' : ''`)
+	if pg.eval(`inApp() ? 'yes' : 'no'`) != "no" {
+		t.Fatal("without the host of the app the page is not inside the app, whatever the address says")
+	}
+	// the stand-in for the app's window host
+	pg.eval(`window.__sent = [];
+	  window.webkit = { messageHandlers: { external: { postMessage(raw) {
+	    const m = JSON.parse(raw); window.__sent.push(m);
+	    const answer = m.cmd === 'pickFolder' ? { path: '/picked/by/the/app' } : m.cmd === 'saveFile' ? { path: '/saved/r.json' } : { opened: true };
+	    setTimeout(() => window.veritmoDesktopReply(m.id, answer), 5);
+	  } } } }; 'ok'`)
+	if pg.eval(`inApp() ? 'yes' : ''`) != "yes" {
+		t.Fatal("with ?desktop=1 and the host of the app the page knows it is inside the app")
+	}
+	// the folder: the app's dialog, then the same treatment as a folder picked on the server
+	pg.eval(`window.__r = null; pickFolder('/start', false).then((r) => { window.__r = r; }, (e) => { window.__r = { error: e.message }; }); 'ok'`)
+	got := pg.waitFor("the folder", `window.__r ? JSON.stringify(window.__r) : ''`)
+	if !strings.Contains(got, "/picked/by/the/app") {
+		t.Errorf("the page goes on with the folder the app picked: %s", got)
+	}
+	if pg.eval(`JSON.stringify(window.__sent[0])`) != `{"v":1,"id":1,"cmd":"pickFolder","start":"/start"}` {
+		t.Errorf("the page asked the app: %s", pg.eval(`JSON.stringify(window.__sent[0])`))
+	}
+	// links to other sites, and window.open, go to the system browser
+	pg.eval(`const a = document.createElement('a'); a.id = 'ext'; a.href = 'https://github.com/x/issues/new'; a.target = '_blank'; a.textContent = 'x'; document.body.appendChild(a); a.click(); window.open('https://example.org/docs'); 'ok'`)
+	pg.waitFor("the links", `window.__sent.filter((m) => m.cmd === 'openExternal').length === 2 ? 'yes' : ''`)
+	if urls := pg.eval(`window.__sent.filter((m) => m.cmd === 'openExternal').map((m) => m.url).join(' ')`); urls != "https://github.com/x/issues/new https://example.org/docs" {
+		t.Errorf("%s", urls)
+	}
+	if pg.eval(`location.href.startsWith('http://127.0.0.1') ? 'yes' : ''`) != "yes" {
+		t.Error("the window never leaves the program's own page")
+	}
+}
+
+// Outside the app, with no host, the page does what it always did.
+func TestThePageOutsideTheDesktopAppDoesNotAskForAnything(t *testing.T) {
+	f := &fakeEnv{}
+	s, _ := newTestServer(t, f)
+	url, serve, shutdown, err := s.Listen(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go serve()
+	defer shutdown(context.Background())
+	pg := launch(t)
+	pg.navigate(url + "&desktop=1") // the address says it, but there is no host of an app behind it
+	pg.waitFor("the page", `typeof pickFolder === 'function' ? 'yes' : ''`)
+	if pg.eval(`inApp() ? 'yes' : 'no'`) != "no" {
+		t.Error("no host, no app")
+	}
+}

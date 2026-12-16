@@ -72,6 +72,11 @@ type Deps struct {
 	// and answers on the server's address with the result (UninstallJob), and schedules the stop of the server after the answer is out. It returns the file the
 	// helper leaves its result in. Nil: that removal is refused here and made from the dashboard or the terminal.
 	HandOff func(job UninstallJob) (resultFile string, err error)
+	// ForApp says the setup runs inside the desktop app (`veritmo setup --for-app`): it never starts a server of its own, and the app, which owns the child
+	// processes, is told with events instead (OnEvent). "Open Veritmo" says the install is ready ("installed", with the folder) and the page then closes; Exit and
+	// cancel say "exit". Icons are not made either: Launcher is nil.
+	ForApp  bool
+	OnEvent func(event map[string]any)
 	// Bench gives the environment of the optional benchmark for an install folder (the program to run and how to measure it); nil: this setup does not
 	// offer it.
 	Bench func(dir string) benchmark.Env
@@ -98,6 +103,7 @@ type Server struct {
 	closeOne sync.Once
 	base     string        // http://127.0.0.1:<port> once it listens
 	release  func()        // takes away the note of the install that runs (active.go)
+	evented  sync.Once     // the app is told how the setup ended once: installed, or exit
 	jobEnd   chan struct{} // closed when the job that runs (or the last one) has really stopped
 
 	// the page says it is open with a heartbeat: with none for beatTimeout and no install or test running, the setup ends by itself (spec setup-lifecycle)
@@ -548,6 +554,11 @@ func (s *Server) handleFinish(w http.ResponseWriter, r *http.Request) {
 	}
 	p := *s.job.Plan
 	s.mu.Unlock()
+	if s.d.ForApp { // the app starts the server itself: this only says the install is ready
+		s.tell(map[string]any{"event": "installed", "dir": p.Dir})
+		writeJSON(w, http.StatusOK, map[string]any{"url": "", "for_app": true, "dir": p.Dir})
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 3*time.Minute)
 	defer cancel()
 	url, err := s.d.Finish(ctx, p)
@@ -613,6 +624,7 @@ func (s *Server) handleCancel(w http.ResponseWriter, r *http.Request) {
 	out["exit"] = req.Exit
 	writeJSON(w, http.StatusOK, out)
 	if req.Exit {
+		s.tell(map[string]any{"event": "exit"})
 		s.end()
 	}
 }
@@ -650,6 +662,14 @@ func (s *Server) removeThisRun(ctx context.Context) ([]string, error) {
 	return rp.Items, nil
 }
 
+// tell gives the app (when the setup runs inside it) the one event that says how the setup ended; the others are dropped.
+func (s *Server) tell(event map[string]any) {
+	if !s.d.ForApp || s.d.OnEvent == nil {
+		return
+	}
+	s.evented.Do(func() { s.d.OnEvent(event) })
+}
+
 // end signals that the setup is over: `veritmo setup` shuts the page down and returns. Embedded in `veritmo serve` there is nobody waiting: the server goes on.
 func (s *Server) end() { s.closeOne.Do(func() { close(s.closed) }) }
 
@@ -671,6 +691,7 @@ func (s *Server) handleExit(w http.ResponseWriter, r *http.Request) {
 		cancel()
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"exit": true, "installed": installed, "embedded": s.embedded})
+	s.tell(map[string]any{"event": "exit"})
 	s.end()
 }
 
@@ -971,6 +992,11 @@ func (s *Server) handleManageOpen(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusConflict, "this folder has no install of Veritmo")
 		return
 	}
+	if s.d.ForApp { // the app starts the server of this folder itself
+		s.tell(map[string]any{"event": "installed", "dir": req.Dir})
+		writeJSON(w, http.StatusOK, map[string]any{"url": "", "for_app": true, "dir": req.Dir})
+		return
+	}
 	if healthProbe(r.Context()) {
 		writeJSON(w, http.StatusOK, map[string]any{"url": "http://" + NativeAddress + "/", "started": false, "launcher": s.ensureLauncher(req.Dir, false), "where": whereIs(req.Dir)})
 		return
@@ -1031,35 +1057,41 @@ func (s *Server) handleLocation(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, CheckLocation(r.URL.Query().Get("dir"), need, LocationCheck{FreeDisk: s.d.FreeDisk}))
 }
 
-// POST /setup/api/browse {"start": ""}: the dialog of the system on this machine to pick a folder. The folder that is proposed is the one picked, or a Veritmo
-// folder inside it when it holds things.
+// POST /setup/api/browse {"start": ""}: the dialog of the system on this machine to pick a folder (or, with `picked`, a folder that the desktop app's dialog
+// already picked). The folder that is proposed is the one picked, or a Veritmo folder inside it when it holds things.
 func (s *Server) handleBrowse(w http.ResponseWriter, r *http.Request) {
-	if s.d.Browse == nil {
-		apiError(w, http.StatusNotImplemented, "this setup has no dialog to pick a folder: write it in the box")
-		return
-	}
 	var req struct {
 		Start string `json:"start"`
 		// Raw asks for the folder as it was picked: the install folder gets a "Veritmo" folder appended when it is not empty, a folder of models must not.
 		Raw bool `json:"raw"`
+		// Picked is a folder that was already chosen with a dialog that is not ours (the desktop app's own): no dialog is shown and it goes through the same
+		// treatment as one picked here.
+		Picked string `json:"picked"`
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<16)
 	_ = json.NewDecoder(r.Body).Decode(&req)
-	if !s.browsing.TryLock() {
-		apiError(w, http.StatusConflict, "the dialog is already open")
-		return
-	}
-	defer s.browsing.Unlock()
-	ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
-	defer cancel()
-	picked, err := s.d.Browse(ctx, req.Start)
-	if err != nil {
-		apiError(w, http.StatusBadGateway, err.Error())
-		return
-	}
+	picked := strings.TrimSpace(req.Picked)
 	if picked == "" {
-		writeJSON(w, http.StatusOK, map[string]any{"cancelled": true})
-		return
+		if s.d.Browse == nil {
+			apiError(w, http.StatusNotImplemented, "this setup has no dialog to pick a folder: write it in the box")
+			return
+		}
+		if !s.browsing.TryLock() {
+			apiError(w, http.StatusConflict, "the dialog is already open")
+			return
+		}
+		defer s.browsing.Unlock()
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Minute)
+		defer cancel()
+		var err error
+		if picked, err = s.d.Browse(ctx, req.Start); err != nil {
+			apiError(w, http.StatusBadGateway, err.Error())
+			return
+		}
+		if picked == "" {
+			writeJSON(w, http.StatusOK, map[string]any{"cancelled": true})
+			return
+		}
 	}
 	dir, appended := PickFolder(picked)
 	if req.Raw {

@@ -4,7 +4,7 @@
 # Prints the version of every tool the component builds need and fails, listing what is missing, when one is not there. It is the first
 # step of the trial workflows on the owner's runners (.gitea/workflows/components-*.yml), where nothing is installed by the workflow.
 #
-#   bash scripts/check-toolchain.sh [--cmake] [--msvc] [--cuda] [--vulkan] [--dotnet] [--go]
+#   bash scripts/check-toolchain.sh [--cmake] [--msvc] [--cuda] [--vulkan] [--dotnet] [--go] [--nsis]
 #
 # Always: bash, git. --cmake: CMake (the engines need it; the services do not). --go: Go (only the release job needs it; building the engines does not). --msvc: the Visual Studio C++ compiler (cl), found with vswhere, as MSVC is not on the PATH of a shell;
 # --cuda: nvcc; --vulkan: glslc; --dotnet: the .NET SDK. On Windows it also refuses a `bash` that is not Git Bash (WSL's bash.exe of
@@ -16,6 +16,7 @@ for a in "$@"; do
     case "$a" in
         --cmake) want+=(cmake) ;;
         --go) want+=(go) ;;
+        --nsis) want+=(makensis) ;;
         --msvc) want+=(cl) ;;
         --cuda) want+=(nvcc) ;;
         --vulkan) want+=(glslc) ;;
@@ -54,6 +55,7 @@ for t in "${want[@]}"; do
         cmake) if command -v cmake >/dev/null 2>&1; then show cmake "$(first cmake --version)"; else missing+=(cmake); fi ;;
         nvcc)  if command -v nvcc >/dev/null 2>&1; then show nvcc "$(nvcc --version 2>&1 | tail -n1)"; else missing+=("nvcc (the CUDA toolkit)"); fi ;;
         glslc) if command -v glslc >/dev/null 2>&1; then show glslc "$(first glslc --version)"; else missing+=("glslc (the Vulkan SDK)"); fi ;;
+        makensis) if command -v makensis >/dev/null 2>&1; then show makensis "$(first makensis /VERSION)"; else missing+=("makensis (NSIS 3, https://nsis.sourceforge.io: the installer of the desktop app)"); fi ;;
         dotnet) if command -v dotnet >/dev/null 2>&1; then show dotnet "$(first dotnet --version)"; else missing+=("dotnet (the .NET SDK 10 or newer)"); fi ;;
     esac
 done

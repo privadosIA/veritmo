@@ -353,3 +353,33 @@ func pruneEmpty(root, dir string) {
 		dir = filepath.Dir(dir)
 	}
 }
+
+// RemoveIcons takes away the icons and the entry of the list of apps that an install made by the archive left (the app and the shortcuts of the launcher), and
+// forgets them in the record: the desktop app has its own icon and entry, and two for one Veritmo would be one too many. What the record lists and what the
+// known places hold for this folder both go; one the person changed stays and is returned. The install itself is not touched. A folder with no record has
+// nothing to do.
+func RemoveIcons(dir string) (removed int, left []KeptFile, err error) {
+	rec, ok := LoadRecord(dir)
+	if !ok {
+		return 0, nil, nil
+	}
+	gone, listed := launcher.Remove(dir, rec.Launchers)
+	removed = len(gone)
+	for _, l := range listed {
+		left = append(left, KeptFile{l.Path, l.Reason})
+	}
+	swept, sweptLeft := sweepIcons(dir)
+	removed += len(swept)
+	for _, l := range sweptLeft {
+		left = append(left, KeptFile{l.Path, l.Reason})
+	}
+	if rec.Registry != "" {
+		removeUninstallEntry() // the entry of Windows' list of apps that the archive's setup wrote
+		removed++
+	}
+	if len(rec.Launchers) == 0 && rec.Registry == "" {
+		return removed, left, nil
+	}
+	rec.Launchers, rec.Registry = nil, ""
+	return removed, left, rec.save(dir)
+}

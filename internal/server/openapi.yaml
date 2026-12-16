@@ -4015,6 +4015,52 @@ paths:
                         tags: { type: array, items: { type: string } }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
+  /api/busy:
+    get:
+      tags: [Install]
+      summary: Whether something is running that closing would cut
+      description: >-
+        `busy` is `true` when a run is queued or active, or when `veritmo setup` is installing in the server's folder; `what` says which. The desktop app asks it
+        before it closes its window.
+      responses:
+        "200":
+          description: The answer.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [busy]
+                properties:
+                  busy: { type: boolean }
+                  what: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/shutdown:
+    post:
+      tags: [Install]
+      summary: Stops the server in an orderly way
+      description: >-
+        Answers `202` and then ends the server as a signal would (the active run is recorded as interrupted). Only from this machine (a loopback address, no proxy
+        headers) and only when the server has an access token; otherwise `403`. `409` `unsupported` when the server was not started by `veritmo serve`.
+      responses:
+        "202":
+          description: Stopping.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  state: { type: string, enum: [stopping] }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "403":
+          description: Not from this machine, or the server has no access token.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+        "409":
+          description: "`unsupported`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
   /api/install:
     get:
       tags: [Install]

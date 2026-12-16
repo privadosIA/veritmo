@@ -93,6 +93,9 @@ type Config struct {
 	// Stop, when set, ends the server (veritmo serve gives the cancel of its context): a removal of the whole install, or of its programs, needs the
 	// server gone, and it is answered first. Empty (a test, an embedder) refuses those removals.
 	Stop func()
+	// OnListening, when set, is called once with the address the server really listens on (the port that --addr left to the system when it said :0). The
+	// desktop app reads it from the program's output.
+	OnListening func(addr net.Addr)
 	// Setup, when set, is the setup page and its API (setup.Server.Embedded), served at /setup/. It carries no guard of its own: the server's access token
 	// (setupAccess), Host check and guard of writes from other sites cover it. Nil: the server has no setup page.
 	Setup http.Handler
@@ -307,6 +310,10 @@ func (s *Server) handle(pattern string, h http.HandlerFunc) {
 func (s *Server) routes() {
 	s.handle("GET /api/health", s.handleHealth)
 
+	// desktop-app: what the app that starts this server asks of it
+	s.handle("GET /api/busy", s.handleBusy)
+	s.handle("POST /api/shutdown", s.handleShutdown)
+
 	// api-documentation
 	s.handle("GET /api/openapi.json", s.handleOpenAPI)
 
@@ -444,6 +451,9 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 
 	srv := newHTTPServer(s.ListenHandler())
+	if s.cfg.OnListening != nil {
+		s.cfg.OnListening(ln.Addr())
+	}
 
 	errCh := make(chan error, 1)
 	go func() {

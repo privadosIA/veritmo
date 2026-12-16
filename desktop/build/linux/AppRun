@@ -1,0 +1,4 @@
+#!/bin/sh
+# AppRun of the AppImage: the app looks for the veritmo program, the dashboard and components.lock next to itself (usr/bin).
+HERE="$(dirname "$(readlink -f "$0")")"
+exec "$HERE/usr/bin/veritmo-desktop" "$@"

@@ -8,6 +8,10 @@ Cómo se hace una versión, y la línea que añade un cambio terminado a `[Unrel
 
 ## [Unreleased]
 
+### Instalación
+
+- **Una app de escritorio para Windows, macOS y Linux.** `veritmo-desktop` (Go, con Wails) enseña la página del asistente la primera vez y el panel después en una sola ventana, sin terminal ni pestaña del navegador; cerrar la ventana para todo lo que arrancó (preguntando antes si hay un render o una instalación en marcha). Viene como instalador de Windows (NSIS, por usuario), `.dmg` de macOS y `.deb` y AppImage de Linux, que hace `.github/workflows/release-desktop.yml` (y se prueban en la VM de Windows con `.gitea/workflows/desktop-windows.yml`); no llevan motores, los descarga el asistente. El desinstalador de Windows pide cerrar Veritmo antes y luego quita lo que instaló el asistente (tus datos se quedan salvo que digas otra cosa); la app de macOS tiene *Uninstall Veritmo…*. Para esto, `veritmo setup` y `veritmo serve` ganan `--print-address-json` y `--parent-pid`, `veritmo serve` responde `GET /api/busy` y `POST /api/shutdown`, y `veritmo setup` gana `--for-app` (sin servidor propio ni iconos, y una línea de JSON cuando hay que abrir Veritmo o la persona se va), `--remove-all` y `--remove-icons`. El modo navegador sigue para servidores y para compilar tú los motores. Mira `docs/INSTALL.md` y `desktop/README.md`.
+
 ## [0.4.0] - 2026-12-15
 
 ### Añadido

@@ -6,6 +6,10 @@ How a release is made, and the line a finished change adds to `[Unreleased]`, is
 
 ## [Unreleased]
 
+### Installation
+
+- **A desktop app for Windows, macOS and Linux.** `veritmo-desktop` (Go, with Wails) shows the setup page on the first run and the dashboard afterwards in one window, with no terminal and no browser tab; closing the window stops everything it started (asking first if a render or an install is running). It comes as a Windows installer (NSIS, per user), a macOS `.dmg` and a Linux `.deb` and AppImage, built by `.github/workflows/release-desktop.yml` (and tried on the Windows VM with `.gitea/workflows/desktop-windows.yml`); they hold no engines, the setup downloads those. The Windows uninstaller asks to close Veritmo first and then takes away what the setup installed (your data stays unless you say so); the macOS app has *Uninstall Veritmo…*. For this, `veritmo setup` and `veritmo serve` gain `--print-address-json` and `--parent-pid`, `veritmo serve` answers `GET /api/busy` and `POST /api/shutdown`, and `veritmo setup` gains `--for-app` (no server of its own and no icons, and one line of JSON when Veritmo is to be opened or the person leaves), `--remove-all` and `--remove-icons`. The browser way stays for servers and for building the engines yourself. See `docs/INSTALL.md` and `desktop/README.md`.
+
 ## [0.4.0] - 2026-12-15
 
 ### Added

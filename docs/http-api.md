@@ -441,6 +441,8 @@ The installation of the folder the server runs in (the one `veritmo setup` made:
 | Endpoint | What it does |
 |---|---|
 | `GET /api/install` | What is installed, in the groups `programs` (engines and libraries), `models` and `data` (what the person owns in the folder, never what was there before the first install), with sizes. `installed: false` when the server does not run from an install of the setup (`mode: docker` for a Compose stack). |
+| `GET /api/busy` | `{busy, what}`: whether a run is queued or active, or `veritmo setup` is installing in the server's folder. The desktop app asks it before closing its window. |
+| `POST /api/shutdown` | Stops the server in an orderly way after answering `202` (the active run is recorded as interrupted). Only from this machine (a loopback address, no proxy headers) and only when the server has an access token: otherwise `403`. |
 | `POST /api/install/uninstall/plan` | What a removal would do, and a `plan_id`; it writes nothing. Body `{mode, keys?, with_data?}`, `mode` one of `all`, `keep-programs` (only the models: programs, libraries and the person's data stay) or `custom` (the `keys` of the items). |
 | `POST /api/install/uninstall` | The removal of the plan that was confirmed: the same body plus `plan_id` (and `confirm_text`: `delete my data` or `borrar mis datos`, with `with_data`, which only `all` accepts). Models only: `200`, the server goes on. Anything that touches a program, or everything: `202`, the server stops after answering and a helper removes and writes `last-uninstall.json` (`result_file`). |
 

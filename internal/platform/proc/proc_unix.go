@@ -94,3 +94,5 @@ func alive(pid int) bool {
 func hideOwnConsole() bool { return false }
 
 func detachApart(cmd *exec.Cmd) { detach(cmd) } // no job objects here: a new session is enough
+
+func prepareHidden(cmd *exec.Cmd) { prepare(cmd) } // there are no console windows to hide here

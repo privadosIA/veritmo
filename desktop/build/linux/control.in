@@ -1,0 +1,12 @@
+Package: veritmo
+Version: __VERSION__
+Architecture: amd64
+Maintainer: Veritmo <noreply@veritmo.invalid>
+Depends: libgtk-3-0, libwebkit2gtk-4.1-0
+Section: video
+Priority: optional
+Homepage: https://github.com/privadosIA/veritmo
+Description: Veritmo desktop app
+ One window that sets Veritmo up on the first run and shows its dashboard
+ afterwards. The engines and models are not in the package: the app downloads
+ them from the components release, checking every SHA-256.

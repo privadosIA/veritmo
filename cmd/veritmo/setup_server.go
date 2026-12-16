@@ -27,6 +27,9 @@ type setupServerOptions struct {
 	// Served says the page is the one of a server that is already running (`veritmo serve`): there is nothing to start, and the address of Veritmo is the one
 	// the page was opened on.
 	Served bool
+	// ForApp and OnEvent: the setup runs inside the desktop app (see setup.Deps.ForApp): no server of its own, no icons, and the app is told with events.
+	ForApp  bool
+	OnEvent func(map[string]any)
 	// HandOff removes the install of the server that serves the page (see setup.Deps.HandOff); only `veritmo serve` has one.
 	HandOff func(setup.UninstallJob) (string, error)
 }
@@ -85,7 +88,7 @@ func newSetupServer(o setupServerOptions) (*setup.Server, error) {
 		finish = func(ctx context.Context, p setup.Plan) (string, error) { return here(ctx, p.Dir) }
 		open = here
 	}
-	return setup.New(setup.Deps{
+	deps := setup.Deps{
 		Detect:   machine.Detect,
 		FreeDisk: machine.FreeDisk,
 		Table:    table, Catalog: setupCatalog(),
@@ -116,10 +119,16 @@ func newSetupServer(o setupServerOptions) (*setup.Server, error) {
 		HasDashboard: bundledWebDir(binary) != "",
 		AddDashboard: func(dir string) error { return setup.AddDashboard(dir, sys, binary) },
 		HandOff:      o.HandOff,
+		ForApp:       o.ForApp,
+		OnEvent:      o.OnEvent,
 		Bench: func(dir string) benchmark.Env {
 			return benchmark.Env{Dir: dir, Veritmo: binary, Version: edition.Version, Run: benchmark.RealRun}
 		},
 		DefaultDir: o.Dir,
 		Lang:       o.Lang,
-	})
+	}
+	if o.ForApp {
+		deps.Launcher = nil // the app has its own icon and entry: the setup makes none
+	}
+	return setup.New(deps)
 }

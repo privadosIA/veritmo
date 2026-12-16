@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -57,6 +58,8 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	fs.Var(&corsOrigins, "cors-origin", "Allowed cross-origin web UI origin, e.g. http://host:4200 (repeatable; default: same-origin only)")
 	var allowedHosts stringList
 	fs.Var(&allowedHosts, "allowed-host", "A name the server answers to besides localhost, 127.0.0.1 and ::1, e.g. veritmo.example.com (repeatable, or VERITMO_ALLOWED_HOSTS separated by commas); on loopback any other Host is refused")
+	printJSON := fs.Bool("print-address-json", false, "Once listening, print one line of JSON with the address ({\"url\": \"http://127.0.0.1:<port>/?t=<token>\"}) on stdout and send the rest of what it says to stderr (for the desktop app that starts this program; with --addr 127.0.0.1:0 the system picks the port)")
+	parentPID := fs.Int("parent-pid", 0, "End when the process with this id disappears (for the desktop app that starts this program: if it dies, nothing is left running)")
 	fs.Usage = func() {
 		fmt.Fprintf(stderr, "Usage: veritmo serve [flags]\n\nFlags:\n")
 		fs.PrintDefaults()
@@ -175,6 +178,13 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if *parentPID > 0 {
+		go watchParent(*parentPID, time.Second, ctx.Done(), stop)
+	}
+	info := stdout // what the program says about itself; with the address as JSON on stdout, the rest goes to stderr
+	if *printJSON {
+		info = stderr
+	}
 
 	// the setup page of this install, at /setup/, behind the server's own access rules: after an install made without the page (veritmo setup --unattended, a
 	// container) it is how the install is managed from another computer
@@ -220,20 +230,25 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		AllowedHosts:  append(allowedHosts, envHosts),
 		WebDir:        web,
 		Setup:         setupPage,
+		OnListening: func(a net.Addr) {
+			if *printJSON {
+				printAddressJSON(stdout, a, tok)
+			}
+		},
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "fatal: %v\n", err)
 		return 1
 	}
 
-	fmt.Fprintf(stdout, "veritmo serve listening on http://%s (projects: %s)\n", *addr, *projectsDir)
+	fmt.Fprintf(info, "veritmo serve listening on http://%s (projects: %s)\n", *addr, *projectsDir)
 	if setupPage != nil {
-		fmt.Fprintf(stdout, "setup page: %s (manage this install)\n", setupAddress(*addr, tok, append(append([]string{}, allowedHosts...), envHosts), lanAddress))
+		fmt.Fprintf(info, "setup page: %s (manage this install)\n", setupAddress(*addr, tok, append(append([]string{}, allowedHosts...), envHosts), lanAddress))
 	}
 	if o, n := srv.CORSCounts(); o+n == 0 {
-		fmt.Fprintln(stdout, "cors: no browser origin is allowed besides the server's own (see: veritmo cors add)")
+		fmt.Fprintln(info, "cors: no browser origin is allowed besides the server's own (see: veritmo cors add)")
 	} else {
-		fmt.Fprintf(stdout, "cors: %d origin(s) and %d network(s) allowed from a browser\n", o, n)
+		fmt.Fprintf(info, "cors: %d origin(s) and %d network(s) allowed from a browser\n", o, n)
 	}
 	if err := srv.Run(ctx); err != nil {
 		fmt.Fprintf(stderr, "fatal: %v\n", err)

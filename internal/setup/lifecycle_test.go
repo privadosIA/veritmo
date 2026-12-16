@@ -249,3 +249,101 @@ func TestCancelAndRemoveWithNothingFinishedRemovesNothing(t *testing.T) {
 		t.Error("with nothing added by this run, an empty list of keys must not mean everything")
 	}
 }
+
+// Inside the desktop app (`veritmo setup --for-app`) the setup starts no server of its own and tells the app how it ended instead.
+func forAppServer(t *testing.T) (*Server, http.Handler, *fakeEnv, *[]map[string]any) {
+	t.Helper()
+	f := &fakeEnv{mach: nvidia8GB, free: 500 * gb}
+	f.dir = filepath.Join(t.TempDir(), "veritmo")
+	deps := f.deps(t)
+	var events []map[string]any
+	deps.ForApp = true
+	deps.OnEvent = func(e map[string]any) { events = append(events, e) }
+	deps.Open = func(context.Context, string) (string, error) {
+		t.Error("the app starts the server, not the setup")
+		return "", nil
+	}
+	deps.Launcher = nil
+	s, err := New(deps)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s, s.Handler(), f, &events
+}
+
+func TestForAppFinishStartsNothingAndSaysInstalledWithTheFolder(t *testing.T) {
+	s, h, f, events := forAppServer(t)
+	if w := call(h, s, "POST", "/setup/api/install", Choices{Dir: f.dir, Features: []string{"pictures.sd15"}}); w.Code != http.StatusAccepted {
+		t.Fatalf("install: %d %s", w.Code, w.Body)
+	}
+	waitState(t, h, s, "done")
+	var out struct {
+		URL    string `json:"url"`
+		ForApp bool   `json:"for_app"`
+		Dir    string `json:"dir"`
+	}
+	w := call(h, s, "POST", "/setup/api/finish", nil)
+	decode(t, w, &out)
+	if w.Code != http.StatusOK || !out.ForApp || out.URL != "" || out.Dir != f.dir {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	if f.finished.Load() != 0 {
+		t.Error("the setup must not start a server in the app")
+	}
+	if len(*events) != 1 || (*events)[0]["event"] != "installed" || (*events)[0]["dir"] != f.dir {
+		t.Errorf("the app is told the install is ready: %v", *events)
+	}
+	// leaving afterwards does not tell it a second, different thing
+	call(h, s, "POST", "/setup/api/close", nil)
+	call(h, s, "POST", "/setup/api/exit", nil)
+	if len(*events) != 1 {
+		t.Errorf("one event says how it ended: %v", *events)
+	}
+}
+
+func TestForAppExitAndCancelSayExit(t *testing.T) {
+	s, h, _, events := forAppServer(t)
+	call(h, s, "POST", "/setup/api/exit", nil)
+	call(h, s, "POST", "/setup/api/exit", nil)
+	if len(*events) != 1 || (*events)[0]["event"] != "exit" {
+		t.Errorf("exit: %v", *events)
+	}
+	s, h, _, events = forAppServer(t)
+	if w := call(h, s, "POST", "/setup/api/cancel", map[string]any{"exit": true}); w.Code != http.StatusOK {
+		t.Fatal(w.Code)
+	}
+	if len(*events) != 1 || (*events)[0]["event"] != "exit" {
+		t.Errorf("cancel and exit: %v", *events)
+	}
+	// cancelling alone, with the setup staying open, says nothing
+	s, h, _, events = forAppServer(t)
+	call(h, s, "POST", "/setup/api/cancel", nil)
+	if len(*events) != 0 {
+		t.Errorf("a cancel that leaves the setup open is not an end: %v", *events)
+	}
+}
+
+func TestForAppOpeningAnInstallFromTheManagementScreenSaysInstalledToo(t *testing.T) {
+	s, _, _ := manageServer(t, twoFiles, twoItems)
+	var events []map[string]any
+	s.d.ForApp = true
+	s.d.OnEvent = func(e map[string]any) { events = append(events, e) }
+	s.d.Open = func(context.Context, string) (string, error) { t.Error("not the setup's business"); return "", nil }
+	s.d.Launcher = nil
+	var out struct {
+		URL    string `json:"url"`
+		ForApp bool   `json:"for_app"`
+	}
+	w := call(s.Handler(), s, "POST", "/setup/api/manage/open", map[string]string{"dir": s.d.DefaultDir})
+	decode(t, w, &out)
+	if w.Code != http.StatusOK || !out.ForApp || out.URL != "" || len(events) != 1 || events[0]["event"] != "installed" || events[0]["dir"] != s.d.DefaultDir {
+		t.Fatalf("%d %s %v", w.Code, w.Body, events)
+	}
+}
+
+func TestWithoutForAppNothingIsSaid(t *testing.T) {
+	f := &fakeEnv{}
+	s, h := newTestServer(t, f)
+	s.d.OnEvent = func(map[string]any) { t.Error("not in the app") }
+	call(h, s, "POST", "/setup/api/exit", nil)
+}

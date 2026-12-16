@@ -4,6 +4,22 @@
 
 Esta guía cuenta cómo instalar Veritmo con **`veritmo setup`**, el asistente que se abre en tu navegador: qué te pregunta, qué hace y cómo se gestiona, prueba y desinstala después. No es una traducción de [INSTALL.md](INSTALL.md), que además tiene la referencia técnica de cada programa (`sd`, Piper, Whisper, Blender…), las tablas de memoria de vídeo y la instalación a mano en Linux; esa parte se queda en inglés. Si algo de aquí no coincide con lo que ves, manda lo que dice la pantalla y el inglés.
 
+## La app de escritorio (Windows, macOS y Linux)
+
+En un ordenador de escritorio lo más cómodo es la **app**: una ventana, sin terminal ni pestaña del navegador. En la [página de versiones](https://github.com/privadosIA/veritmo/releases) está el instalador de tu sistema (los hace `.github/workflows/release-desktop.yml`, junto a los archivos; todavía no están firmados):
+
+| Sistema | Instalador | Desinstalar |
+|---|---|---|
+| Windows 10/11 | `Veritmo-<versión>-windows-x64-setup.exe` (por usuario, sin administrador; trae WebView2 si tu equipo no lo tiene) | *Configuración › Aplicaciones › Veritmo*. Si Veritmo está abierto pide cerrarlo (la app para en orden lo que arrancó y te pregunta antes si hay algo en marcha), y luego pregunta si borrar también tus datos |
+| macOS (Apple Silicon) | `Veritmo-<versión>-macos-arm64.dmg`: arrastra la app a Aplicaciones (la primera vez, *Abrir igualmente* en *Ajustes del Sistema › Privacidad y seguridad*, porque no está firmada) | el menú de la app *Veritmo › Uninstall Veritmo…* (arrastrar la app a la papelera no ejecuta nada y deja la instalación), y al final ofrece moverse a la papelera |
+| Linux (x86_64) | `veritmo_<versión>_amd64.deb`, o `Veritmo-<versión>-linux-x64.AppImage` | `sudo apt remove veritmo` quita lo que instaló cada usuario (sus datos se quedan); el AppImage tiene el *Uninstall Veritmo…* de la propia app |
+
+Los instaladores llevan la app, el programa `veritmo`, el panel y `components.lock`, **no los motores**: la primera vez que se abre enseña la misma página que `veritmo setup` (te dice qué es tu equipo y no se descarga nada hasta que confirmes) y descarga lo que elijas de la release de componentes, comprobando cada SHA-256. Al terminar, *Abrir Veritmo* muestra el panel en esa misma ventana. Después la app se abre directamente en el panel; *Veritmo › Manage installation…* vuelve a la página que añade funciones, quita una o desinstala.
+
+Cerrar la ventana termina todo lo que arrancó; si hay un render o una instalación en marcha, pregunta antes. Abrirla otra vez trae la ventana abierta al frente. Los enlaces a otros sitios se abren en tu navegador, y elegir una carpeta o guardar un informe usa los diálogos de tu sistema.
+
+La app hace su propio icono y su entrada en la lista de aplicaciones, y **nunca** los de `veritmo setup` (`--for-app`); si la carpeta tiene una instalación hecha con el archivo, quita los iconos y la entrada que dejó, para que haya un Veritmo y no dos. El archivo sigue para servidores (Proxmox, Docker, SSH), para compilar tú los motores y para quien prefiera la terminal; el modo navegador es la misma página.
+
 ## Qué necesitas
 
 - **Sistema**: Linux x86_64, Windows 10/11 x64 o macOS con Apple Silicon. En macOS con Intel no funciona.

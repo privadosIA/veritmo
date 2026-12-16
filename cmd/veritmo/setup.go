@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -39,6 +40,12 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 	cancelRun := fs.Bool("cancel", false, "Cancel the installs that are running (the one in --dir, or all without it) and exit: what was downloaded stays")
 	uninstall := fs.Bool("uninstall", false, "Open the page on the removal of the install in --dir (what the Uninstall button of Windows' list of apps runs)")
 	uninstallRun := fs.String("uninstall-run", "", "Internal: the job file of an uninstall started from the dashboard; waits for the server to stop, removes and writes last-uninstall.json")
+	printJSON := fs.Bool("print-address-json", false, "Once listening, print one line of JSON with the page's address ({\"url\": \"http://127.0.0.1:<port>/?t=<token>\"}) on stdout and send the rest of what it says to stderr (for the desktop app that starts this program)")
+	forApp := fs.Bool("for-app", false, "Run inside the desktop app: never start a server of its own and make no icons; say how it ended with one line of JSON on stdout ({\"event\":\"installed\",\"dir\":...} when Veritmo is to be opened, {\"event\":\"exit\"} when the person leaves) (use with --print-address-json)")
+	removeAllFlag := fs.Bool("remove-all", false, "Remove everything the setup installed in --dir, with no page, keeping your data (what the uninstaller of the desktop app runs); exit 0 done or nothing to remove, 1 it could not, 2 a Docker install")
+	withData := fs.Bool("with-data", false, "With --remove-all: also remove your own data (projects, database, keys)")
+	removeIconsFlag := fs.Bool("remove-icons", false, "Remove the icons and the entry of the list of apps that an install made by the archive left in --dir, and leave the install as it is (the desktop app has its own)")
+	parentPID := fs.Int("parent-pid", 0, "End when the process with this id disappears (for the desktop app that starts this program: if it dies, nothing is left running)")
 	lockPath := fs.String("lock", "", "The components.lock to read (default: the one next to this program)")
 	unattended := fs.Bool("unattended", false, "Install without the page (over SSH, in a container): the essential package by default, or what --features, --backend and --dir say; exit 0 done, 1 stopped (run it again to resume), 2 cannot be done as asked")
 	features := fs.String("features", "essential", "With --unattended: essential, all (everything the machine supports) or ids of the capability table separated by commas (pictures.sd15,music.acestep)")
@@ -53,6 +60,18 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 	}
 	if *lang != "" && *lang != "es" && *lang != "en" {
 		fmt.Fprintln(stderr, "fatal: --lang is es or en")
+		return 2
+	}
+	if *forApp && (*unattended || *status || *cancelRun || *uninstallRun != "") {
+		fmt.Fprintln(stderr, "fatal: --for-app is for the page of the setup: it does not go with --unattended, --status, --cancel or --uninstall-run")
+		return 2
+	}
+	if *withData && !*removeAllFlag {
+		fmt.Fprintln(stderr, "fatal: --with-data only goes with --remove-all")
+		return 2
+	}
+	if *removeAllFlag && *removeIconsFlag {
+		fmt.Fprintln(stderr, "fatal: --remove-all and --remove-icons exclude each other")
 		return 2
 	}
 	if *binaries && *build {
@@ -78,6 +97,16 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 	}
 	if *status || *cancelRun {
 		return setupActive(*dir, *status, stdout, stderr)
+	}
+	if *removeAllFlag || *removeIconsFlag {
+		d := *dir
+		if d == "" {
+			d = setup.DefaultInstallDir()
+		}
+		if *removeIconsFlag {
+			return removeIcons(d, stdout, stderr)
+		}
+		return removeEverything(d, *withData, stdout, stderr)
 	}
 	binary, err := os.Executable()
 	if err != nil {
@@ -109,7 +138,11 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 	}
 	srv, err := newSetupServer(setupServerOptions{
 		Binary: binary, Lock: *lockPath, ManifestPath: *manifestPath, ModelsDir: *modelsDir, ModelsMirror: *modelsMirror, MirrorToken: *mirrorToken,
-		Dir: installDir, Lang: *lang,
+		Dir: installDir, Lang: *lang, ForApp: *forApp,
+		OnEvent: func(ev map[string]any) {
+			b, _ := json.Marshal(ev)
+			fmt.Fprintf(stdout, "%s\n", b)
+		},
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "fatal: %v\n", err)
@@ -150,14 +183,24 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
+	if *parentPID > 0 {
+		go watchParent(*parentPID, time.Second, ctx.Done(), stop)
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- serve() }()
 
-	fmt.Fprintln(stdout, "Veritmo setup: nothing is downloaded or written until you confirm it on the page.")
+	info := stdout // with the address as JSON on stdout, the rest of what it says goes to stderr
+	if *printJSON {
+		info = stderr
+	}
+	fmt.Fprintln(info, "Veritmo setup: nothing is downloaded or written until you confirm it on the page.")
 	if *uninstall {
 		url += "&view=uninstall"
 	}
-	fmt.Fprintf(stdout, "Open %s\n", url)
+	fmt.Fprintf(info, "Open %s\n", url)
+	if *printJSON {
+		printURLJSON(stdout, url)
+	}
 	if !*noBrowser {
 		if err := openBrowser(url); err != nil {
 			fmt.Fprintf(stderr, "could not open the browser (%v): open the address above yourself\n", err)
