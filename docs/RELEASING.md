@@ -103,7 +103,9 @@ against the SHA-256 the manifest pins. The page of setup, when the person choose
 Each archive has a `.sha256` and the release has a `SHA256SUMS` with all of them. The program is not signed: SmartScreen and Gatekeeper warn the first time
 (signing is a later change). **A tag needs a components release in `components.lock`**: the workflow stops, saying so, when it holds none (the normal archive
 would have nothing to install). Make the components release first (*Components releases*, below) and record it, then tag. A release asset cannot exceed
-2 GiB: the workflow stops if an archive does (the Windows one, with CUDA, is the one to watch).
+2 GiB: the workflow stops if an archive does (the Windows one, with CUDA, is the one to watch). That is why the audio.cpp engines (`audiocpp`, 1.1 GB for CUDA alone) are not
+inside the normal archive (`NOT_INSIDE` in `scripts/package-release.sh`): `veritmo setup` downloads them from their address when the person chooses them. With them the Linux and
+Windows archives were 3.1 GB; without them, about 1.8 GiB. If another engine grows past the limit, add it to that list (or split the archive) before tagging.
 
 **Try it before tagging.** On GitHub (Actions → *Release binaries* → *Run workflow*) it builds and packs everything with a name that cannot be
 mistaken for a release (`v0.0.0-run<N>`), publishes nothing and leaves the artifact `release-archives`; with no release in the lock it makes only the `-build`

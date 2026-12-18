@@ -109,8 +109,14 @@ if [[ "$FLAVOR" == ready ]]; then
     # (by the name it has in its address, checking its size and SHA-256), so no program is downloaded. Only the ones of this system go.
     mkdir -p "$STAGE/$NAME/components"
     cp "$COMPONENTS/components.json" "$STAGE/$NAME/components/components.json"
+    # NOT_INSIDE: programs that stay out of the archive because a release asset cannot exceed 2 GiB and the archive of Linux or Windows (CUDA, Vulkan and
+    # CPU of every engine) passed it with audio.cpp (its CUDA build alone is 1.1 GB). `veritmo setup` downloads them from their address, checking the
+    # same size and SHA-256, when the person chooses them; the manifest inside still lists them.
+    NOT_INSIDE=(audiocpp)
     for f in "$COMPONENTS"/*-"${SYSTEM}-${ARCH}"-*.tar.gz "$COMPONENTS"/*-"${SYSTEM}-${ARCH}"-*.zip; do
-        [[ -f "$f" ]] && cp "$f" "$STAGE/$NAME/components/"
+        [[ -f "$f" ]] || continue
+        skip=""; for id in "${NOT_INSIDE[@]}"; do [[ "$(basename "$f")" == "$id"-* ]] && skip=1; done
+        [[ -n "$skip" ]] || cp "$f" "$STAGE/$NAME/components/"
     done
 else
     # What "build the programs yourself" needs: `veritmo setup` lists commands like `bash scripts/build-sd.sh`, which are run from this folder. The
@@ -134,6 +140,7 @@ if [[ "$SYSTEM" == windows ]]; then RUN='.\veritmo.exe setup'; else RUN='./verit
     echo "It opens a page in your browser that tells you what your machine can do and installs nothing until you confirm."
     if [[ "$FLAVOR" == ready ]]; then
         echo "The programs (Stable Diffusion, music, Whisper...) come in the folder components/: setup installs the ones you choose from there."
+        echo "The audio.cpp music engines (ACE Music, YuE2, Stable Audio 3) are the exception: they are large, so setup downloads them when you choose them."
         echo "Nothing else has to be installed first."
     else
         echo
