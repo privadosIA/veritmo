@@ -61,8 +61,9 @@ runs:
       with:
         cuda: ${{ inputs.cuda-version }}
         method: network
-        sub-packages: ${{ inputs.system == 'windows' && '["nvcc", "cudart", "cublas", "cublas_dev", "thrust", "visual_studio_integration"]' || '["nvcc", "cudart", "cudart-dev"]' }}
-        non-cuda-sub-packages: '["libcublas", "libcublas-dev"]'
+        # cuFFT: audio.cpp links CUDA::cufft (only its archive carries the library, see scripts/package-component.sh)
+        sub-packages: ${{ inputs.system == 'windows' && '["nvcc", "cudart", "cublas", "cublas_dev", "cufft", "cufft_dev", "thrust", "visual_studio_integration"]' || '["nvcc", "cudart", "cudart-dev"]' }}
+        non-cuda-sub-packages: '["libcublas", "libcublas-dev", "libcufft", "libcufft-dev"]'
 
     - name: Vulkan SDK
       if: inputs.variant == 'vulkan' && inputs.toolchain == 'actions'
@@ -81,9 +82,9 @@ runs:
         echo "CMAKE_PREFIX_PATH=$prefix" >> "$GITHUB_ENV"
         echo "SPIRV-Headers: $prefix"
 
-    # Apple clang has no OpenMP: demucs links libomp statically (scripts/get-demucs.sh)
+    # Apple clang has no OpenMP: demucs and audio.cpp link libomp statically (scripts/get-demucs.sh, scripts/build-audiocpp.sh)
     - name: libomp
-      if: inputs.system == 'macos' && inputs.id == 'demucs'
+      if: inputs.system == 'macos' && (inputs.id == 'demucs' || inputs.id == 'audiocpp')
       shell: bash
       run: brew install libomp
 

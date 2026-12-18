@@ -148,6 +148,22 @@ else
     echo "[build-audiocpp] BACKEND=${BACKEND}"
 fi
 
+# Apple clang has no OpenMP of its own and audio.cpp asks CMake for it (ENGINE_ENABLE_OPENMP is ON by default): libomp from Homebrew, linked
+# statically like demucs does (scripts/get-demucs.sh), so the published program does not depend on a Homebrew path at run time. Without
+# libomp.a the build goes on with OpenMP off: slower host code, but it builds.
+if [[ "$(uname -s)" == "Darwin" ]]; then
+    LIBOMP="$(brew --prefix libomp 2>/dev/null || true)"
+    if [[ -n "${LIBOMP}" && -f "${LIBOMP}/lib/libomp.a" ]]; then
+        ompflags="-Xpreprocessor -fopenmp -I${LIBOMP}/include"
+        ACE_CMAKE_FLAGS+=("-DOpenMP_C_FLAGS=${ompflags}" "-DOpenMP_CXX_FLAGS=${ompflags}" -DOpenMP_C_LIB_NAMES=omp -DOpenMP_CXX_LIB_NAMES=omp
+                          "-DOpenMP_omp_LIBRARY=${LIBOMP}/lib/libomp.a")
+        echo "[build-audiocpp] OpenMP: libomp (static) from ${LIBOMP}"
+    else
+        ACE_CMAKE_FLAGS+=(-DENGINE_ENABLE_OPENMP=OFF)
+        echo "[build-audiocpp] OpenMP: libomp.a not found (brew install libomp): building without OpenMP"
+    fi
+fi
+
 # ── 3. Architectures, configure & build ──────────────────────────────────────
 ARCHS="${CUDA_ARCHS:-}"
 [[ "${BACKEND}" == "cuda" ]] || ARCHS=""
