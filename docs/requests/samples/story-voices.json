@@ -1,0 +1,50 @@
+{
+  "language": "es",
+  "members": [
+    {
+      "gender": "female",
+      "label": "es_AR-daniela-high",
+      "name": "Luna",
+      "sample": "¿Quién ha dejado esto aquí en la puerta?",
+      "speaks": true,
+      "voice": {
+        "voice": "voices/es_AR-daniela-high.onnx"
+      }
+    },
+    {
+      "gender": "male",
+      "label": "es_ES-davefx-medium",
+      "name": "Teo",
+      "sample": "No lo sé, ábrelo.",
+      "speaks": true,
+      "voice": {
+        "voice": "voices/es_ES-davefx-medium.onnx"
+      }
+    }
+  ],
+  "offered": {
+    "female": [
+      {
+        "gender": "female",
+        "label": "es_AR-daniela-high",
+        "language": "es_AR",
+        "voice": "voices/es_AR-daniela-high.onnx"
+      }
+    ],
+    "male": [
+      {
+        "gender": "male",
+        "label": "es_MX-ald-medium",
+        "language": "es_MX",
+        "voice": "voices/es_MX-ald-medium.onnx"
+      }
+    ],
+    "unspecified": [
+      {
+        "label": "es_ES-davefx-medium",
+        "language": "es_ES",
+        "voice": "voices/es_ES-davefx-medium.onnx"
+      }
+    ]
+  }
+}

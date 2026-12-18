@@ -54,5 +54,12 @@
     "scheduler \"ltxv\" is not applied: Veritmo has no scheduler setting",
     "LTX graph: Veritmo's ltx-2.3 engine has its own model files (Gemma encoder, connectors); the files of the graph are listed in the models"
   ],
+  "entries": [
+    {
+      "part": "scheduler \"ltxv\" is not applied",
+      "effect": "Veritmo has no scheduler setting",
+      "kind": "untranslated"
+    }
+  ],
   "differs": false
 }

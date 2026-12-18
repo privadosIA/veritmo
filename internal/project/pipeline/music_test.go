@@ -62,6 +62,24 @@ func newMusicEnv(t *testing.T) *musicEnv {
 			os.WriteFile(filepath.Join(inv.Dir, inv.Args[len(inv.Args)-1]), []byte("MIX:"+strings.Join(inv.Args, " ")), 0o644)
 			return runner.ScriptedResult{}
 		}
+		if inv.Name == "audiocpp_cli" { // the audio.cpp generators: the song goes where --out says, the score of a planned song into --out-dir
+			flag := func(name string) string {
+				for i, a := range inv.Args {
+					if a == name && i+1 < len(inv.Args) {
+						return inv.Args[i+1]
+					}
+				}
+				return ""
+			}
+			if err := os.WriteFile(flag("--out"), bytes.Repeat([]byte("w"), 16000), 0o644); err != nil {
+				return runner.ScriptedResult{Err: err}
+			}
+			if dir := flag("--out-dir"); dir != "" {
+				os.MkdirAll(dir, 0o755)
+				os.WriteFile(filepath.Join(dir, "score.abc"), []byte("X:1\nK:G\nGABc|"), 0o644)
+			}
+			return runner.ScriptedResult{}
+		}
 		if inv.Name == "sd" { // a cover: the picture goes where -o says
 			if *failSD {
 				return runner.ScriptedResult{Err: fmt.Errorf("sd: out of memory")}

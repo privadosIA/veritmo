@@ -13,6 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	"veritmo/internal/music/director"
+	"veritmo/internal/project/importer"
+	"veritmo/internal/story"
 	"veritmo/internal/video/motion"
 )
 
@@ -354,5 +357,246 @@ func TestPackage_BigSourcesAreNotHeldInMemory(t *testing.T) {
 	got, err := os.Stat(filepath.Join(projects, "big", "sources", "base.mp3"))
 	if err != nil || got.Size() != 100<<20 {
 		t.Fatalf("the source was not copied whole: %v %v", got, err)
+	}
+}
+
+// writeStory puts a story with a cast picture, a costume picture, spoken lines and a stray file in the folder of a project.
+func writeStory(t *testing.T, dir string, score *story.Score) story.State {
+	t.Helper()
+	tr := story.Treatment{Costumes: []story.Costume{{Member: "Luna", Place: "the pier", Look: "a yellow raincoat", Reference: "luna-the-pier-0123.png"}},
+		Genders: map[string]string{"Luna": story.GenderFemale}}
+	tr.Logline, tr.Approved, tr.CastApproved = "Luna finds a letter.", true, true
+	tr.Cast = []director.CastMember{{Name: "Luna", Description: "a woman, 30s", Reference: "luna.png"}}
+	tr.Sets = []string{"the pier"}
+	st := story.State{Input: story.Input{Text: "Luna finds a letter.", Mode: story.ModeNarrative, Language: "es"}, Treatment: &tr,
+		Plan:    &story.Plan{Approved: true, Beats: []story.Beat{{Place: 0, Who: []string{"Luna"}, Action: "Luna reads.", Lines: []story.Line{{Who: "Luna", Text: "Nobody came."}}}}},
+		Voices:  map[string]story.Voice{"Luna": {Voice: "voices/not-here-at-all.onnx"}},
+		Prompts: map[string]director.Prompts{"b01": {ImagePrompt: "Luna on the pier", VideoPrompt: "she turns"}},
+		Score:   score, Measured: story.Durations{"voices/not-here-at-all.onnx#0\x00Nobody came.": 1.5}}
+	if err := st.Save(filepath.Join(dir, "story")); err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{"cast/luna.png": "cast-png", "costumes/luna-the-pier-0123.png": "costume-png", "lines/abc.wav": "wav", "cast/notes.txt": "not a picture", "other.txt": "x"} {
+		p := filepath.Join(dir, "story", filepath.FromSlash(name))
+		os.MkdirAll(filepath.Dir(p), 0o755)
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return st
+}
+
+func zipNames(t *testing.T, b []byte) []string {
+	t.Helper()
+	zr, err := zip.NewReader(bytes.NewReader(b), int64(len(b)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range zr.File {
+		names = append(names, f.Name)
+	}
+	return names
+}
+
+func TestPackage_TheStoryOfAFilmTravelsAndComesBack(t *testing.T) {
+	s, projects := newProjectsServer(t)
+	createProject(t, s, "film")
+	yaml := "project: Film\noutput: {mode: video, file: out/f.mp4}\ndefaults: {voice: voices/v.onnx, resolution: 1280x720, sampler: euler, steps: 6, fps: 24}\n" +
+		"bgm: {file: score.mp3}\nscenes:\n  - {id: b01, prompt: Luna on the pier, silence_seconds: 2}\n"
+	if err := s.SaveProjectDefinition("film", []byte(yaml), "save"); err != nil {
+		t.Fatal(err)
+	}
+	os.MkdirAll(filepath.Join(projects, "film", "sources"), 0o755)
+	os.WriteFile(filepath.Join(projects, "film", "sources", "score.mp3"), []byte("mp3"), 0o644)
+	// the score was a song of another project: in the package it is the file the film plays
+	writeStory(t, filepath.Join(projects, "film"), &story.Score{Generate: true, Project: "film-score", Track: "score", Variant: 1, RunID: "run-1"})
+
+	rec := call(s.Handler(), http.MethodGet, "/api/projects/film/export?format=zip&lang=en", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("export: %d", rec.Code)
+	}
+	joined := strings.Join(zipNames(t, rec.Body.Bytes()), ",")
+	for _, want := range []string{"story/story.json", "story/cast/luna.png", "story/costumes/luna-the-pier-0123.png"} {
+		if !strings.Contains(joined, want) {
+			t.Errorf("%s is not in the package: %s", want, joined)
+		}
+	}
+	for _, not := range []string{"story/lines", "notes.txt", "other.txt"} {
+		if strings.Contains(joined, not) {
+			t.Errorf("%s must stay out of the package: %s", not, joined)
+		}
+	}
+
+	prev := post(s.Handler(), "/api/import/package/preview", rec.Body.Bytes())
+	if prev.Code != http.StatusOK {
+		t.Fatalf("preview: %d %s", prev.Code, prev.Body)
+	}
+	var rep struct {
+		Story *storySummary `json:"story"`
+	}
+	json.Unmarshal(prev.Body.Bytes(), &rep)
+	if rep.Story == nil || len(rep.Story.Cast) != 1 || rep.Story.Cast[0] != "Luna" || rep.Story.Beats != 1 || !rep.Story.TreatmentApproved || !rep.Story.BeatsApproved || !rep.Story.CastApproved ||
+		rep.Story.Score != "file score.mp3" || len(rep.Story.MissingVoices) != 1 || rep.Story.MissingVoices[0] != "voices/not-here-at-all.onnx" {
+		t.Fatalf("what the preview says of the story: %+v", rep.Story)
+	}
+	if _, err := os.Stat(filepath.Join(projects, "copy")); err == nil {
+		t.Fatal("a preview creates nothing")
+	}
+
+	conf := post(s.Handler(), "/api/import/package/confirm?id=copy", rec.Body.Bytes())
+	if conf.Code != http.StatusCreated {
+		t.Fatalf("confirm: %d %s", conf.Code, conf.Body)
+	}
+	got, err := story.Load(filepath.Join(projects, "copy", "story"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := story.Load(filepath.Join(projects, "film", "story"))
+	if got.Treatment == nil || got.Treatment.Logline != want.Treatment.Logline || len(got.Treatment.Costumes) != 1 || got.Treatment.Costumes[0].Reference != "luna-the-pier-0123.png" ||
+		!got.Treatment.CastApproved || got.Plan == nil || !got.Plan.Approved || len(got.Plan.Beats) != 1 || got.Prompts["b01"].ImagePrompt != "Luna on the pier" ||
+		got.Voices["Luna"].Voice != "voices/not-here-at-all.onnx" || len(got.Measured) != 1 {
+		t.Errorf("the story that comes back: %+v", got)
+	}
+	if got.Score == nil || got.Score.File != "score.mp3" || got.Score.Project != "" || got.Score.RunID != "" {
+		t.Errorf("the score is the package's own file: %+v", got.Score)
+	}
+	for _, f := range []string{"cast/luna.png", "costumes/luna-the-pier-0123.png"} {
+		if b, err := os.ReadFile(filepath.Join(projects, "copy", "story", f)); err != nil || len(b) == 0 {
+			t.Errorf("story/%s: %v", f, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(projects, "copy", "story", "lines")); err == nil {
+		t.Error("the spoken lines are a cache: they do not travel")
+	}
+}
+
+func TestPackage_AStoryThePackageCannotBackIsLeftOutAndSaid(t *testing.T) {
+	s, projects := newProjectsServer(t)
+	yaml := "project: Film\noutput: {mode: video, file: out/f.mp4}\ndefaults: {voice: voices/v.onnx, resolution: 1280x720, sampler: euler, steps: 6, fps: 24}\nscenes:\n  - {id: b01, prompt: x, silence_seconds: 2}\n"
+	ok := `{"version": 1, "input": {"text": "x", "mode": "narrative", "language": "es"}, "treatment": {"cast": [{"name": "Luna", "description": "d", "reference": "luna.png"}]}}`
+	for name, files := range map[string]map[string]string{
+		"corrupt":         {"scenes.yaml": yaml, "story/story.json": "{not json"},
+		"another version": {"scenes.yaml": yaml, "story/story.json": `{"version": 7}`},
+		"no picture":      {"scenes.yaml": yaml, "story/story.json": ok},
+	} {
+		z := packageZip(t, files)
+		prev := post(s.Handler(), "/api/import/package/preview", z)
+		var rep struct {
+			Ready    bool     `json:"ready"`
+			Problems []string `json:"problems"`
+		}
+		json.Unmarshal(prev.Body.Bytes(), &rep)
+		if prev.Code != http.StatusOK || rep.Ready || !strings.Contains(strings.Join(rep.Problems, "\n"), "story") {
+			t.Errorf("%s: the preview names the story as a problem: %d %+v", name, prev.Code, rep)
+		}
+		id := "p-" + strings.ReplaceAll(name, " ", "-")
+		if conf := post(s.Handler(), "/api/import/package/confirm?id="+id, z); conf.Code != http.StatusCreated {
+			t.Fatalf("%s: the project is made all the same: %d %s", name, conf.Code, conf.Body)
+		}
+		if _, err := os.Stat(filepath.Join(projects, id, "story")); err == nil {
+			t.Errorf("%s: a story that cannot be read whole is not written", name)
+		}
+	}
+}
+
+func TestPackage_AnUnsafeStoryPathIsIgnored(t *testing.T) {
+	s, projects := newProjectsServer(t)
+	yaml := "project: Film\noutput: {mode: video, file: out/f.mp4}\ndefaults: {voice: voices/v.onnx, resolution: 1280x720, sampler: euler, steps: 6, fps: 24}\nscenes:\n  - {id: b01, prompt: x, silence_seconds: 2}\n"
+	z := packageZip(t, map[string]string{"scenes.yaml": yaml, "story/cast/sub/deep.png": "x", "story/lines/a.png": "x", "story/cast/../../escape.png": "x", "story/costumes/x.sh": "x"})
+	if rec := post(s.Handler(), "/api/import/package/confirm?id=evil", z); rec.Code != http.StatusUnprocessableEntity && rec.Code != http.StatusCreated {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(filepath.Join(projects, "escape.png")); err == nil {
+		t.Error("nothing is written outside the project")
+	}
+	if _, err := os.Stat(filepath.Join(projects, "evil", "story")); err == nil {
+		t.Error("with no story.json there is no story, whatever else is under story/")
+	}
+}
+
+func TestPackage_AProjectWithoutAStoryExportsAsBefore(t *testing.T) {
+	s, _ := newProjectsServer(t)
+	createProject(t, s, "plain")
+	if err := s.SaveProjectDefinition("plain", []byte(packageYAML), "save"); err != nil {
+		t.Fatal(err)
+	}
+	rec := call(s.Handler(), http.MethodGet, "/api/projects/plain/export?format=zip&lang=en", "")
+	if strings.Contains(strings.Join(zipNames(t, rec.Body.Bytes()), ","), "story/") {
+		t.Error("no story, nothing of story/")
+	}
+	prev := post(s.Handler(), "/api/import/package/preview", rec.Body.Bytes())
+	if strings.Contains(prev.Body.String(), `"story"`) {
+		t.Errorf("a package without a story has no story in its preview: %s", prev.Body)
+	}
+}
+
+func TestExport_TheDatasetSaysItDoesNotCarryTheStory(t *testing.T) {
+	s, projects := newProjectsServer(t)
+	createProject(t, s, "film")
+	if err := s.SaveProjectDefinition("film", []byte(packageYAML), "save"); err != nil {
+		t.Fatal(err)
+	}
+	writeStory(t, filepath.Join(projects, "film"), nil)
+	rec := call(s.Handler(), http.MethodGet, "/api/projects/film/export?format=dataset", "")
+	notes, _ := url.QueryUnescape(rec.Header().Get("X-Export-Notes"))
+	if rec.Code != http.StatusOK || !strings.Contains(notes, "story of the film") {
+		t.Errorf("%d %s", rec.Code, notes)
+	}
+}
+
+// The package writer names the folders of the story without importing it: these are the names the story package uses.
+func TestPackage_TheNamesOfTheStoryAreTheStoryPackagesOwn(t *testing.T) {
+	if importer.StoryDir != story.Dir || importer.StoryFile != story.File {
+		t.Errorf("%s/%s against %s/%s", importer.StoryDir, importer.StoryFile, story.Dir, story.File)
+	}
+	if strings.Join(importer.StoryPictureDirs, ",") != director.CastDir+","+story.CostumeDir {
+		t.Errorf("%v", importer.StoryPictureDirs)
+	}
+}
+
+func TestPackage_AClonedVoiceOfTheStoryIsMissingUntilTheLibraryHasIt(t *testing.T) {
+	s, projects := newProjectsServer(t)
+	createProject(t, s, "film")
+	yaml := "project: Film\noutput: {mode: video, file: out/f.mp4}\ndefaults: {resolution: 1280x720, sampler: euler, steps: 6, fps: 24}\nscenes:\n  - {id: b01, prompt: Luna on the pier, silence_seconds: 2}\n"
+	if err := s.SaveProjectDefinition("film", []byte(yaml), "save"); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(projects, "film")
+	st := writeStory(t, dir, nil)
+	st.Voices = map[string]story.Voice{"Luna": {Voice: "chatbox:marta@qwen3"}}
+	if err := st.Save(filepath.Join(dir, "story")); err != nil {
+		t.Fatal(err)
+	}
+	rec := call(s.Handler(), http.MethodGet, "/api/projects/film/export?format=zip&lang=en", "")
+	if rec.Code != http.StatusOK {
+		t.Fatalf("export: %d", rec.Code)
+	}
+	missing := func() []string {
+		t.Helper()
+		prev := post(s.Handler(), "/api/import/package/preview", rec.Body.Bytes())
+		var rep struct {
+			Story *storySummary `json:"story"`
+		}
+		if prev.Code != http.StatusOK || json.Unmarshal(prev.Body.Bytes(), &rep) != nil || rep.Story == nil {
+			t.Fatalf("preview: %d %s", prev.Code, prev.Body)
+		}
+		return rep.Story.MissingVoices
+	}
+	if got := missing(); len(got) != 1 || got[0] != "chatbox:marta@qwen3" {
+		t.Errorf("the package carries the name of the voice and this machine does not have it: %v", got)
+	}
+	if strings.Contains(strings.Join(zipNames(t, rec.Body.Bytes()), ","), "chatbox-voices") {
+		t.Error("the clip of a voice never travels")
+	}
+	voice := filepath.Join("chatbox-voices", "marta")
+	if err := os.MkdirAll(voice, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(voice, "voice.json"), []byte(`{"id":"marta"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := missing(); len(got) != 0 {
+		t.Errorf("a voice the library has is not missing: %v", got)
 	}
 }

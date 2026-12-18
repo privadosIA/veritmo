@@ -92,7 +92,7 @@ func (s *Server) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) settingsBody() map[string]any {
-	return map[string]any{"ollama": currentOllamaSettings(), "remote": map[string]int{"max_calls": settings.MaxCalls()}, "browser": currentBrowserSettings(), "motion_model": s.currentMotionModel(), "heartmula": music.CurrentHeartMulaSettings(), "diffrhythm2": music.CurrentDiffRhythm2Settings(), "music_motion": map[string]bool{"review_drafts": settings.ReviewDrafts()}, "model3d": map[string]string{"backend": settings.Model3DBackend(), "backend_source": settings.Model3DBackendSource()}, "metadata": map[string]string{"level": settings.MetadataLevel(), "source": settings.MetadataLevelSource()}, "import_hosts": settings.SavedImportHosts()}
+	return map[string]any{"ollama": currentOllamaSettings(), "remote": map[string]int{"max_calls": settings.MaxCalls()}, "browser": currentBrowserSettings(), "motion_model": s.currentMotionModel(), "heartmula": music.CurrentHeartMulaSettings(), "diffrhythm2": music.CurrentDiffRhythm2Settings(), "music_motion": map[string]bool{"review_drafts": settings.ReviewDrafts()}, "model3d": map[string]string{"backend": settings.Model3DBackend(), "backend_source": settings.Model3DBackendSource()}, "metadata": map[string]string{"level": settings.MetadataLevel(), "source": settings.MetadataLevelSource()}, "import_hosts": settings.SavedImportHosts(), "import_search": settings.ImportSearch()}
 }
 
 // PUT /api/settings {"ollama_host"?: "192.168.1.50:11434", "browser"?: "/usr/bin/chromium"}
@@ -109,6 +109,8 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 		Metadata *string `json:"metadata"`
 		// ImportHosts are the hosts, besides huggingface.co, civitai.com and github.com, that the models of an opened file may be downloaded from (replaces the list; [] removes it).
 		ImportHosts *[]string `json:"import_hosts"`
+		// ImportSearch says whether POST /api/import/find may ask Hugging Face where a file that an import needs is (on by default).
+		ImportSearch *bool `json:"import_search"`
 		// HeartMulaHost is the address of an external HeartMuLa service ('' removes it) and HeartMulaToken its token
 		// ('' removes it; absent keeps it); HeartMulaAccept says the user accepts sending lyrics and tags to it.
 		HeartMulaHost   *string `json:"heartmula_host"`
@@ -132,7 +134,7 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, fmt.Sprintf("invalid JSON body: %v", err))
 		return
 	}
-	if req.OllamaHost == nil && req.Browser == nil && req.MotionModel == nil && req.Metadata == nil && req.ImportHosts == nil && req.HeartMulaHost == nil && req.HeartMulaToken == nil && !req.HeartMulaAccept && req.DiffRhythm2Host == nil && req.DiffRhythm2Token == nil && !req.DiffRhythm2Accept && req.HeartMulaBackend == nil && req.DiffRhythm2Backend == nil && req.Model3DBackend == nil && (req.MusicMotion == nil || req.MusicMotion.ReviewDrafts == nil) {
+	if req.OllamaHost == nil && req.Browser == nil && req.MotionModel == nil && req.Metadata == nil && req.ImportHosts == nil && req.ImportSearch == nil && req.HeartMulaHost == nil && req.HeartMulaToken == nil && !req.HeartMulaAccept && req.DiffRhythm2Host == nil && req.DiffRhythm2Token == nil && !req.DiffRhythm2Accept && req.HeartMulaBackend == nil && req.DiffRhythm2Backend == nil && req.Model3DBackend == nil && (req.MusicMotion == nil || req.MusicMotion.ReviewDrafts == nil) {
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, "ollama_host, browser, motion_model, heartmula_host or diffrhythm2_host is required (a value, or an empty text to remove the setting)")
 		return
 	}
@@ -268,6 +270,9 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 			hosts = append(hosts, h)
 		}
 		f.ImportHosts = hosts
+	}
+	if req.ImportSearch != nil {
+		f.NoImportSearch = !*req.ImportSearch
 	}
 	if req.MusicMotion != nil && req.MusicMotion.ReviewDrafts != nil {
 		f.ReviewDrafts = *req.MusicMotion.ReviewDrafts

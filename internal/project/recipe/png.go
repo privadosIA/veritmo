@@ -183,6 +183,14 @@ func BlobFromPNG(data []byte) Blob {
 					if strings.HasPrefix(strings.TrimSpace(text), "{") && b.Workflow == "" {
 						b.Workflow = text
 					}
+				case "invokeai_metadata":
+					if strings.HasPrefix(strings.TrimSpace(text), "{") && b.Invoke == "" {
+						b.Invoke = text
+					}
+				case "invokeai_graph":
+					if strings.HasPrefix(strings.TrimSpace(text), "{") && b.InvokeGraph == "" {
+						b.InvokeGraph = text
+					}
 				}
 			}
 		}

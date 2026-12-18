@@ -36,6 +36,7 @@ func (t *translator) add(left bool, msg string) {
 		return
 	}
 	t.res.Report = append(t.res.Report, msg)
+	t.res.AddEntry(msg, left)
 }
 
 func (t *translator) finish() {
@@ -135,7 +136,7 @@ func (t *translator) walk(start *node) trace {
 			tr.notes = append(tr.notes, pending{true, fmt.Sprintf("upscale pass noted, not applied: %s", describe(cur))})
 			cur = t.g.follow(cur, "image")
 		default:
-			cur = t.followAny(cur, "video", "images", "image", "samples", "latent_image", "latent")
+			cur = t.followAny(cur, "video", "images", "image", "samples", "latent_image", "latent", "video_latent", "av_latent")
 		}
 	}
 	return tr
@@ -200,6 +201,28 @@ func (t *translator) run() {
 	}
 	t.translate(tr, reach)
 	t.scanUnknown(reach)
+	t.scanInputs(reach)
+}
+
+// scanInputs asks for the files the graph loads that no sampling start used: Video Helper Suite's videos and folders of frames, and the pictures an IP-Adapter
+// takes as reference. It also says how a Video Helper Suite combine saves the clip.
+func (t *translator) scanInputs(reach map[string]bool) {
+	for _, id := range t.g.ids {
+		n := t.g.nodes[id]
+		if !reach[id] {
+			continue
+		}
+		switch {
+		case videoLoaders[n.Class] != "" || imageSetLoaders[n.Class] != "":
+			t.loadedFiles(n)
+		case ipAdapterImage[n.Class] != "":
+			t.image(n, ipAdapterImage[n.Class], RoleReference)
+		case n.Class == "VHS_VideoCombine":
+			if f := t.optStr(n, "format"); f != "" {
+				t.note("%s: the clip is saved as %s (its frame rate and format are the clip's settings)", describe(n), clipText(f, 40))
+			}
+		}
+	}
 }
 
 // scanUnknown reports every reached node the table does not know, by class and title.
@@ -212,6 +235,11 @@ func (t *translator) scanUnknown(reach map[string]bool) {
 		kind := "custom node"
 		if coreUnsupported[n.Class] {
 			kind = "node"
+		}
+		t.res.CountUnknown(UnknownNode, n.Class)
+		if effect, ok := effectOf(n.Class); ok {
+			t.left("%s %s: not translated, %s", kind, describe(n), effect)
+			continue
 		}
 		t.left("%s %s: not translated, the result will differ", kind, describe(n))
 	}
@@ -385,6 +413,15 @@ func (t *translator) readSigmas(s *sampling, n *node) {
 		switch {
 		case sigmaSplitters[n.Class]:
 			n = t.g.follow(n, "sigmas")
+		case n.Class == "ManualSigmas":
+			// The schedule is written out: its steps are the numbers it lists minus the last (the final sigma is where it ends).
+			if list := t.optStr(n, "sigmas"); list != "" {
+				if count := len(strings.FieldsFunc(list, func(r rune) bool { return r == ',' || r == ' ' || r == '\n' })); count > 1 {
+					v := int64(count - 1)
+					s.steps = &v
+				}
+			}
+			return
 		case sigmaNodes[n.Class]:
 			s.steps = t.optInt(n, "steps")
 			if n.Class == "BasicScheduler" {
@@ -486,6 +523,26 @@ func (t *translator) cond(raw json.RawMessage, role string) condOut {
 }
 
 // image follows a picture input back through the nodes that only prepare it to a LoadImage, and records the file as an input to ask for.
+// loadedFiles records the video or the folder of pictures a Video Helper Suite loader names as an input the person gives again.
+func (t *translator) loadedFiles(n *node) {
+	role, key := RoleInputVideo, videoLoaders[n.Class]
+	if key == "" {
+		role, key = RoleInputPictures, imageSetLoaders[n.Class]
+	}
+	if name := baseName(t.optStr(n, key)); name != "" {
+		t.addInput(InputRef{Role: role, Name: name})
+	}
+}
+
+func (t *translator) addInput(ref InputRef) {
+	for _, have := range t.res.Inputs {
+		if have == ref {
+			return
+		}
+	}
+	t.res.Inputs = append(t.res.Inputs, ref)
+}
+
 func (t *translator) image(n *node, key, role string) {
 	cur := t.g.follow(n, key)
 	seen := map[string]bool{}
@@ -502,6 +559,9 @@ func (t *translator) image(n *node, key, role string) {
 				}
 				t.res.Inputs = append(t.res.Inputs, ref)
 			}
+			return
+		case videoLoaders[cur.Class] != "" || imageSetLoaders[cur.Class] != "":
+			t.loadedFiles(cur)
 			return
 		case imagePassThrough[cur.Class]:
 			cur = t.followAny(cur, "image", "images", "pixels", "input")
@@ -591,6 +651,7 @@ func (t *translator) samplerName(name string) string {
 	if v, ok := samplerNames[name]; ok {
 		return v
 	}
+	t.res.CountUnknown(UnknownSampler, name)
 	t.left("sampler %q has no Veritmo equivalent: the default sampler is used", clipText(name, 60))
 	return ""
 }
@@ -623,6 +684,10 @@ func (t *translator) translate(tr trace, reach map[string]bool) {
 		for _, s := range chain[1:] {
 			t.left("a second sampling pass (%s, a hires fix or a refiner) was not translated", describe(s.n))
 		}
+	}
+
+	if !twoExpert && first.steps != nil && ((first.start != nil && *first.start > 0) || (first.end != nil && *first.end < *first.steps)) {
+		t.left("%s start_at_step and end_at_step: approximated, the whole run of %d steps is sampled", describe(first.n), *first.steps)
 	}
 
 	// Prompts, seed and sampler come from the first sampler.

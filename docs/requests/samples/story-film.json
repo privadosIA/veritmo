@@ -1,0 +1,45 @@
+{
+  "id": "film",
+  "scenes": 3,
+  "score_left_out": "no music engine: ace-lm is not installed (bash scripts/build-acestep.sh builds it). The film is made without music",
+  "seconds": 15.9,
+  "shots": [
+    {
+      "beat": 1,
+      "end": 8,
+      "place": "a hallway at night",
+      "scene": "b01",
+      "start": 0,
+      "who": [
+        "Luna",
+        "Teo"
+      ]
+    },
+    {
+      "beat": 2,
+      "end": 10.9,
+      "place": "the pier in the rain",
+      "scene": "b02",
+      "start": 8,
+      "who": [
+        "Luna"
+      ]
+    },
+    {
+      "beat": 3,
+      "end": 15.9,
+      "place": "the pier in the rain",
+      "scene": "b03",
+      "start": 10.9,
+      "who": [
+        "Luna"
+      ]
+    }
+  ],
+  "subtitles": true,
+  "warnings": [
+    "shot b01 shows 2 people but the editing model takes 1 reference(s): Teo left out of the redraw",
+    "score: no music engine: ace-lm is not installed (bash scripts/build-acestep.sh builds it). The film is made without music"
+  ],
+  "yaml": "project: film\noutput_file: \"\"\noutput:\n    mode: video\n    file: out/film.mp4\n    contact_sheet: false\ndefaults:\n    model: models/ae.safetensors\n    voice: voices/en_US-amy-medium.onnx\n    resolution: 1280x720\n    sampler: euler\n    steps: 30\n    fps: 30\n    subject_prompt: \"\"\n    negative_prompt: oversaturated, red skin\n    lora_model_dir: \"\"\n    retouch:\n        model_set:\n            diffusion_model: models/k.gguf\n            vae: models/ae.safetensors\n            clip_l: models/c.safetensors\n            t5xxl: models/t.safetensors\nscenes:\n    - id: b01\n      prompt: 'Redraw this person, Luna (a girl of ten with a yellow raincoat), in this scene, keeping exactly the same face, hair, build and clothes: a medium shot of the scene b01 Style: warm greys; today; film grain; 35 mm; natural skin tones.'\n      negative_prompt: \"\"\n      seed: 6363\n      tts_text: \"\"\n      speed: 1\n      lines:\n        - voice: voices/es_AR-daniela-high.onnx\n          text: ¿Quién ha dejado esto aquí en la puerta?\n          who: Luna\n        - voice: voices/es_ES-davefx-medium.onnx\n          text: No lo sé, ábrelo.\n          who: Teo\n      variants: null\n      lora: \"\"\n      silence_seconds: null\n      motion: null\n      look: null\n      animate: false\n      motion_prompt: \"\"\n      retouch: cast-luna.png\n    - id: b02\n      prompt: 'Redraw this person, Luna (a girl of ten with a yellow raincoat), in this scene, keeping exactly the same face, hair, build and clothes: Luna, close on her face, rain Style: warm greys; today; film grain; 35 mm; natural skin tones.'\n      negative_prompt: \"\"\n      seed: 6363\n      tts_text: \"\"\n      speed: 1\n      lines:\n        - voice: voices/es_AR-daniela-high.onnx\n          text: No ha venido nadie.\n          who: Luna\n      variants: null\n      lora: \"\"\n      silence_seconds: null\n      motion: null\n      look: null\n      animate: false\n      motion_prompt: \"\"\n      retouch: costumes-luna-the-pier-in-the-rain-c41886fb22.png\n    - id: b03\n      prompt: 'Redraw this person, Luna (a girl of ten with a yellow raincoat), in this scene, keeping exactly the same face, hair, build and clothes: a medium shot of the scene b03 Style: warm greys; today; film grain; 35 mm; natural skin tones.'\n      negative_prompt: \"\"\n      seed: 6363\n      tts_text: \"\"\n      speed: 1\n      variants: null\n      lora: \"\"\n      silence_seconds: 5\n      motion: null\n      look: null\n      animate: false\n      motion_prompt: \"\"\n      retouch: costumes-luna-the-pier-in-the-rain-c41886fb22.png\nsubtitles:\n    file: dialogue.ass\n"
+}

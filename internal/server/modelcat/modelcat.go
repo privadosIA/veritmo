@@ -31,8 +31,10 @@ type File struct {
 // Entry is one model, or one bundle of models, of the catalog: what it is, where its files come from, how long it takes,
 // what settings suit it and how the pages show it.
 type Entry struct {
-	ID          string `json:"id"`
-	Kind        string `json:"kind"`
+	ID   string `json:"id"`
+	Kind string `json:"kind"`
+	// Gender is, for a voice, what its own card says of the speaker: "female" or "male"; empty when the card does not say (it is never guessed from a name).
+	Gender      string `json:"gender,omitempty"`
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	// NameEN, DescriptionEN and PromptHintEN are the English texts of an entry whose name,

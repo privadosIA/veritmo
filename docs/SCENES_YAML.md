@@ -86,6 +86,24 @@ Notes:
 - A scene with `silence_seconds` is silent: `piper` and `ffprobe` never run for it (and it emits no `tts`/`probe` events), its clip lasts exactly that many seconds, and it carries a real silent AAC track so the final `-c copy` concat never sees mismatched streams.
 - One-time cache migration: manifests written before camera-motion support lack the per-scene clip hash, so the first run after upgrading re-encodes every clip once (seconds per scene, no `sd`/`piper` re-run) and then converges back to cache hits.
 
+## `lines`: a conversation in a scene
+
+A scene can say several lines, each with its own voice, instead of one `tts_text`. It is what a film made from a story uses ([STORY_TO_FILM.md](STORY_TO_FILM.md)):
+
+```yaml
+scenes:
+  - id: b01
+    prompt: two children in a hallway at night, one holding a letter
+    lines:
+      - { voice: voices/es_AR-daniela-high.onnx, text: "¿Quién ha dejado esto aquí en la puerta?", who: Luna }
+      - { voice: voices/es_ES-davefx-medium.onnx, text: "No lo sé, ábrelo.", who: Teo }
+```
+
+- Each line is spoken once with its `voice` (a Piper `.onnx` that is installed; `speaker` picks one of a multi-speaker voice) and laid one after another, 0.4 s apart, with 0.6 s at the end; the clip lasts the whole of it. A line with `start` (seconds) begins there, as long as the starts keep their order.
+- `who` is a label (the name of the character): it is shown in the review and is what the lip sync counts to know how many people speak.
+- `lines` is exclusive with `tts_text` and with `silence_seconds`; up to 40 lines of up to 220 characters; every voice must exist. A line is kept by the voice, speaker and text that make it, so a line already spoken is not spoken again.
+- `lipsync: true` on such a scene syncs the face to the scene's own dialogue. With more than one speaker the service cannot tell the faces apart and the scene is left as it is, with the reason in the review.
+
 ## Paths, names and limits
 
 A `scenes.yaml` is checked before anything runs, and the same rules apply to the command line and to the server.
@@ -703,7 +721,7 @@ With `output.mode: music` (or `--mode music`) the project declares `tracks:` ins
 
 - `prompt` is the style description (required); `lyrics` is sung as written (the language model is skipped unless `use_lm: true`); `instrumental: true` makes a track without vocals. `duration_seconds`, `bpm`, `keyscale`, `timesignature`, `vocal_language`, `seed` and `variants` are optional. Without `vocal_language` (on the track or in `defaults.music`) the language is deduced from the lyrics, and is English when there are none; an explicit value always wins. `vocals` (`female`, `male`, `duet`, `child`, `choir`, `deep`; also in `defaults.music`) asks the engine for a voice by adding a phrase to the style: it is a hint, not a guarantee.
 - `mixes` (optional) joins songs and audios into one file: a timeline of `clips` (a `track` of the project or a `file` of `sources/`, with `start`, `gain`, `mute`, `fade_in`, `fade_out`, `trim_start` and `trim_end`), rendered by a `mix` phase with ffmpeg to `out/<project>/<mix id>.mp3` after the tracks, cached by the content of its inputs, and edited in the studio in a resizable, movable modal window with a timeline (drag, trim, zoom, snap), per-track playback and a live **«Listen without mixing»** preview of every track together (no render needed; the exported file still comes from the `mix` phase). The mix itself accepts `gain` (master volume, 0 to 2) and `normalize: true` (brings it to −14 LUFS), and a rendered mix records its loudness (`lufs`) in the manifest. See `docs/MUSIC_MODE.md`.
-- `defaults.music.generator` (`ace-step`, the default, `heartmula` or `diffrhythm2`) chooses which model makes the songs; `diffrhythm2` (an optional generator that runs as a service: fast, but English lyrics only) takes `tags` like HeartMuLa, accepts `dr2_cfg_strength` (0.5 to 10) and `dr2_steps` (4 to 64) in `defaults.music`, and cannot use `task`, `reference`, `instrumental` or a `vocal_language` other than `en`; with `heartmula` (an optional generator that runs as a service, better quality but slower) a track needs `tags` (words separated by commas, or a list) and cannot use `task`, `reference` or `instrumental` (`bpm`, `keyscale` and `timesignature` are ignored with a warning). See `docs/MUSIC_MODE.md`.
+- `defaults.music.generator` (`ace-step`, the default, `heartmula`, `diffrhythm2`, or one of the audio.cpp generators `ace-music`, `yue2` and `stable-audio`, which take `defaults.music.cot` (yue2) and `kind` (stable-audio) and are described in `docs/MUSIC_MODE.md`) chooses which model makes the songs; `diffrhythm2` (an optional generator that runs as a service: fast, but English lyrics only) takes `tags` like HeartMuLa, accepts `dr2_cfg_strength` (0.5 to 10) and `dr2_steps` (4 to 64) in `defaults.music`, and cannot use `task`, `reference`, `instrumental` or a `vocal_language` other than `en`; with `heartmula` (an optional generator that runs as a service, better quality but slower) a track needs `tags` (words separated by commas, or a list) and cannot use `task`, `reference` or `instrumental` (`bpm`, `keyscale` and `timesignature` are ignored with a warning). See `docs/MUSIC_MODE.md`.
 - `favorites` (optional, music) lists the songs marked with a star in the studio, each `{track, seed}`: nothing in a run reads it.
 - `defaults.music` sets the models directory (`models/music`), the two models, `output_format` (`mp3` or `wav`) and the generation parameters.
 - Audio lands at `out/<project>/<id>.mp3` (or `<id>_v<N>.mp3` with variants) with a `manifest.json` recording the final caption, the lyrics requested and the lyrics actually sung, both seeds, the models and every parameter.

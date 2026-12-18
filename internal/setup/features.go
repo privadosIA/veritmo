@@ -24,9 +24,13 @@ var featureComponents = map[string][]string{
 	"video.realesrgan-rife":         {"realesrgan", "rife"},
 	"video.narration-piper":         {"piper"},
 	"music.acestep":                 {"acestep"},
-	"music.heartmula-3b":            {"heartmula", "libtorch"},
-	"music.diffrhythm2":             {"diffrhythm2", "libtorch"},
-	"3d.triposr":                    {"triposr", "libtorch"},
+	// the three engines of audio.cpp (add-cpp-music-engines): one program serves them, their models are catalog entries
+	"music.ace-music":    {"audiocpp"},
+	"music.yue2":         {"audiocpp"},
+	"music.stable-audio": {"audiocpp"},
+	"music.heartmula-3b": {"heartmula", "libtorch"},
+	"music.diffrhythm2":  {"diffrhythm2", "libtorch"},
+	"3d.triposr":         {"triposr", "libtorch"},
 	// Stable Fast 3D is never in the manifest: its licence forbids publishing it, so it is built on the machine after the person accepts it
 	// (scripts/get-services.sh), see localBuilds.
 	"3d.stable-fast-3d": {},
@@ -44,7 +48,7 @@ var baseComponents = []string{"ffmpeg", "ffprobe"}
 var services = map[string]bool{"heartmula": true, "diffrhythm2": true, "lionclap": true, "triposr": true}
 
 // backendComponents are the components built once per backend: the variant is the backend of the machine (cuda, vulkan, metal), or the CPU.
-var backendComponents = map[string]bool{"sd": true, "acestep": true}
+var backendComponents = map[string]bool{"sd": true, "acestep": true, "audiocpp": true}
 
 // variantOf is the variant a component of the manifest is chosen by, for the backend of the machine.
 func variantOf(id, backend string) string {

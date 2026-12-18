@@ -507,6 +507,96 @@
     }
   },
   {
+    "id": "music.ace-music",
+    "area": "music",
+    "title": {
+      "es": "Música: ACE Music V1 Flash",
+      "en": "Music: ACE Music V1 Flash"
+    },
+    "engine": "audiocpp",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "vram_mb": 8300,
+    "vram_source": "own",
+    "vram_note": {
+      "es": "8,3 GB medidos (Q8, canción de 90 s)",
+      "en": "8.3 GB measured (Q8, a 90 s song)"
+    },
+    "ram_mb": 2300,
+    "cpu": "not-measured",
+    "licence": "ACE Music v1 Flash Community License",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "not-measured",
+      "vulkan": "not-measured",
+      "metal": "not-measured"
+    }
+  },
+  {
+    "id": "music.yue2",
+    "area": "music",
+    "title": {
+      "es": "Música: YuE2-3B",
+      "en": "Music: YuE2-3B"
+    },
+    "engine": "audiocpp",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "vram_mb": 5000,
+    "vram_source": "own",
+    "vram_note": {
+      "es": "5,0 GB medidos (Q8, con partitura)",
+      "en": "5.0 GB measured (Q8, with score)"
+    },
+    "ram_mb": 1800,
+    "cpu": "not-measured",
+    "licence": "YuE2 weights CC-BY-NC 4.0 (non-commercial)",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "not-measured",
+      "vulkan": "not-measured",
+      "metal": "not-measured"
+    }
+  },
+  {
+    "id": "music.stable-audio",
+    "area": "music",
+    "title": {
+      "es": "Música y sonidos: Stable Audio 3 small",
+      "en": "Music and sounds: Stable Audio 3 small"
+    },
+    "engine": "audiocpp",
+    "backends": [
+      "cuda",
+      "vulkan",
+      "metal",
+      "cpu"
+    ],
+    "vram_mb": 1700,
+    "vram_source": "own",
+    "vram_note": {
+      "es": "1,7 GB medidos (Q8, 30 s)",
+      "en": "1.7 GB measured (Q8, 30 s)"
+    },
+    "ram_mb": 900,
+    "cpu": "not-measured",
+    "licence": "Stability AI Community License",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "not-measured",
+      "vulkan": "not-measured",
+      "metal": "not-measured"
+    }
+  },
+  {
     "id": "music.heartmula-3b",
     "area": "music",
     "title": {

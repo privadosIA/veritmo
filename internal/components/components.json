@@ -258,6 +258,142 @@
       "evidence": "not-measured"
     },
     {
+      "id": "audiocpp",
+      "engine": "audiocpp",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cuda",
+      "cuda_archs": ["75", "80", "86", "89", "120"],
+      "version": "7c0253d24a754f77484c2930a1b84e2e1435d3e8",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/audio.cpp.txt"
+      },
+      "includes": [
+        {
+          "name": "libcudart.so.12",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "libcublas.so.12",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "libcublasLt.so.12",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "libcufft.so.11",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        }
+      ],
+      "evidence": "measured"
+    },
+    {
+      "id": "audiocpp",
+      "engine": "audiocpp",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cuda",
+      "cuda_archs": ["75", "80", "86", "89", "120"],
+      "version": "7c0253d24a754f77484c2930a1b84e2e1435d3e8",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/audio.cpp.txt"
+      },
+      "includes": [
+        {
+          "name": "cudart64_12.dll",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "cublas64_12.dll",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "cublasLt64_12.dll",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        },
+        {
+          "name": "cufft64_11.dll",
+          "licence": "NVIDIA CUDA EULA (redistributable, Attachment A)"
+        }
+      ],
+      "evidence": "not-measured"
+    },
+    {
+      "id": "audiocpp",
+      "engine": "audiocpp",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "vulkan",
+      "version": "7c0253d24a754f77484c2930a1b84e2e1435d3e8",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/audio.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "audiocpp",
+      "engine": "audiocpp",
+      "system": "linux",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "7c0253d24a754f77484c2930a1b84e2e1435d3e8",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/audio.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "audiocpp",
+      "engine": "audiocpp",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "vulkan",
+      "version": "7c0253d24a754f77484c2930a1b84e2e1435d3e8",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/audio.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "audiocpp",
+      "engine": "audiocpp",
+      "system": "windows",
+      "arch": "x64",
+      "variant": "cpu",
+      "version": "7c0253d24a754f77484c2930a1b84e2e1435d3e8",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/audio.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
+      "id": "audiocpp",
+      "engine": "audiocpp",
+      "system": "macos",
+      "arch": "arm64",
+      "variant": "metal",
+      "version": "7c0253d24a754f77484c2930a1b84e2e1435d3e8",
+      "origin": "built",
+      "licence": {
+        "spdx": "Apache-2.0",
+        "notice": "LICENSES/audio.cpp.txt"
+      },
+      "evidence": "not-measured"
+    },
+    {
       "id": "whisper-cli",
       "engine": "whisper",
       "system": "linux",

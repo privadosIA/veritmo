@@ -25,8 +25,9 @@ const mixGraphVersion = "1"
 
 // resolvedClip is a clip with the file it reads.
 type resolvedClip struct {
-	clip config.Clip
-	path string // project-relative
+	clip    config.Clip
+	path    string // project-relative
+	variant int    // 1-based; of a track clip, the one it names or else the best take of its track
 }
 
 // resolveMixInputs finds the audio file of every clip and fails, naming the
@@ -38,9 +39,10 @@ func resolveMixInputs(cfg *config.Config, base string, m config.Mix) ([]resolved
 		rc := resolvedClip{clip: cl}
 		switch {
 		case cl.Track != "":
-			p, ok := cfg.TrackFile(cl.Track, cl.ResolvedVariant())
+			rc.variant = cfg.ClipVariant(cl)
+			p, ok := cfg.TrackFile(cl.Track, rc.variant)
 			if !ok {
-				return nil, fmt.Errorf("clip %d: track %q has no variant %d", i+1, cl.Track, cl.ResolvedVariant())
+				return nil, fmt.Errorf("clip %d: track %q has no variant %d", i+1, cl.Track, rc.variant)
 			}
 			rc.path = p
 			if !cl.Mute && !isFile(joinDir(base, p)) {
@@ -70,9 +72,10 @@ func exportClips(clips []resolvedClip) []export.MixClip {
 		mc := export.MixClip{
 			Track: cl.Track, File: cl.File, Start: cl.ResolvedStart(), Gain: cl.ResolvedGain(), Mute: cl.Mute,
 			FadeIn: cl.ResolvedFadeIn(), FadeOut: cl.ResolvedFadeOut(), TrimStart: cl.TrimStart, TrimEnd: cl.TrimEnd,
+			Effects: cl.ResolvedEffects(),
 		}
 		if cl.Track != "" {
-			mc.Variant = cl.ResolvedVariant()
+			mc.Variant = rc.variant
 		}
 		out[i] = mc
 	}

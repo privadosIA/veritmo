@@ -7,6 +7,7 @@ package music
 import (
 	"context"
 	"net/http"
+	"sync"
 	"time"
 	"veritmo/internal/assets3d"
 	"veritmo/internal/assistant/assist"
@@ -23,6 +24,7 @@ import (
 	"veritmo/internal/server/generation"
 	"veritmo/internal/server/models"
 	"veritmo/internal/server/workspace"
+	"veritmo/internal/speech/chatbox"
 	"veritmo/internal/video/motion"
 )
 
@@ -34,6 +36,8 @@ type Host interface {
 	Generation() *generation.Handler
 	Assistant() *assistant.Handler
 
+	// AssetsRoot is the root of the models and the other assets the server keeps (the library of reference voices is in it).
+	AssetsRoot() string
 	// ProjectsDir is the root of the projects; LookPath finds a program on the PATH; Runner runs ffmpeg and the
 	// other commands, EnvRunner the read-only queries of the environment report.
 	ProjectsDir() string
@@ -91,6 +95,10 @@ type Handler struct {
 	diffRhythm2Weights string
 	videoVisionWeights string
 	lipsyncWeights     string
+	chatboxWeights     string
+	// chatbox is the library of reference voices (made the first time it is asked for).
+	chatbox     *chatbox.Library
+	chatboxOnce sync.Once
 
 	// hfDir and hfLibs are where the HyperFrames blocks and their libraries are kept (empty: HYPERFRAMES_DIR or hyperframes/, and
 	// third_party/hyperframes-libs). Test seams.
@@ -104,6 +112,9 @@ type Handler struct {
 	// (nil: the image models of this machine, through the generation family). Test seams.
 	castPicture     func(ctx context.Context, prompt, negative string, seed int64, model string) ([]byte, string, error)
 	retouchDefaults func(engine string) (*config.Retouch, error)
+	// storyRedraw redraws a reference picture as an instruction says, with the editing model of an engine (nil: the generation family's RedrawPicture); it makes the
+	// costumes of a story's cast. A test seam.
+	storyRedraw func(ctx context.Context, reference []byte, instruction string, seed int64, engine string) ([]byte, error)
 	// draftDescriber describes a picture for a draft (nil: the routed vision model). A test seam.
 	draftDescriber   func(ctx context.Context, picture []byte) (string, error)
 	draftVisionCheck func(ctx context.Context) string
@@ -226,6 +237,9 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("POST /api/projects/{id}/songs/own", h.handleSongOwn)
 	handle("POST /api/projects/{id}/songs/own-video", h.handleSongOwnVideo)
 	handle("DELETE /api/projects/{id}/songs/{track}/{variant}", h.handleSongDelete)
+	handle("PUT /api/projects/{id}/songs/{track}/best", h.handleSongBest)
+	handle("GET /api/projects/{id}/mixes/{mix}/stems", h.handleMixStems)
+	handle("POST /api/projects/{id}/songs/{track}/{variant}/keep", h.handleSongKeep)
 	handle("POST /api/projects/{id}/songs/{track}/{variant}/chop", h.handleSongChop)
 	handle("DELETE /api/projects/{id}/songs/{track}/{variant}/chop", h.handleSongChopDelete)
 	handle("POST /api/projects/{id}/songs/{track}/{variant}/chop/edit", h.handleSongChopEdit)
@@ -242,6 +256,33 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("POST /api/projects/{id}/songs/{track}/{variant}/chop/prompts", h.handleSongPromptsWrite)
 	handle("PUT /api/projects/{id}/songs/{track}/{variant}/chop/prompts/{n}", h.handleSongPromptsEdit)
 	handle("POST /api/projects/{id}/songs/{track}/{variant}/chop/prompts/{n}/rewrite", h.handleSongPromptsRewrite)
+
+	// story-film: from a story to a film
+	handle("POST /api/projects/{id}/story", h.ws.WithStorySync(h.handleStoryWrite))
+	handle("GET /api/projects/{id}/story", h.handleStoryGet)
+	handle("DELETE /api/projects/{id}/story", h.ws.WithStorySync(h.handleStoryDelete))
+	handle("PUT /api/projects/{id}/story/treatment", h.ws.WithStorySync(h.handleStoryTreatmentSave))
+	handle("POST /api/projects/{id}/story/beats", h.ws.WithStorySync(h.handleStoryBeatsWrite))
+	handle("PUT /api/projects/{id}/story/beats", h.ws.WithStorySync(h.handleStoryBeatsSave))
+	handle("GET /api/projects/{id}/story/voices", h.handleStoryVoicesGet)
+	handle("POST /api/projects/{id}/story/voices", h.ws.WithStorySync(h.handleStoryVoicesAssign))
+	handle("PUT /api/projects/{id}/story/voices", h.ws.WithStorySync(h.handleStoryVoicesSave))
+	handle("POST /api/projects/{id}/story/cast/{name}/reference", h.ws.WithStorySync(h.handleStoryReferenceGenerate))
+	handle("PUT /api/projects/{id}/story/cast/{name}/reference", h.ws.WithStorySync(h.handleStoryReferenceUpload))
+	handle("GET /api/projects/{id}/story/cast/{name}/reference", h.handleStoryReferenceGet)
+	handle("POST /api/projects/{id}/story/cast/approve", h.ws.WithStorySync(h.handleStoryCastApprove))
+	handle("POST /api/projects/{id}/story/costumes", h.ws.WithStorySync(h.handleStoryCostumes))
+	handle("GET /api/projects/{id}/story/costumes/{file}", h.handleStoryCostumeGet)
+	handle("POST /api/projects/{id}/story/prompts", h.ws.WithStorySync(h.handleStoryPromptsWrite))
+	handle("PUT /api/projects/{id}/story/prompts/{scene}", h.ws.WithStorySync(h.handleStoryPromptsEdit))
+	handle("POST /api/projects/{id}/story/prompts/{scene}/rewrite", h.ws.WithStorySync(h.handleStoryPromptsRewrite))
+	handle("POST /api/projects/{id}/story/score", h.ws.WithStorySync(h.handleStoryScore))
+	handle("POST /api/projects/{id}/story/project", h.ws.WithStorySync(h.handleStoryProject))
+
+	// chatbox-voices: the library of reference voices (Chatterbox, Qwen3-TTS)
+	handle("GET /api/voices/chatbox", h.handleChatboxVoices)
+	handle("PUT /api/voices/chatbox/{id}", h.handleChatboxVoicePut)
+	handle("DELETE /api/voices/chatbox/{id}", h.handleChatboxVoiceDelete)
 
 	// heartmula-engine
 	handle("GET /api/music/engines", h.handleMusicEngines)

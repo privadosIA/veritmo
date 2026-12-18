@@ -8,7 +8,7 @@ const setupFix = "run `veritmo setup` and choose Manage → Add features"
 // setupManaged are the programs `veritmo setup` downloads on every system.
 var setupManaged = map[string]bool{
 	"piper": true, "sd": true, "ffmpeg": true, "ffprobe": true, "ace-lm": true, "ace-synth": true, "ace-server": true,
-	"yt-dlp": true, "whisper-cli": true, "demucs": true,
+	"audiocpp_cli": true, "yt-dlp": true, "whisper-cli": true, "demucs": true,
 }
 
 // fixFor is how a missing binary is fixed on an operating system (runtime.GOOS): linux is what the spec says (a script or a package manager),

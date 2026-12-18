@@ -505,3 +505,63 @@ With the `diffrhythm2` engine, validation SHALL refuse (an error naming the trac
 #### Scenario: A bpm
 - **WHEN** a track sets a bpm
 - **THEN** a warning says that the engine ignores it
+
+### Requirement: A project can make its songs with ACE Music V1 Flash
+
+With `defaults.music.generator: ace-music`, the songs SHALL be made by the ACE Music V1 Flash runtime chosen in the design. It SHALL make songs with
+lyrics and instrumentals of up to 600 seconds, covers of a source, and continuations of a take from a given second. It SHALL refuse, naming the field,
+what this engine cannot do. It SHALL run only with its licence accepted. A server open to other hosts with it installed SHALL show the notice that a
+music service for others needs its own licence.
+
+#### Scenario: A song
+- **WHEN** a track with a caption and lyrics of 90 seconds is made with `ace-music`
+- **THEN** the song is 90 seconds, its entry names the engine and its models, and the GPU lease was held while it ran
+
+#### Scenario: Licence not accepted
+- **WHEN** the ACE Music licence has not been accepted
+- **THEN** the run is refused saying so, and nothing is made
+
+### Requirement: A project can make its songs with YuE2, keeping its score
+
+With `defaults.music.generator: yue2`, the songs SHALL be made by the YuE2 runtime chosen in the design, with style tags, lyrics in sections and the
+planning mode (`full`, `melody` or `off`). The ABC score the engine plans SHALL be saved beside the song and named in its entry. The model's entry and
+lists SHALL say its weights are non-commercial, and it SHALL run only with its licence accepted.
+
+#### Scenario: Song and score
+- **WHEN** a track is made with `yue2` and planning `full`
+- **THEN** the song and its `.abc` score are exported, and the entry names the score
+
+#### Scenario: Non-commercial
+- **WHEN** the model list shows YuE2
+- **THEN** its line says its weights are non-commercial
+
+### Requirement: A project can make instrumentals and sounds with Stable Audio 3
+
+With `defaults.music.generator: stable-audio`, a track SHALL be made from a description and a length by Stable Audio 3: the small music model or the
+medium model for `kind: music`, the small SFX model for `kind: sfx`. A length over the model's limit SHALL be refused naming it. `task: repaint` with
+a source and a range SHALL regenerate that range only.
+
+#### Scenario: A sound effect
+- **WHEN** a track has `kind: sfx`, "rain on a window" and 8 seconds
+- **THEN** an 8-second sound is made with the SFX model
+
+#### Scenario: Too long
+- **WHEN** a track asks the small music model for 200 seconds
+- **THEN** the configuration is refused naming the length and the model's limit
+
+### Requirement: The new engines are measured and offered where they fit
+
+Each new engine SHALL have measured figures (time per minute of audio, peak video memory and RAM) on the 12 GB and 16 GB cards in the capability
+table. The options of the music page SHALL offer an engine only on a machine where its figures fit.
+
+#### Scenario: Offered by memory
+- **WHEN** the options are asked on a machine with an 8 GB card
+- **THEN** an engine whose measured peak does not fit 8 GB is not offered, and the answer says why
+
+### Requirement: The existing engines are unchanged
+
+ACE-Step, HeartMuLa and DiffRhythm2 SHALL make the same songs as before this change.
+
+#### Scenario: Same songs
+- **WHEN** the existing music tests and goldens run
+- **THEN** they pass unchanged

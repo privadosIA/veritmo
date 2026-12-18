@@ -20,7 +20,7 @@ Mapping rules per entry:
 - A `Negative:` line shared verbatim by **all** entries → `defaults.negative_prompt` once; if they differ, each scene keeps its own and defaults stays empty.
 - `Camera/style:` lines are stripped and **not** parsed into `motion`/`look` (the discarded text is listed in the report); non-empty `lora_info` is discarded with a warning (LoRA is reserved, not active).
 - Optional one-line settings, in any order, case-insensitive (a bad value rejects that entry, the others import):
-  - `Motion: <text>` → `scene.motion_prompt` and `animate: true`. The animation models are the project's, not the dataset's: the generated file carries a commented `defaults.animate` block to fill in.
+  - `Motion: <text>` → `scene.motion_prompt` and `animate: true`. The animation models are the project's, not the dataset's: `veritmo import` writes a commented `defaults.animate` block to fill in, and the server's preview (`POST /api/import/preview`, the dashboard) writes the block itself with the animation engine this machine has installed (the one the generation API chooses by default) and its files, listing each field it filled in `warnings`; with no engine installed it leaves the block commented, says which engines to install and the confirmation refuses in those words.
   - `Seed: <n>` → `scene.seed`; `Variants: <n>` → `scene.variants`.
   - `Adult: yes` / `Adult: no` → the project's `adult` label (any entry may carry it: `yes` wins over `no`).
   - `Speed: <x>` → `scene.speed` (a scene with dialogue); `Silence: <seconds>` → `silence_seconds` for a scene without dialogue, instead of `--silence-seconds`.
@@ -49,6 +49,10 @@ The scene dataset also understands `Overlay:` (and its position, start and end) 
 
 **Songs** (`--mode music`): see `docs/MUSIC_MODE.md` for every marker.
 
+## Who made it
+
+`POST /api/import/confirm` (the dataset) and `POST /api/import/package/confirm?client=` (a package) take an optional `client`, the name of the dashboard that makes the project (one to 32 lowercase letters, digits or hyphens). It is written as `client:` in the project's `scenes.yaml`, so the project is listed with it and can be found with `GET /api/projects?client=`; without it an imported dataset is `embedded`. A package that already carries a `client:` keeps it unless one is named.
+
 ## Worked examples
 
 The three sample datasets are in `docs/examples/`. Each one is imported with one command; the report says what each entry became, what was discarded and what was rejected, and the file written is a normal `scenes.yaml` to open in the dashboard.
@@ -73,7 +77,7 @@ bin/veritmo import --mode video -o farol.yaml docs/examples/scenes.json
 imported 3, silent 1, rejected 0
 ```
 
-The `Negative:` line is the same in the three entries, so it went once to `defaults.negative_prompt`; `Motion:` made `barca` an animated scene (the file carries a commented `defaults.animate` block to fill in with the project's animation models); `Silence: 3` is its length, because it has no narration. The scenes in `farol.yaml`:
+The `Negative:` line is the same in the three entries, so it went once to `defaults.negative_prompt`; `Motion:` made `barca` an animated scene (the file carries a commented `defaults.animate` block to fill in with the project's animation models; the server's preview fills it in with the engine of this machine); `Silence: 3` is its length, because it has no narration. The scenes in `farol.yaml`:
 
 ```yaml
 scenes:
@@ -93,7 +97,7 @@ scenes:
     speed: 0.9
 ```
 
-Fill in the commented `model`, `voice` and `output.file`, or create the project from the dashboard (**Projects > Import dataset**), which fills in what this machine has.
+Fill in the commented `model`, `voice` and `output.file`, or create the project from the dashboard (**Projects > Import dataset**), which fills in what this machine has: the picture model, the voice and, for a dataset with `Motion:` lines, the animation engine.
 
 ### Animated graphics: `docs/examples/graphics.json`
 

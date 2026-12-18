@@ -1,0 +1,51 @@
+{
+  "input": {
+    "language": "es",
+    "mode": "narrative",
+    "text": "Luna finds a letter under the door and goes to the pier with Teo."
+  },
+  "next": "approve-treatment",
+  "treatment": {
+    "approved": false,
+    "arc": "From doubt to relief.",
+    "by": "director",
+    "cast": [
+      {
+        "description": "a girl of ten with a yellow raincoat",
+        "name": "Luna"
+      },
+      {
+        "description": "her older brother in a grey hoodie",
+        "name": "Teo"
+      }
+    ],
+    "costumes": [
+      {
+        "look": "a yellow raincoat",
+        "member": "Luna",
+        "place": "the pier in the rain"
+      }
+    ],
+    "genders": {
+      "Luna": "female",
+      "Teo": "male"
+    },
+    "logline": "Two siblings find a letter and walk to the pier.",
+    "look": {
+      "era": "today",
+      "grain": "film grain",
+      "lens": "35 mm",
+      "palette": "warm greys"
+    },
+    "sets": [
+      "a hallway at night",
+      "the pier in the rain"
+    ]
+  },
+  "working": {
+    "done": 0,
+    "of": 0,
+    "seconds": 0.000246806,
+    "task": "treatment"
+  }
+}

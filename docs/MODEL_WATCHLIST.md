@@ -34,3 +34,42 @@ their licences are in `docs/MODEL_LICENCES.md`. What is left to watch:
   video).
 - **Would need**: sd.cpp passing a run of context frames to H3 (watch its releases), then a test on the same "El faro" section against option E
   (cuts, jumps inside clips, face drift).
+
+## Story to film (idea of `local-director`)
+
+- Now the change `openspec/changes/add-story-to-film` (written 2026-12-16): a story becomes a film with beats, dialogue, a voice per character,
+  costumes and a score, reusing the videoclip's director. The idea came from
+  [`ratneshjha/local-director`](https://github.com/ratneshjha/local-director) (MIT; ideas only).
+
+## Music engines and ideas from `remiqora`
+
+- **What**: [`inikolax/remiqora`](https://github.com/inikolax/remiqora) (MIT, Vue 3 + FastAPI, so Python; about 400 stars on 2026-12-17) is a local
+  music studio over several engines: ACE-Step 1.5, YuE2-3B, ACE Music V1 Flash and Stable Audio 3. Around them it has Demucs stems, audio-to-MIDI, a
+  notes editor (piano roll and score), a multitrack DAW with an AI arranger, ACE-Step LoRA training in the browser, covers with Z-Image Turbo
+  through stable-diffusion.cpp, A/B comparison of takes, and 20 languages. Ideas only: its code is Python.
+- **Engines Veritmo does not have**:
+  - **YuE2-3B**: full songs with vocals, a symbolic score plan before the audio, sings to given notes, continues a take.
+  - **ACE Music V1 Flash**: songs with vocals up to 10 minutes, sings to given notes, covers a track's melody and chords.
+  - **Stable Audio 3**: instrumentals and sound effects in seconds.
+  - **Would need for each**: its licence (weights and code) checked against the catalog rules; a C++ port (as acestep.cpp) or a .NET port (as
+    HeartMuLa and DiffRhythm2); a measure on the 12 and 16 GB cards.
+- **Ideas for the music mode**:
+  - **Sing to given notes**: a melody (MIDI, a piano roll, or taken from a recording) sung with the lyrics. This is strong for the person's own songs.
+    It needs an engine that takes notes (YuE2, ACE Music).
+  - **An arranger**: add a part (drums, bass, strings) that fits the chosen tracks, or repaint or continue a section, instead of regenerating the
+    whole song. ACE-Step's extract and add tasks are a start.
+  - **Compare takes A/B** of one song at the same position, star the best and drop the others.
+- **When**: now, as the plan `docs/MUSIC_STUDIO_PLAN.md` (owner, 2026-12-17); phase 1 is the change `add-cpp-music-engines` (native runtimes exist for all three engines).
+
+## A music dashboard on Veritmo, and Veritmo trimmed by profile
+
+- **What** (owner, 2026-12-17): Veritmo stays the central server. A dashboard only for music is built on it, with the parts from `remiqora`'s
+  section: the new engines, the notes editor to sing to a melody, the arranger, a multitrack editor with effects and export, take comparison, and
+  the library. Later, Veritmo can be installed trimmed to the parts a dashboard needs.
+- **Order** (owner): first build everything inside the full dashboard (`dashboards-lab`, `libs/music-studio-kit`, shown in the full dashboard's
+  Music section), then split it into the music dashboard (`apps/music-studio` already exists as its start). The two share the kit, so nothing is
+  duplicated.
+- **Trimmed Veritmo**: no second server. An installation profile picks the components (the installer already offers optional features, and the
+  editions already split public and private): the music engines, the library, the song analysis and what the music dashboard calls.
+- **Open**: whether the music dashboard is public, private or paid; its name.
+- **When**: phase 6 of `docs/MUSIC_STUDIO_PLAN.md`.

@@ -26,5 +26,7 @@ Commit: `El idioma de una canción se detecta donde está la voz, en varias vent
 
 - [x] 3.1 Request to `dashboards-lab` (`docs/requests/dashboards-lab-trial-findings.md`, D3) with real samples.
 - [ ] 3.2 **(owner)** Open the LTX workflow PNG again (it asks for the picture), and transcribe your Spanish song with "detect it".
-- [ ] 3.3 `go build ./...`, `go vet ./...`, the full `go test ./...` in both editions with exit codes checked; `openspec validate
+- [x] 3.3 `go build ./...`, `go vet ./...`, the full `go test ./...` in both editions with exit codes checked; `openspec validate
   fix-real-trial-findings`. Archive in its own commit after 3.2.
+
+  2026-12-18: build and vet in both editions; the full suite of the private edition (93 packages ok) and of the public one (91 ok, exit codes read from the file, not a pipe). The only failures are two that pass alone: `internal/setup` (a browser test, a different one each run, Chrome's temp dir not empty when it is removed) and `internal/platform/proc` (once, under the load of the whole suite; 3 of 3 alone). Neither package was touched.

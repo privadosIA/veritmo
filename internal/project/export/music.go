@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"veritmo/internal/platform/fsutil"
+	"veritmo/internal/project/config"
 )
 
 // MusicEntry is one exported song variant in the music manifest.json. With
@@ -50,8 +51,18 @@ type MusicEntry struct {
 	// Task and Source are set when the song transforms another one.
 	Task   string `json:"task,omitempty"`
 	Source string `json:"source,omitempty"`
+	// SynthSHA256 is the hash of the song as the engine made it, before the tags and the loudness of the export, which are written again
+	// at every run: it is what a track that reads this song (an add, a complete) is kept up to date by.
+	SynthSHA256 string `json:"synth_sha256,omitempty"`
+	// SourceSHA is the hash of the audio the task read, so a source that changed is known to have left the song behind.
+	SourceSHA string `json:"source_sha,omitempty"`
+	// Part is what an add track played and Parts what a complete track added round its sketch.
+	Part  string   `json:"part,omitempty"`
+	Parts []string `json:"parts,omitempty"`
 	// Reference is the timbre reference of a new song.
 	Reference string `json:"reference,omitempty"`
+	// Score is the ABC score the yue2 generator planned the song with, exported beside it (absent for the other generators).
+	Score string `json:"score,omitempty"`
 	// Params holds every generation parameter sent to the engine.
 	Params map[string]any `json:"params"`
 	File   string         `json:"file"`
@@ -86,6 +97,8 @@ type MixClip struct {
 	FadeOut   float64  `json:"fade_out,omitempty"`
 	TrimStart *float64 `json:"trim_start,omitempty"`
 	TrimEnd   *float64 `json:"trim_end,omitempty"`
+	// Effects are the clip's effects with every setting filled in; absent for a clip with none, so such a clip is described, and keyed, as before.
+	Effects *config.ClipEffects `json:"effects,omitempty"`
 }
 
 // MixEntry is one rendered mix in the music manifest.json. Hash identifies

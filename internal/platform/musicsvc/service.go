@@ -35,6 +35,8 @@ type ServiceSpec struct {
 	Cards bool
 	// Espeak says the service needs the espeak-ng library that sits in bin/.
 	Espeak bool
+	// EnvFor gives further variables that depend on the start: the port it listens on and the card it was given (-1: the processor).
+	EnvFor func(port, gpu int) []string
 	// Env are further variables (NAME=value) the service is started with, for what is the same on every machine (TRIPOSR_HOST=127.0.0.1).
 	Env []string
 }
@@ -210,7 +212,12 @@ func (h ServiceHost) start(ctx context.Context, l Local, gpu GPUInfo, port int) 
 		"DOTNET_gcServer=0",
 	)
 	env = append(env, sp.Env...)
+	if sp.EnvFor != nil {
+		env = append(env, sp.EnvFor(port, gpu.Index)...)
+	}
 	switch {
+	case gpu.Index < 0: // the processor: no card is visible
+		env = append(env, "CUDA_VISIBLE_DEVICES=")
 	case sp.Cards:
 		codec := gpu.Index
 		if gpus, err := l.GPUs(ctx); err == nil {

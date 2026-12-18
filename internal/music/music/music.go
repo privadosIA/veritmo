@@ -110,6 +110,10 @@ type Request struct {
 	Style          string   `json:"diffrhythm2_style,omitempty"`
 	DR2CfgStrength *float64 `json:"diffrhythm2_cfg_strength,omitempty"`
 	DR2Steps       *int     `json:"diffrhythm2_steps,omitempty"`
+	// YuE2Style and Cot are what the yue2 generator reads (the style words of the track and how it plans its song: full, melody or off); no
+	// other generator sees them.
+	YuE2Style string `json:"yue2_style,omitempty"`
+	Cot       string `json:"yue2_cot,omitempty"`
 }
 
 // HeartMulaSynthModel is what a HeartMuLa song records as its synthesis model: it keeps the cache of those songs
@@ -118,6 +122,14 @@ const HeartMulaSynthModel = "heartmula"
 
 // DiffRhythm2SynthModel is the same for the DiffRhythm2 generator.
 const DiffRhythm2SynthModel = "diffrhythm2"
+
+// yue2Style is the style YuE2 reads: the words of the track's tags, else its prompt, with the project's style prefix in front.
+func yue2Style(m *config.Music, t config.Track) string {
+	if t.Tags != "" {
+		return m.Caption(StyleOf(t.Tags))
+	}
+	return m.Caption(strings.TrimSpace(t.Prompt))
+}
 
 // StyleOf writes the tags of a track as the style text DiffRhythm2 reads ("pop, piano, warm").
 func StyleOf(tags config.Tags) string { return strings.ReplaceAll(string(tags), ",", ", ") }
@@ -136,6 +148,10 @@ type SourceAudio struct {
 func SourceOf(t config.Track) *SourceAudio {
 	switch {
 	case t.Task != "":
+		if ref, err := config.ParseSource(t.Source); err != nil || ref.Kind != config.SourceFile {
+			// A song or a mix of the project is found by the pipeline (pipeline.PrepareTask), which knows where the project keeps them.
+			return &SourceAudio{}
+		}
 		src := path.Join(config.SourcesSubdir, t.Source)
 		out := &SourceAudio{Path: src}
 		if t.Task == config.TaskCoverNoFSQ {
@@ -179,6 +195,12 @@ func BuildRequest(cfg *config.Config, t config.Track, seed int64) Request {
 		req.SynthModel = DiffRhythm2SynthModel
 		req.Style = StyleOf(t.Tags)
 		req.DR2CfgStrength, req.DR2Steps = m.DR2CfgStrength, m.DR2Steps
+	case m.UsesAudioCpp():
+		// The pipeline replaces this with the model file it found (a path under the generator's folder), which is what a song records.
+		req.SynthModel = m.ResolvedGenerator()
+		if m.UsesYuE2() {
+			req.YuE2Style, req.Cot = yue2Style(m, t), m.ResolvedCot()
+		}
 	}
 	switch {
 	case t.Instrumental:
@@ -203,16 +225,16 @@ func BuildRequest(cfg *config.Config, t config.Track, seed int64) Request {
 		req.Duration = *t.DurationSeconds
 	}
 	if t.Task != "" {
-		req.TaskType = t.Task
+		req.TaskType = t.EngineTask()
 		req.CoverStrength = t.CoverStrength
 		req.RepaintStart = t.RepaintStart
 		req.RepaintEnd = t.RepaintEnd
-		req.Track = t.Stem
+		req.Track = t.EngineTrack()
 	}
-	if t.EffectiveUseLM() && !m.UsesService() {
+	if t.EffectiveUseLM() && !m.OwnsWeights() {
 		req.LMModel = m.ResolvedLM()
 	}
-	if name, scale := cfg.ResolveAdapter(t); name != "" {
+	if name, scale := cfg.ResolveAdapter(t); name != "" && !m.UsesAudioCpp() {
 		req.Adapter, req.AdapterScale = name, &scale
 	}
 	if m != nil {

@@ -68,6 +68,9 @@ type File struct {
 	// ImportHosts are hosts besides the built-in ones (huggingface.co, civitai.com, github.com) that a model file opened for its recipe may be downloaded from (see
 	// internal/project/installplan): the address is only followed after the person has seen it.
 	ImportHosts []string `json:"import_hosts,omitempty"`
+	// NoImportSearch turns off the lookup of the address of a file an import needs (POST /api/import/find asks Hugging Face for its name); the lookup is on by
+	// default, so the stored flag is the exception.
+	NoImportSearch bool `json:"import_search_off,omitempty"`
 	// Database is where the run history is kept (see internal/server/runs_database.go); the zero value is the SQLite file.
 	Database Database `json:"database,omitempty"`
 	// Monitoring are the addresses and keys of the tools the user runs beside this server (Grafana, Prometheus, Loki,
@@ -98,7 +101,7 @@ type RemoteSettings struct {
 }
 
 func (f File) empty() bool {
-	return f.OllamaHost == "" && f.Browser == "" && f.AssistantDevice == "" && f.MotionModel == "" && f.HeartMulaHost == "" && f.HeartMulaToken == "" && f.DiffRhythm2Host == "" && f.DiffRhythm2Token == "" && f.HeartMulaBackend == "" && f.DiffRhythm2Backend == "" && f.Model3DBackend == "" && f.Metadata == "" && len(f.ImportHosts) == 0 && f.Database == (Database{}) && f.ServerName == "" && len(f.CORSOrigins) == 0 && len(f.CORSNetworks) == 0 && !f.ReviewDrafts && f.buildFields.empty() && len(f.Monitoring) == 0 && len(f.Providers) == 0 && len(f.Routing) == 0 && len(f.Consent) == 0 && len(f.LicenceAcceptances) == 0 && len(f.ClientColors) == 0 && (f.Remote == nil || f.Remote.MaxCalls == 0)
+	return f.OllamaHost == "" && f.Browser == "" && f.AssistantDevice == "" && f.MotionModel == "" && f.HeartMulaHost == "" && f.HeartMulaToken == "" && f.DiffRhythm2Host == "" && f.DiffRhythm2Token == "" && f.HeartMulaBackend == "" && f.DiffRhythm2Backend == "" && f.Model3DBackend == "" && f.Metadata == "" && len(f.ImportHosts) == 0 && !f.NoImportSearch && f.Database == (Database{}) && f.ServerName == "" && len(f.CORSOrigins) == 0 && len(f.CORSNetworks) == 0 && !f.ReviewDrafts && f.buildFields.empty() && len(f.Monitoring) == 0 && len(f.Providers) == 0 && len(f.Routing) == 0 && len(f.Consent) == 0 && len(f.LicenceAcceptances) == 0 && len(f.ClientColors) == 0 && (f.Remote == nil || f.Remote.MaxCalls == 0)
 }
 
 // Dir is the server's config directory: $XDG_CONFIG_HOME or ~/.config, then
@@ -306,6 +309,9 @@ func Remote(address string) bool {
 	}
 	return true
 }
+
+// ImportSearch says whether POST /api/import/find may ask Hugging Face where a missing file is (on unless the person turned it off).
+func ImportSearch() bool { return !Load().NoImportSearch }
 
 // ReviewDrafts says whether every music-motion part draft is reviewed by the vision model without being asked.
 func ReviewDrafts() bool { return Load().ReviewDrafts }

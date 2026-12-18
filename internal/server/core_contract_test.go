@@ -106,7 +106,7 @@ func TestContract_TheSettingsFitTheirDescription(t *testing.T) {
 
 func TestContract_TheCheckerCatchesWhatDriftsAndWhatItDoesNotUnderstand(t *testing.T) {
 	c := newContractChecker(t)
-	good := `{"edition":"public","content_mode":"censored","binaries":[],"models":[],"retouch":[],"voices":[],"loras":[],"music":[],"music_adapters":[],"transcription":[],"separation":[],"install":{"managed":false,"command":"veritmo setup","can_open":false},"dictation":{"available":false},"gpus":[],"ollama":{"host":"h","source":"default","remote":false},"tokens":{"huggingface":false,"civitai":false},"token_sources":{}}`
+	good := `{"edition":"public","content_mode":"censored","binaries":[],"models":[],"retouch":[],"voices":[],"loras":[],"music":[],"music_adapters":[],"music_engines":{},"transcription":[],"separation":[],"install":{"managed":false,"command":"veritmo setup","can_open":false},"dictation":{"available":false},"gpus":[],"ollama":{"host":"h","source":"default","remote":false},"tokens":{"huggingface":false,"civitai":false},"token_sources":{}}`
 	if p := c.CheckAnswer(t, "/api/environment", good); len(p) > 0 {
 		t.Fatalf("the reference answer must fit: %v", p)
 	}

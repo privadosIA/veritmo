@@ -445,6 +445,37 @@ tracks:
 
 **Caché.** La clave de una canción incluye el generador, la letra, las etiquetas, la semilla, la duración máxima, la guía y los pasos; los proyectos de ACE-Step y HeartMuLa conservan la suya.
 
+## Generadores de audio.cpp: ACE Music, YuE2 y Stable Audio 3 (opcional)
+
+Tres generadores más corren sobre [audio.cpp](https://github.com/0xShug0/audio.cpp) (Apache 2.0), un proceso `audiocpp_cli` por canción, en la tarjeta de la ejecución, sin servicio ni contenedor. Se eligen con `defaults.music.generator` y cada uno tiene sus pesos en una carpeta de `models/music` (así los programas de ACE-Step no los ven):
+
+| `generator` | Qué hace | Pesos (pantalla Modelos, pestaña Música) | Medido (RTX 4070 / RTX 5060 Ti) |
+|---|---|---|---|
+| `ace-music` | Canciones con letra, en muchos idiomas, o instrumentales, de hasta 10 minutos: **ACE Music V1 Flash** | `models/music/ace-music/` (6,8 GB Q8, el recomendado; 4,9 GB Q4 pierde parte de la letra) | canción de 60 s en 25 / 30 s, 8 GB de VRAM |
+| `yue2` | Canciones con letra en secciones (`[Verse]`, `[Chorus]`) y la **partitura ABC** que el modelo escribe antes del audio: **YuE2-3B** | `models/music/yue2/` (4,5 GB: modelo, VAE y cuatro ficheros de configuración) | una canción en 12 / 19 s, 4,6 GB de VRAM |
+| `stable-audio` | Instrumentales, bucles, texturas y efectos de sonido de hasta 120 s (380 s con el modelo medium): **Stable Audio 3** | `models/music/stable-audio/` (1,7 GB música small, 1,7 GB efectos small, 3,6 GB medium) | 60 s en 2 s, de 1,1 a 1,5 GB de VRAM |
+
+```yaml
+defaults:
+  music:
+    generator: yue2        # ace-music, yue2 o stable-audio
+    # cot: full            # solo yue2: full (por defecto, escribe antes la partitura), melody u off
+    # kind: music          # solo stable-audio: music (por defecto) o sfx (efectos de sonido)
+tracks:
+  - id: cancion
+    prompt: indie pop
+    tags: english,indie pop,acoustic guitar,warm vocal   # lo que yue2 lee como estilo
+    lyrics: "[Verse]\nSoft morning light is touching the window."
+    seed: 42
+```
+
+- **Qué lee cada uno.** `ace-music` lee `prompt` (la descripción), `lyrics` (vacía o `instrumental: true` para un instrumental), `vocal_language` y `duration_seconds` (un tope: una canción puede acabar antes). `yue2` lee `lyrics` (obligatoria: no hace instrumentales) y `tags` o `prompt` como estilo; la duración es la que el modelo decide escribir. `stable-audio` lee `prompt` y `duration_seconds` (30 s si falta); el modelo lo elige `kind`, y una pieza de más de 120 s va al modelo medium si está instalado.
+- **Qué no hacen.** Ninguno hace covers, continuaciones ni una canción a partir de una referencia (`task` y `reference` son errores que nombran el campo), y `bpm`, `keyscale` y `timesignature` se ignoran con un aviso. Solo `stable-audio` repinta: `task: repaint`, un `source`, `repaint_start` y `repaint_end` rellenan ese tramo del origen, y el resultado dura lo que el origen.
+- **La partitura de `yue2`.** Con `cot: full` o `melody` la partitura ABC de la canción se exporta a su lado (`out/<proyecto>/<pista>.abc`) y la nombra la entrada del manifiesto (`score`).
+- **Qué anota el manifiesto.** `synth_model` es el fichero que hizo la canción, con su carpeta (`yue2/yue2-3b-q8_0.gguf`); `GET /api/library?generator=` filtra por `ace-music`, `yue2` o `stable-audio`.
+- **Instalación.** `bash scripts/build-audiocpp.sh` (o `veritmo setup`, funciones de música) compila `bin/audiocpp_cli`; el informe del entorno lo lista y, en `music_engines`, los ficheros instalados de cada generador.
+- **Licencias, léelas antes de aceptar.** Cada modelo pide una aceptación explícita (`accept_licence`) y ninguno viene preseleccionado. **ACE Music V1 Flash**: gratis también para uso comercial por debajo de 500.000 USD de ingresos anuales; ofrecerlo a otras personas como servicio de generación de música exige una licencia escrita de ACE Music sea cual sea el ingreso (el informe del entorno avisa si está instalado y el servidor responde a otros hosts); un producto que lo use muestra «ACE Music» enlazado a acemusic.ai. **YuE2**: CC BY-NC 4.0, **solo uso no comercial**. **Stable Audio 3**: Stability AI Community License (gratis por debajo de 1 M USD tras registrarse). Ver [MODEL_LICENCES.md](MODEL_LICENCES.md).
+
 ## Semillas y variantes
 
 - Con una `seed` explícita, la variante *i* (empezando en 0) usa `seed + i`.
@@ -479,6 +510,19 @@ existe solo avisa al validar. Ninguna ejecución lee los favoritos.
 Una pista con algún favorito lleva una estrella junto a su nombre; cuando hay favoritos
 aparece **Solo con favoritas**, que deja en la lista solo esas pistas; y el menú «Añadir
 pista» del mezclador pone primero las canciones favoritas, con una estrella.
+
+## La mejor toma de una pista
+
+Una pista con `variants: 3` hace tres tomas una al lado de otra (`ballad_v1`, `ballad_v2`, `ballad_v3`). Para decir cuál es la mejor:
+
+```yaml
+tracks:
+  - { id: ballad, prompt: ..., variants: 3, best: 2 }   # desde 1, como la variante de un clip de mezcla
+```
+
+- **`PUT /api/projects/{id}/songs/{track}/best`** con `{"variant": 1}` escribe `best` en la definición de la pista (la ruta cuenta desde 0, como las demás rutas de una canción; el YAML desde 1). No borra nada.
+- Una pista sin `best` tiene la primera toma como mejor. Desde ahí **un clip de mezcla sin `variant`** (`- track: ballad`), una fuente de tarea `song:ballad` sin ella y los listados (`GET /api/library` la marca con `best: true`) usan esa toma. Un clip que nombra una `variant` usa esa.
+- **`POST /api/projects/{id}/songs/{track}/{variant}/keep`** con `{"confirm": true}` se queda con esa toma y **borra las demás** (su audio, su carátula si ninguna otra canción la usa y su entrada del manifiesto). La toma que se queda **conserva su número y su fichero** (no se renumera nada) y la definición recibe `best` y `keep: true`, así que una ejecución hace solo esa toma y las borradas no vuelven. Los clips de mezcla que apuntaban a una toma borrada pasan a la que se queda; la respuesta lista las mezclas tocadas (`mixes: [{id, clips}]`) y se renderizan de nuevo en su siguiente ejecución. Sin `confirm: true` es un `400`; `404` para una toma que nunca se hizo; `409` mientras el proyecto tiene una ejecución activa o en cola.
 
 ## Etiquetas y carátula
 
@@ -674,6 +718,29 @@ desde tu ordenador o usas una canción ya creada (se copia en
 `sources/`, de modo que el cover sigue funcionando si regeneras o borras el
 original). Se aceptan `.mp3` y `.wav` de hasta 256 MB. Duplicar un
 proyecto copia también sus orígenes; un origen que usa una pista no se puede borrar.
+
+## Arreglista: añadir una parte o completar un boceto
+
+Dos tareas más de una pista junto a `cover`, `repaint` y `extract`, hechas por ACE-Step (necesitan el modelo SFT, igual que `extract`: el turbo se rechaza):
+
+```yaml
+tracks:
+  - { id: boceto, prompt: ..., lyrics: ... }                 # voz y guitarra, por ejemplo
+  - id: bateria
+    task: add                    # una parte sobre una canción
+    source: song:boceto          # una canción del proyecto (song:<pista>[/<variante>]), una mezcla (mix:<id>) o un fichero de sources/
+    part: drums                  # drums, bass, guitar, keyboard, percussion, strings, synth, fx, brass, woodwinds, vocals, backing_vocals
+    variants: 2                  # dos tomas de la parte
+  - id: arreglo
+    task: complete               # el arreglo entero alrededor del boceto
+    source: boceto.wav
+    parts: [drums, bass]
+```
+
+- **La duración es la de la fuente.** El tempo y la tonalidad que recibe el motor son los que nombra la pista; si no, los que se sabe que tiene la canción de origen (el `bpm` y el `keyscale` de su pista, o lo que su última ejecución anotó para ese mismo audio). La tonalidad se mide solo cuando la medida está segura; **el tempo nunca se mide**, porque uno equivocado despista al motor.
+- **La fuente tiene que existir antes de que corra la pista** (una ejecución no reordena las pistas por lo que leen): pon antes la canción. Una fuente que necesita la canción de la propia pista, directa o a través de una mezcla, se rechaza al comprobar el proyecto.
+- Una canción se lee tal como la hizo el motor (su síntesis en caché, que no cambia entre ejecuciones); una mezcla se renderiza antes a un WAV; un fichero se lee tal cual. Si la fuente cambia, la parte se rehace; si no, una segunda ejecución no hace nada.
+- El motor regenera cada fotograma, así que el resultado **no** contiene la fuente literalmente, y que sea solo la parte nueva o la canción con la parte dentro depende del modelo: **escúchalo antes de ponerlo encima de la canción** en una mezcla. Se añade a una mezcla como un clip más; se pueden comparar varias tomas y quedarse con la mejor (sección anterior).
 
 ## Música de fondo en un vídeo
 
@@ -910,6 +977,35 @@ empiece en otro tiempo), y ajusta volumen, fundidos, inicio, recorte y silencio 
   flechas mueven un segundo (diez con Mayús). Funciona aunque nunca hayas mezclado.
 - **Mezclar** guarda y renderiza solo esa mezcla;
   el reproductor del fichero aparece cuando coincide con lo que ves.
+
+### Efectos por clip
+
+Un clip de una mezcla puede llevar efectos, renderizados con ffmpeg en un **orden fijo**: `highpass`, `lowpass`, `eq`, `compressor`, `reverb`, `pan`, y después la ganancia y los fundidos del propio clip. Una mezcla sin ninguno se renderiza byte a byte como antes, con la misma clave de caché.
+
+```yaml
+clips:
+  - track: voz
+    highpass: 90                 # Hz (20 a 20000); lowpass igual
+    eq: { low: -2, mid: 3, high: 1.5, mid_freq: 2500 }       # dB, -24 a 24; mid_freq 100 a 8000 Hz (por defecto 1000)
+    compressor: { threshold: -20, ratio: 3, attack: 15, release: 200, makeup: 2 }
+    reverb: { amount: 0.25, size: 0.4 }                      # 0 a 1 cada uno (por defecto 0.3 y 0.5)
+    pan: -0.3                    # -1 (izquierda) a 1 (derecha); un balance, la sonoridad se mantiene en el centro
+```
+
+- Cada efecto es opcional y sus campos tienen valores por defecto (el compresor: -18 dB, 3:1, 20 ms, 250 ms, sin compensación; el ecualizador: 0 dB en cada banda, con los shelves en 120 Hz y 6 kHz). Un valor fuera de rango es un error de validación que nombra la mezcla, el clip y el campo.
+- La reverb es **una sala**: una respuesta al impulso generada (ruido que decae, igual en cada ejecución, sin ficheros) aplicada con `afir`; `size` es cuánto resuena (de unos 0,3 s a 2,5 s) y `amount` cuánto de ella se mezcla. El sonido seco siempre se conserva.
+- Los efectos forman parte de la clave de la mezcla: cambiar uno la renderiza de nuevo, nada más lo hace.
+
+### Stems: la mezcla en un WAV por clip
+
+`GET /api/projects/{id}/mixes/{mix}/stems` descarga un zip para terminar la canción en otro programa (Audacity, Reaper...):
+
+- un WAV (44,1 kHz estéreo, 16 bits) por cada clip que **no está silenciado**, llamado `<nn>-<pista o fichero>.wav` (`nn` es el número del clip en la mezcla; una pista con varias tomas añade `_v<toma>`);
+- cada uno es el clip tal como suena en la mezcla, recortado a la parte que usa y con sus efectos, fundidos y ganancia, **rellenado con silencio para empezar en 0 y durar lo mismo que toda la mezcla**: ábrelos juntos y encajan sin mover nada;
+- el máster de la mezcla (su `gain`, la normalización y el limitador) no se aplica, porque pertenece a la suma: los stems sumados pueden picar algo más alto que la mezcla;
+- un `README.txt` con la duración, los clips silenciados que se dejaron fuera y, cuando están anotados, el tempo y la tonalidad de cada canción.
+
+Se hace al pedirlo y se guarda en `cache/stems/` con la clave de la mezcla, así que pedir otra vez una mezcla sin cambios da el mismo fichero al instante; un cambio hace uno nuevo y borra el viejo. Se sirve por streaming y admite rangos. `404` para una mezcla desconocida, `409` mientras hay una ejecución activa, `422` para una canción que aún no se hizo, una fuente que falta o una mezcla con todos los clips silenciados.
 
 ## Caché
 

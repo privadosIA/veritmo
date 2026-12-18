@@ -73,6 +73,23 @@ func (h *Handler) FillEngineWith(cfg *config.Config, name, imageModel string) ([
 		notes = append(notes, "output.file was not set: "+file)
 	}
 	notes = append(notes, h.fillPictureModel(cfg, chosen)...)
+	more, err := h.fillAnimateFiles(cfg)
+	return append(notes, more...), err
+}
+
+// UseAnimationEngine makes engine (the ltx-2.3 or minimax-h3 of config) the animation of cfg. A project that already animates with it keeps every setting; one
+// that animates with another engine, or not at all, gets a block of the engine alone, because the model files, LoRAs and variant of one engine mean nothing to
+// another (FillEngineWith then completes its files, and says by its name when it is not installed). It does not check that the engine is installed.
+func UseAnimationEngine(cfg *config.Config, engine string) {
+	if a := cfg.Defaults.Animate; a != nil && a.Engine == engine {
+		return
+	}
+	cfg.Defaults.Animate = &config.Animate{Engine: engine}
+}
+
+// fillAnimateFiles completes the files of the animation engine cfg names (see FillEngine).
+func (h *Handler) fillAnimateFiles(cfg *config.Config) ([]string, error) {
+	var notes []string
 	a := cfg.Defaults.Animate
 	if a == nil {
 		return notes, nil

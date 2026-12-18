@@ -79,5 +79,22 @@
     "LoRA wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors is not applied: Veritmo's animation takes no LoRAs for this engine",
     "LoRA wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors is not applied: Veritmo's animation takes no LoRAs for this engine"
   ],
+  "entries": [
+    {
+      "part": "scheduler \"simple\" is not applied",
+      "effect": "Veritmo has no scheduler setting",
+      "kind": "untranslated"
+    },
+    {
+      "part": "LoRA wan2.2_i2v_lightx2v_4steps_lora_v1_high_noise.safetensors is not applied",
+      "effect": "Veritmo's animation takes no LoRAs for this engine",
+      "kind": "untranslated"
+    },
+    {
+      "part": "LoRA wan2.2_i2v_lightx2v_4steps_lora_v1_low_noise.safetensors is not applied",
+      "effect": "Veritmo's animation takes no LoRAs for this engine",
+      "kind": "untranslated"
+    }
+  ],
   "differs": true
 }

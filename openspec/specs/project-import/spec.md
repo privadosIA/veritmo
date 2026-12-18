@@ -94,3 +94,19 @@ In motion mode an entry with `Part:` SHALL appear in its report's `mapped` list 
 #### Scenario: A description that does not pass
 - **WHEN** a given description breaks a rule of the contract
 - **THEN** the preview reports the problems of that file and the confirmation answers `422` with nothing created
+
+### Requirement: An imported package can say who made it
+
+`POST /api/import/package/confirm` SHALL accept an optional `client` (query parameter, the same name rule as `POST /api/projects`), and SHALL write it as `client:` in the new project's `scenes.yaml`, replacing the one the package carries; without it a `client:` the package carries SHALL be kept. A `client` that is not a name SHALL be `422` and create nothing.
+
+#### Scenario: A package for a dashboard
+- **WHEN** a package is confirmed with `client=dashboard-full`
+- **THEN** the project is listed with that client, also when the package carried another
+
+#### Scenario: A package that carries one
+- **WHEN** it is confirmed without `client` and the package's `scenes.yaml` has `client: claude-test`
+- **THEN** the project keeps `claude-test`
+
+#### Scenario: A bad client
+- **WHEN** it is confirmed with `client=Not A Name`
+- **THEN** the answer is `422` and nothing is created

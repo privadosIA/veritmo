@@ -57,6 +57,15 @@ func WithStdin(data []byte) Option {
 	return func(c *runConfig) { c.stdin = data }
 }
 
+// StdinOf is the standard input the options give a command (nil when they give none), for a runner that does not run a program and answers itself.
+func StdinOf(opts []Option) []byte {
+	var c runConfig
+	for _, o := range opts {
+		o(&c)
+	}
+	return c.stdin
+}
+
 // WithStderr also copies the child's stderr into buf, so a caller can explain a
 // program that exits 0 without having done its job (some write FATAL lines and
 // still exit cleanly). On failure the stderr is in the error as always.

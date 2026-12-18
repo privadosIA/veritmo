@@ -332,7 +332,7 @@ func (h *Handler) handleStorage(w http.ResponseWriter, r *http.Request) {
 		if p.SizeBytes != nil {
 			total = *p.SizeBytes
 		}
-		rows = append(rows, row{ID: p.ID, TotalBytes: total, Client: p.Client, Kind: managedKindOfID(p.ID)})
+		rows = append(rows, row{ID: p.ID, TotalBytes: total, Client: p.Client, Kind: kindOfRow(p)})
 	}
 	body := map[string]any{"projects": rows}
 	if d, ok := disk(h.cfg.ProjectsDir); ok {

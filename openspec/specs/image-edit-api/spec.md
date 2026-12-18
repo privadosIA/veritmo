@@ -71,3 +71,32 @@ TBD - created by archiving change add-generation-api. Update Purpose after archi
 
 - **WHEN** an edit is deleted
 - **THEN** its files and run history are gone and it is no longer readable
+
+### Requirement: A picture is drawn from a text in one call, with no project and no picture
+
+`POST /api/pictures` SHALL take a prompt, an optional model (an identifier of the image models of `GET /api/generation/options`; the default one when it is left out), an optional negative prompt, an optional `seed`, an optional `width` and `height` (both or none), an optional number of variants, an optional `adult` label and an optional `client`, create the picture as a project of its own, launch its run on the existing queue and answer `202` with the view of an image edit: it SHALL be followed, listed, relabelled and deleted as an image edit is (`GET /api/image-edits/{id}`, `results[].image`, `PATCH`, `DELETE`). The rules about the model are those of an edit: a model that is unknown, not installed, with its licence not accepted, that does not fit the machine or that is not for pictures labelled for adults SHALL be refused with the reason, and nothing SHALL be created.
+
+#### Scenario: a picture from a prompt
+
+- **WHEN** `POST /api/pictures` is sent with a prompt and a model that is available
+- **THEN** the server answers `202` with the identifier of an image edit and, when its run is done, `GET /api/image-edits/{id}` has one result with its seed and the address of the picture
+
+#### Scenario: a size
+
+- **WHEN** a `width` and a `height` are sent
+- **THEN** the picture is made at that size brought to the multiple the model needs and to what the cards can draw, and the request the view shows has the size used
+
+#### Scenario: a size with one side
+
+- **WHEN** only `width` or only `height` is sent
+- **THEN** the request is refused with `422` and nothing is created
+
+#### Scenario: a strength
+
+- **WHEN** a `strength` is sent
+- **THEN** the request is refused with `422`: there is no picture to start from
+
+#### Scenario: a model whose licence is not accepted
+
+- **WHEN** the model asked for is one whose licence has not been accepted on this server
+- **THEN** the request is refused with the reason, which names the licence, and nothing is created

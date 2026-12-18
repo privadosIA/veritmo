@@ -1,0 +1,206 @@
+{
+  "input": {
+    "language": "es",
+    "mode": "narrative",
+    "text": "Luna finds a letter under the door and goes to the pier with Teo."
+  },
+  "next": "project",
+  "plan": {
+    "approved": true,
+    "beats": [
+      {
+        "action": "Luna finds the letter and Teo reads over her shoulder.",
+        "lines": [
+          {
+            "text": "¿Quién ha dejado esto aquí en la puerta?",
+            "who": "Luna"
+          },
+          {
+            "text": "No lo sé, ábrelo.",
+            "who": "Teo"
+          }
+        ],
+        "place": 0,
+        "who": [
+          "Luna",
+          "Teo"
+        ]
+      },
+      {
+        "action": "Luna on the pier.",
+        "lines": [
+          {
+            "text": "No ha venido nadie.",
+            "who": "Luna"
+          }
+        ],
+        "place": 1,
+        "who": [
+          "Luna"
+        ]
+      },
+      {
+        "action": "The rain on the empty pier.",
+        "place": 1,
+        "seconds": 5,
+        "who": [
+          "Luna"
+        ]
+      }
+    ],
+    "by": "director"
+  },
+  "prompts": {
+    "b01": {
+      "by": "director",
+      "camera": "static",
+      "cast": [
+        "Luna",
+        "Teo"
+      ],
+      "continuity_note": "",
+      "image_prompt": "a medium shot of the scene b01 Style: warm greys; today; film grain; 35 mm; natural skin tones.",
+      "shot_size": "medium",
+      "singer_on_camera": false,
+      "video_prompt": "a slow push-in"
+    },
+    "b02": {
+      "by": "user",
+      "camera": "static",
+      "cast": [
+        "Luna"
+      ],
+      "continuity_note": "",
+      "image_prompt": "Luna, close on her face, rain Style: warm greys; today; film grain; 35 mm; natural skin tones.",
+      "shot_size": "medium",
+      "singer_on_camera": false,
+      "video_prompt": "a slow push-in"
+    },
+    "b03": {
+      "by": "director",
+      "camera": "static",
+      "cast": [
+        "Luna"
+      ],
+      "continuity_note": "",
+      "image_prompt": "a medium shot of the scene b03 Style: warm greys; today; film grain; 35 mm; natural skin tones.",
+      "shot_size": "medium",
+      "singer_on_camera": false,
+      "video_prompt": "a slow push-in"
+    }
+  },
+  "score": {
+    "generate": true,
+    "left": "no music engine: ace-lm is not installed (bash scripts/build-acestep.sh builds it). The film is made without music"
+  },
+  "seconds": 15.9,
+  "shots": [
+    {
+      "action": "Luna finds the letter and Teo reads over her shoulder.",
+      "beat": 0,
+      "lines": [
+        {
+          "text": "¿Quién ha dejado esto aquí en la puerta?",
+          "who": "Luna"
+        },
+        {
+          "text": "No lo sé, ábrelo.",
+          "who": "Teo"
+        }
+      ],
+      "part": 0,
+      "place": 0,
+      "place_name": "a hallway at night",
+      "scene": "b01",
+      "seconds": 8,
+      "who": [
+        "Luna",
+        "Teo"
+      ]
+    },
+    {
+      "action": "Luna on the pier.",
+      "beat": 1,
+      "lines": [
+        {
+          "text": "No ha venido nadie.",
+          "who": "Luna"
+        }
+      ],
+      "part": 0,
+      "place": 1,
+      "place_name": "the pier in the rain",
+      "scene": "b02",
+      "seconds": 2.9,
+      "who": [
+        "Luna"
+      ]
+    },
+    {
+      "action": "The rain on the empty pier.",
+      "beat": 2,
+      "part": 0,
+      "place": 1,
+      "place_name": "the pier in the rain",
+      "scene": "b03",
+      "seconds": 5,
+      "who": [
+        "Luna"
+      ]
+    }
+  ],
+  "treatment": {
+    "approved": true,
+    "arc": "From doubt to relief.",
+    "by": "director",
+    "cast": [
+      {
+        "description": "a girl of ten with a yellow raincoat",
+        "name": "Luna",
+        "reference": "luna.png",
+        "reference_model": "the-default",
+        "reference_source": "generated"
+      },
+      {
+        "description": "her older brother in a grey hoodie",
+        "name": "Teo",
+        "reference": "teo.png",
+        "reference_model": "the-default",
+        "reference_source": "generated"
+      }
+    ],
+    "cast_approved": true,
+    "costumes": [
+      {
+        "look": "a yellow raincoat",
+        "member": "Luna",
+        "place": "the pier in the rain",
+        "reference": "luna-the-pier-in-the-rain-c41886fb22.png",
+        "reference_source": "redrawn"
+      }
+    ],
+    "genders": {
+      "Luna": "female",
+      "Teo": "male"
+    },
+    "logline": "Two siblings find a letter and walk to the pier.",
+    "look": {
+      "era": "today",
+      "grain": "film grain",
+      "lens": "35 mm",
+      "palette": "warm greys"
+    },
+    "sets": [
+      "a hallway at night",
+      "the pier in the rain"
+    ]
+  },
+  "voices": {
+    "Luna": {
+      "voice": "voices/es_AR-daniela-high.onnx"
+    },
+    "Teo": {
+      "voice": "voices/es_ES-davefx-medium.onnx"
+    }
+  }
+}

@@ -456,3 +456,30 @@ func TestSettings_ImportHostsAreSavedValidatedAndRemoved(t *testing.T) {
 		t.Errorf("removed = %v", h)
 	}
 }
+
+func TestSettings_ImportSearchIsOnByDefaultAndCanBeTurnedOff(t *testing.T) {
+	isolateSettings(t)
+	s, _ := newProjectsServer(t)
+	get := func() bool {
+		rec := doJSON(t, s.Handler(), http.MethodGet, "/api/settings", nil)
+		var a struct {
+			ImportSearch bool `json:"import_search"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &a); err != nil {
+			t.Fatal(err)
+		}
+		return a.ImportSearch
+	}
+	if !get() {
+		t.Fatal("the lookup of missing files should be on by default")
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodPut, "/api/settings", map[string]any{"import_search": false}); rec.Code != http.StatusOK {
+		t.Fatalf("off: %d %s", rec.Code, rec.Body)
+	}
+	if get() {
+		t.Error("it did not turn off")
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodPut, "/api/settings", map[string]any{"import_search": true}); rec.Code != http.StatusOK || !get() {
+		t.Errorf("on again: %d", rec.Code)
+	}
+}

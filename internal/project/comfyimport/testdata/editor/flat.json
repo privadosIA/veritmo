@@ -1,0 +1,233 @@
+{
+ "nodes": [
+  {
+   "id": 1,
+   "type": "CheckpointLoaderSimple",
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "MODEL",
+     "type": "MODEL"
+    },
+    {
+     "name": "CLIP",
+     "type": "CLIP"
+    },
+    {
+     "name": "VAE",
+     "type": "VAE"
+    }
+   ],
+   "widgets_values": [
+    "model.safetensors"
+   ]
+  },
+  {
+   "id": 4,
+   "type": "CLIPTextEncode",
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "clip",
+     "type": "CLIP",
+     "link": 1
+    }
+   ],
+   "outputs": [],
+   "widgets_values": [
+    "a lighthouse at dusk"
+   ]
+  },
+  {
+   "id": 5,
+   "type": "CLIPTextEncode",
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "clip",
+     "type": "CLIP",
+     "link": 2
+    }
+   ],
+   "outputs": [],
+   "widgets_values": [
+    "blurry"
+   ]
+  },
+  {
+   "id": 7,
+   "type": "EmptyLatentImage",
+   "mode": 0,
+   "inputs": [],
+   "outputs": [
+    {
+     "name": "LATENT",
+     "type": "LATENT"
+    }
+   ],
+   "widgets_values": [
+    512,
+    512,
+    1
+   ]
+  },
+  {
+   "id": 8,
+   "type": "KSampler",
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "model",
+     "type": "MODEL",
+     "link": 3
+    },
+    {
+     "name": "positive",
+     "type": "CONDITIONING",
+     "link": 4
+    },
+    {
+     "name": "negative",
+     "type": "CONDITIONING",
+     "link": 5
+    },
+    {
+     "name": "latent_image",
+     "type": "LATENT",
+     "link": 6
+    }
+   ],
+   "outputs": [
+    {
+     "name": "LATENT",
+     "type": "LATENT"
+    }
+   ],
+   "widgets_values": [
+    1234,
+    "fixed",
+    20,
+    7,
+    "euler",
+    "normal",
+    1
+   ]
+  },
+  {
+   "id": 9,
+   "type": "VAEDecode",
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "samples",
+     "type": "LATENT",
+     "link": 7
+    },
+    {
+     "name": "vae",
+     "type": "VAE",
+     "link": 8
+    }
+   ],
+   "outputs": [
+    {
+     "name": "IMAGE",
+     "type": "IMAGE"
+    }
+   ],
+   "widgets_values": []
+  },
+  {
+   "id": 10,
+   "type": "SaveImage",
+   "mode": 0,
+   "inputs": [
+    {
+     "name": "images",
+     "type": "IMAGE",
+     "link": 9
+    }
+   ],
+   "outputs": [],
+   "widgets_values": [
+    "x"
+   ]
+  }
+ ],
+ "links": [
+  [
+   1,
+   1,
+   1,
+   4,
+   0,
+   "CLIP"
+  ],
+  [
+   2,
+   1,
+   1,
+   5,
+   0,
+   "CLIP"
+  ],
+  [
+   3,
+   1,
+   0,
+   8,
+   0,
+   "MODEL"
+  ],
+  [
+   4,
+   4,
+   0,
+   8,
+   1,
+   "CONDITIONING"
+  ],
+  [
+   5,
+   5,
+   0,
+   8,
+   2,
+   "CONDITIONING"
+  ],
+  [
+   6,
+   7,
+   0,
+   8,
+   3,
+   "LATENT"
+  ],
+  [
+   7,
+   8,
+   0,
+   9,
+   0,
+   "LATENT"
+  ],
+  [
+   8,
+   1,
+   2,
+   9,
+   1,
+   "VAE"
+  ],
+  [
+   9,
+   9,
+   0,
+   10,
+   0,
+   "IMAGE"
+  ]
+ ],
+ "version": 0.4
+}

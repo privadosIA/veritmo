@@ -179,7 +179,7 @@ func TestControlNetAndCustomNodeAreReported(t *testing.T) {
 		t.Error("Differs must be true")
 	}
 	for _, want := range []string{
-		`node ControlNetApplyAdvanced ("Apply ControlNet"): not translated, the result will differ`,
+		`node ControlNetApplyAdvanced ("Apply ControlNet"): not translated, the result will not follow the ControlNet guide picture`,
 		`node ControlNetLoader`,
 		`custom node FilmGrainFoo ("My title"): not translated, the result will differ`,
 		`sampler "uni_pc" has no Veritmo equivalent`,
@@ -253,15 +253,15 @@ func TestBounds(t *testing.T) {
 
 func TestNotAComfyGraph(t *testing.T) {
 	for name, in := range map[string]string{
-		"empty":         ``,
-		"invalid":       `{"1": {`,
-		"array":         `[1, 2, 3]`,
-		"number":        `42`,
-		"empty object":  `{}`,
-		"other json":    `{"name": "x", "version": 2}`,
-		"editor format": `{"nodes": [{"id": 1, "type": "KSampler"}], "links": []}`,
-		"no class":      `{"1": {"inputs": {}}}`,
-		"bad inputs":    `{"1": {"class_type": "KSampler", "inputs": [1]}}`,
+		"empty":            ``,
+		"invalid":          `{"1": {`,
+		"array":            `[1, 2, 3]`,
+		"number":           `42`,
+		"empty object":     `{}`,
+		"other json":       `{"name": "x", "version": 2}`,
+		"nodes not a list": `{"nodes": {"1": {"id": 1, "type": "KSampler"}}, "links": []}`,
+		"no class":         `{"1": {"inputs": {}}}`,
+		"bad inputs":       `{"1": {"class_type": "KSampler", "inputs": [1]}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			r, err := Translate([]byte(in))
@@ -429,6 +429,66 @@ func TestLTXInplaceImageToVideoAsksForItsPicture(t *testing.T) {
 	for _, l := range r.Report {
 		if strings.Contains(l, "LTXVImgToVideoInplace") || strings.Contains(l, "ResizeImage") {
 			t.Errorf("the picture-preparing nodes are not untranslated: %q", l)
+		}
+	}
+}
+
+// A video workflow with Video Helper Suite: the video is asked for as an input, the combine's frame rate and format are kept and the scene is made.
+func TestVideoHelperSuiteWorkflow(t *testing.T) {
+	g := `{
+	  "1": {"class_type": "VHS_LoadVideo", "inputs": {"video": "dance.mp4", "force_rate": 0, "frame_load_cap": 48}},
+	  "2": {"class_type": "ImageResizeKJv2", "inputs": {"image": ["1", 0], "width": 512, "height": 512}},
+	  "3": {"class_type": "CheckpointLoaderSimple", "inputs": {"ckpt_name": "m.safetensors"}},
+	  "4": {"class_type": "CLIPTextEncode", "inputs": {"text": "a dancer in the rain", "clip": ["3", 1]}},
+	  "5": {"class_type": "CLIPTextEncode", "inputs": {"text": "blurry", "clip": ["3", 1]}},
+	  "6": {"class_type": "VAEEncode", "inputs": {"pixels": ["2", 0], "vae": ["3", 2]}},
+	  "7": {"class_type": "KSampler", "inputs": {"seed": 5, "steps": 20, "cfg": 7, "sampler_name": "euler", "scheduler": "normal", "denoise": 0.6,
+	     "model": ["3", 0], "positive": ["4", 0], "negative": ["5", 0], "latent_image": ["6", 0]}},
+	  "8": {"class_type": "VAEDecode", "inputs": {"samples": ["7", 0], "vae": ["3", 2]}},
+	  "9": {"class_type": "VHS_VideoCombine", "inputs": {"images": ["8", 0], "frame_rate": 12, "format": "video/h264-mp4", "filename_prefix": "x"}}
+	}`
+	r := translate(t, []byte(g))
+	if r.Kind != KindClip || r.Scene.Prompt != "a dancer in the rain" {
+		t.Errorf("the scene is made: %+v", r.Scene)
+	}
+	if len(r.Inputs) != 1 || r.Inputs[0].Role != RoleInputVideo || r.Inputs[0].Name != "dance.mp4" {
+		t.Errorf("the video is asked for: %+v", r.Inputs)
+	}
+	if !hasLine(r, "VHS_VideoCombine: the clip is saved as video/h264-mp4 (its frame rate and format are the clip's settings)") {
+		t.Errorf("the combine's format is not kept: %v", r.Report)
+	}
+	for _, line := range r.Report {
+		if strings.Contains(line, "VHS_LoadVideo") || strings.Contains(line, "ImageResizeKJv2") {
+			t.Errorf("a recognised node is reported as untranslated: %q", line)
+		}
+	}
+}
+
+// An IP-Adapter's picture is asked for as a reference and the effect is said.
+func TestIPAdapterAsksForItsReferenceAndSaysItsEffect(t *testing.T) {
+	g := load(t, "t2i_default.json")
+	var m map[string]any
+	_ = json.Unmarshal(g, &m)
+	m["20"] = map[string]any{"class_type": "LoadImage", "inputs": map[string]any{"image": "style.png"}}
+	m["21"] = map[string]any{"class_type": "IPAdapterAdvanced", "inputs": map[string]any{"image": []any{"20", 0}, "model": []any{"4", 0}, "weight": 0.8}}
+	m["3"].(map[string]any)["inputs"].(map[string]any)["model"] = []any{"21", 0}
+	raw, _ := json.Marshal(m)
+	r := translate(t, raw)
+	if len(r.Inputs) != 1 || r.Inputs[0].Role != RoleReference || r.Inputs[0].Name != "style.png" {
+		t.Errorf("the reference is asked for: %+v", r.Inputs)
+	}
+	if !hasLine(r, `custom node IPAdapterAdvanced: not translated, the style or subject of its reference picture will not guide the result (use the picture as the scene's reference with an engine that takes one)`) {
+		t.Errorf("the effect is not said: %v", r.Report)
+	}
+}
+
+func TestPreprocessorsAndOnlineNodesSayTheirEffect(t *testing.T) {
+	for class, want := range map[string]string{
+		"DepthAnythingV2Preprocessor": "its control map is not used",
+		"GeminiImage2Node":            "calls an online service",
+	} {
+		if e, ok := effectOf(class); !ok || !strings.Contains(e, want) {
+			t.Errorf("%s: %q %v", class, e, ok)
 		}
 	}
 }

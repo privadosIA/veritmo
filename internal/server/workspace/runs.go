@@ -35,6 +35,7 @@ import (
 
 	"veritmo/internal/platform/events"
 	"veritmo/internal/platform/musicsvc"
+	"veritmo/internal/platform/runner"
 	"veritmo/internal/platform/sched"
 	"veritmo/internal/project/config"
 	"veritmo/internal/project/pipeline"
@@ -100,6 +101,8 @@ type runManager struct {
 	cards func() []pipeline.Card
 	// lipsync is the experimental lip-sync service the runs of scenes that ask for it use (nil: none).
 	lipsync pipeline.Lipsyncer
+	// speech wraps the command runner of a run so that it speaks the voices Piper does not (nil: Piper only).
+	speech func(base runner.CommandRunner) runner.CommandRunner
 	// motion and services are the music motion engine and the music services of the server (see Host).
 	motion   pipeline.MotionEngine
 	services *musicsvc.ServiceHost
@@ -145,6 +148,14 @@ func (m *runManager) motionParts() pipeline.MotionParts {
 	return m.motion
 }
 
+// runner is the command runner of a run: the default one, wrapped so that it speaks the Chatbox voices; nil (the pipeline's own) when nothing wraps it.
+func (m *runManager) runner() runner.CommandRunner {
+	if m.speech == nil {
+		return nil
+	}
+	return m.speech(runner.NewExecRunner())
+}
+
 func (m *runManager) pipelineExecute(ctx context.Context, rn *run, emitter *events.Emitter) (string, error) {
 	ctx = llm.WithUsage(ctx, rn.rec.Project, rn.rec.ID) // the language-model calls of a run are counted for its project and job
 	return pipeline.Run(ctx, rn.cfg, pipeline.Options{
@@ -159,6 +170,7 @@ func (m *runManager) pipelineExecute(ctx context.Context, rn *run, emitter *even
 		Cards:         m.cards,
 		VideoEdit:     m.videoEdit,
 		Lipsync:       m.lipsync,
+		Runner:        m.runner(),
 		MotionParts:   m.motionParts(),
 		MusicServices: m.services,
 		Models3D:      &m.models3d,

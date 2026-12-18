@@ -39,7 +39,7 @@ IL_ASSISTANT_MODEL="qwen3:8b"
 # the groups of --only: the system tools, and the server alone (those tools, Go and the build of bin/veritmo: no engine, service, model, browser or Node)
 IL_SYSTEM_GROUP=(git cmake cc make curl ffmpeg)
 IL_SERVER_GROUP=("${IL_SYSTEM_GROUP[@]}" go veritmo)
-IL_COMPONENTS=(git cmake cc make curl ffmpeg go cuda sd sdideogram piper voice acestep dotnet services ytdlp gsap hflibs upscalers browser blender model veritmo hfblocks node hfruntime ollama)
+IL_COMPONENTS=(git cmake cc make curl ffmpeg go cuda sd sdideogram piper voice acestep audiocpp dotnet services ytdlp gsap hflibs upscalers browser blender model veritmo hfblocks node hfruntime ollama)
 
 # ---------------------------------------------------------------------------
 # helpers
@@ -192,6 +192,7 @@ il_title() {
         piper) echo "bin/piper (text to speech)" ;;
         voice) echo "a Piper voice (voices/)" ;;
         acestep) echo "bin/ace-lm, bin/ace-synth (music)" ;;
+        audiocpp) echo "bin/audiocpp_cli, bin/audiocpp_server (ACE Music, YuE2 and Stable Audio 3)" ;;
         dotnet) echo ".NET SDK 10 (builds the music services, which carry their own runtime)" ;;
         services) echo "bin/services (LAION-CLAP, video-vision, DiffRhythm2, HeartMuLa: by tier)" ;;
         ytdlp) echo "bin/yt-dlp" ;;
@@ -212,7 +213,7 @@ il_title() {
 # where there is an NVIDIA GPU (see il_check).
 il_required() {
     case "$1" in
-        sdideogram|acestep|dotnet|services|ytdlp|gsap|hflibs|hfblocks|node|hfruntime|upscalers|browser|blender|ollama) echo optional ;;
+        sdideogram|acestep|audiocpp|dotnet|services|ytdlp|gsap|hflibs|hfblocks|node|hfruntime|upscalers|browser|blender|ollama) echo optional ;;
         *) echo required ;;
     esac
 }
@@ -228,6 +229,7 @@ il_anchor() {
         sd|sdideogram) echo "docs/INSTALL.md#stable-diffusioncpp-sd" ;;
         piper|voice) echo "docs/INSTALL.md#piper-and-a-voice" ;;
         acestep) echo "docs/INSTALL.md#music-engine-acestepcpp" ;;
+        audiocpp) echo "docs/INSTALL.md#music-engines-audiocpp" ;;
         dotnet|services) echo "docs/INSTALL.md#music-services-net" ;;
         ytdlp) echo "docs/INSTALL.md#yt-dlp" ;;
         gsap) echo "docs/INSTALL.md#gsap-timelines-in-parts-and-scenes" ;;
@@ -331,6 +333,8 @@ il_check() {
             done ;;
         acestep)
             [[ -x "$IL_ROOT/bin/ace-lm" && -x "$IL_ROOT/bin/ace-synth" ]] && IL_STATE=ok ;;
+        audiocpp)
+            [[ -x "$IL_ROOT/bin/audiocpp_cli" && -x "$IL_ROOT/bin/audiocpp_server" ]] && IL_STATE=ok ;;
         dotnet)
             if il_have dotnet; then
                 IL_VER="$(dotnet --version 2>/dev/null | head -n1 | il_first_version)"

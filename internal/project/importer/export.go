@@ -288,6 +288,9 @@ By hand: unpack it into a folder, install the models listed in RECIPE.md and run
 or put the folder in the projects directory of an 'veritmo serve'.
 Models and voices are not in the package, they belong to the machine; neither is
 what was generated (out/, tmp/).
+
+A film made from a story also carries its story/ folder (story.json and the pictures
+of its cast and costumes), so the importer gives you the story back to edit.
 `
 
 // motionSubdir is the project's folder of motion-graphic pages (internal/video/motion.Dir).
@@ -389,5 +392,48 @@ func WriteProjectWith(w io.Writer, projectDir string, filter SourceFilter, extra
 			return err
 		}
 	}
+	// The story of a film (change story-in-package): its state and the pictures of its cast and its costumes. The spoken lines (story/lines) are a cache.
+	if state, err := os.ReadFile(filepath.Join(projectDir, StoryDir, StoryFile)); err == nil {
+		if err := add(StoryDir+"/"+StoryFile, state); err != nil {
+			return err
+		}
+		for _, sub := range StoryPictureDirs {
+			pics, _ := os.ReadDir(filepath.Join(projectDir, StoryDir, sub))
+			for _, e := range pics {
+				if !e.Type().IsRegular() || !IsStoryPicture(e.Name()) {
+					continue
+				}
+				data, err := os.ReadFile(filepath.Join(projectDir, StoryDir, sub, e.Name()))
+				if err != nil {
+					return err
+				}
+				if err := add(StoryDir+"/"+sub+"/"+e.Name(), data); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	return zw.Close()
+}
+
+// What of the story of a project travels in its package: the folder, the state file and the folders of pictures (the names the story package uses; a test keeps
+// them the same).
+const (
+	StoryDir  = "story"
+	StoryFile = "story.json"
+)
+
+// StoryPictureDirs are the folders of the story that hold pictures.
+var StoryPictureDirs = []string{"cast", "costumes"}
+
+// IsStoryPicture says whether a file name is a picture of the story's cast or costumes.
+func IsStoryPicture(name string) bool {
+	if strings.HasPrefix(name, ".") {
+		return false
+	}
+	switch strings.ToLower(filepath.Ext(name)) {
+	case ".png", ".jpg", ".jpeg", ".webp":
+		return true
+	}
+	return false
 }

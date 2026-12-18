@@ -75,35 +75,13 @@ func BuildMixdownMaster(inputs []MixdownInput, out, format string, master Master
 		if in.Clip.Mute {
 			continue
 		}
-		ts, te, err := usedPart(in)
+		cc, used, err := clipChains(in, idx)
 		if err != nil {
 			return MixdownPlan{}, fmt.Errorf("clip %d: %w", n+1, err)
 		}
-		used := te - ts
 		args = append(args, "-i", in.Path)
-		c := []string{
-			fmt.Sprintf("atrim=start=%s:end=%s", num(ts), num(te)),
-			"asetpts=PTS-STARTPTS",
-			fmt.Sprintf("aresample=%d", mixdownRate),
-			"aformat=sample_fmts=fltp:channel_layouts=stereo",
-		}
-		if fi := in.Clip.ResolvedFadeIn(); fi > 0 {
-			c = append(c, fmt.Sprintf("afade=t=in:st=0:d=%s", num(minF(fi, used))))
-		}
-		if fo := in.Clip.ResolvedFadeOut(); fo > 0 {
-			fo = minF(fo, used)
-			c = append(c, fmt.Sprintf("afade=t=out:st=%s:d=%s", num(used-fo), num(fo)))
-		}
-		if g := in.Clip.ResolvedGain(); g != 1 {
-			c = append(c, "volume="+num(g))
-		}
-		if start := in.Clip.ResolvedStart(); start > 0 {
-			ms := num(float64(int64(start*1000 + 0.5)))
-			c = append(c, fmt.Sprintf("adelay=delays=%s:all=1", ms))
-		}
-		label := fmt.Sprintf("c%d", idx)
-		chains = append(chains, fmt.Sprintf("[%d:a]%s[%s]", idx, strings.Join(c, ","), label))
-		labels = append(labels, "["+label+"]")
+		chains = append(chains, cc...)
+		labels = append(labels, fmt.Sprintf("[c%d]", idx))
 		if end := in.Clip.ResolvedStart() + used; end > seconds {
 			seconds = end
 		}
@@ -137,9 +115,87 @@ func BuildMixdownMaster(inputs []MixdownInput, out, format string, master Master
 	return MixdownPlan{Args: full, Seconds: seconds}, nil
 }
 
+// MixSeconds is how long a mix of these clips lasts: until the last one that is not muted ends. It is the length of every stem of the mix.
+func MixSeconds(inputs []MixdownInput) (float64, error) {
+	seconds := 0.0
+	for n, in := range inputs {
+		if in.Clip.Mute {
+			continue
+		}
+		ts, te, err := usedPart(in)
+		if err != nil {
+			return 0, fmt.Errorf("clip %d: %w", n+1, err)
+		}
+		if end := in.Clip.ResolvedStart() + (te - ts); end > seconds {
+			seconds = end
+		}
+	}
+	if seconds == 0 {
+		return 0, fmt.Errorf("every clip is muted: there is nothing to mix")
+	}
+	return seconds, nil
+}
+
+// BuildStem returns the ffmpeg arguments that render one clip on its own to a WAV: the same chain it has in the mix (cut, effects, fades, gain, delay to its
+// start), padded with silence to the length of the whole mix, so that every stem of a mix starts at 0 and lines up in any program. No master volume,
+// loudness normalisation or limiter: those belong to the sum, and a stem is what goes into it.
+func BuildStem(in MixdownInput, out string, mixSeconds float64) (MixdownPlan, error) {
+	cc, _, err := clipChains(in, 0)
+	if err != nil {
+		return MixdownPlan{}, err
+	}
+	graph := strings.Join(cc, ";") + fmt.Sprintf(";[c0]apad=whole_dur=%s,atrim=end=%s[out]", num(mixSeconds), num(mixSeconds))
+	return MixdownPlan{Args: []string{"-y", "-i", in.Path, "-filter_complex", graph, "-map", "[out]", "-ar", fmt.Sprint(mixdownRate), "-ac", "2", "-c:a", "pcm_s16le", out}, Seconds: mixSeconds}, nil
+}
+
 func minF(a, b float64) float64 {
 	if a < b {
 		return a
 	}
 	return b
+}
+
+// clipChains are the filter chains that bring one clip to its place in a mix: cut to its used part, the effects, the fades, the gain and the delay to its
+// start, from input idx to the label c<idx>, at 44.1 kHz stereo. It also gives the length of the used part. A mix sums these; a stem is one of them on its own.
+func clipChains(in MixdownInput, idx int) (chains []string, used float64, err error) {
+	ts, te, err := usedPart(in)
+	if err != nil {
+		return nil, 0, err
+	}
+	used = te - ts
+	base := []string{
+		fmt.Sprintf("atrim=start=%s:end=%s", num(ts), num(te)),
+		"asetpts=PTS-STARTPTS",
+		fmt.Sprintf("aresample=%d", mixdownRate),
+		"aformat=sample_fmts=fltp:channel_layouts=stereo",
+	}
+	var tail []string
+	if fi := in.Clip.ResolvedFadeIn(); fi > 0 {
+		tail = append(tail, fmt.Sprintf("afade=t=in:st=0:d=%s", num(minF(fi, used))))
+	}
+	if fo := in.Clip.ResolvedFadeOut(); fo > 0 {
+		fo = minF(fo, used)
+		tail = append(tail, fmt.Sprintf("afade=t=out:st=%s:d=%s", num(used-fo), num(fo)))
+	}
+	if g := in.Clip.ResolvedGain(); g != 1 {
+		tail = append(tail, "volume="+num(g))
+	}
+	if start := in.Clip.ResolvedStart(); start > 0 {
+		ms := num(float64(int64(start*1000 + 0.5)))
+		tail = append(tail, fmt.Sprintf("adelay=delays=%s:all=1", ms))
+	}
+	label := fmt.Sprintf("c%d", idx)
+	fx := effectFilters(in.Clip)
+	if fx.reverb == nil {
+		// no reverb: one chain, the effects (if any) between the first steps and the fades
+		c := append(append(append(base, fx.pre...), fx.post...), tail...)
+		chains = append(chains, fmt.Sprintf("[%d:a]%s[%s]", idx, strings.Join(c, ","), label))
+	} else {
+		dry := fmt.Sprintf("rp%d", idx)
+		chains = append(chains, fmt.Sprintf("[%d:a]%s[%s]", idx, joinFilters(append(base, fx.pre...)), dry))
+		rc, mixed := reverbChains(idx, dry, *fx.reverb)
+		chains = append(chains, rc...)
+		chains = append(chains, fmt.Sprintf("[%s]%s[%s]", mixed, joinFilters(append(append([]string{"anull"}, fx.post...), tail...)), label))
+	}
+	return chains, used, nil
 }

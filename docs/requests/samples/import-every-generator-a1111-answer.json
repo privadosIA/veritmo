@@ -1,0 +1,84 @@
+{
+  "again": "project: a1111-again\noutput_file: \"\"\noutput:\n    mode: images\n    file: \"\"\n    contact_sheet: false\ndefaults:\n    model: juggernaut.safetensors\n    voice: \"\"\n    resolution: 832x1216\n    sampler: dpm++2m\n    steps: 30\n    fps: 0\n    subject_prompt: \"\"\n    negative_prompt: \"\"\n    lora_model_dir: \"\"\nscenes:\n    - id: scene-1\n      prompt: a castle at dusk\n      negative_prompt: blurry\n      seed: 7\n      tts_text: \"\"\n      speed: 0\n      variants: null\n      lora: \"\"\n      loras:\n        - file: detail.safetensors\n          weight: 0.6\n      silence_seconds: null\n      motion: null\n      look: null\n      animate: false\n      motion_prompt: \"\"\n      render:\n        resolution: 832x1216\n        steps: 30\n        cfg_scale: 6\n",
+  "dataset": "[[\"scene-1\",\"scene-1\",\"\",\"a castle at dusk\\nNegative: blurry\\nSeed: 7\"]]",
+  "differs": true,
+  "entries": [
+    {
+      "effect": "Veritmo has no scheduler setting",
+      "kind": "untranslated",
+      "part": "scheduler \"Karras\" is not applied"
+    },
+    {
+      "effect": "the picture is made once at the size above and not redrawn at the larger one",
+      "kind": "approximated",
+      "part": "hires fix x2 with 4x-UltraSharp"
+    },
+    {
+      "effect": "the faces will not be redrawn",
+      "kind": "untranslated",
+      "part": "ADetailer face_yolov8n.pt"
+    }
+  ],
+  "install": {
+    "disk_bytes": 0,
+    "fits": true,
+    "install": null,
+    "unresolved": [
+      {
+        "action": "drop",
+        "autov2": "abcdef1234",
+        "file": "juggernaut.safetensors",
+        "reason": "it is not in the catalog and the file did not say where to get it: drop the file here",
+        "role": "checkpoint"
+      },
+      {
+        "action": "drop",
+        "file": "detail.safetensors",
+        "reason": "it is not in the catalog and the file did not say where to get it: drop the file here",
+        "role": "lora"
+      }
+    ]
+  },
+  "install_id": "plan-f00f74e7583a0187",
+  "kind": "picture",
+  "models": [
+    {
+      "autov2": "abcdef1234",
+      "file": "juggernaut.safetensors",
+      "role": "checkpoint",
+      "state": "unknown"
+    },
+    {
+      "file": "detail.safetensors",
+      "role": "lora",
+      "state": "unknown"
+    }
+  ],
+  "parameters": "a castle at dusk \u003clora:detail:0.6\u003e\nNegative prompt: blurry\nSteps: 30, Sampler: DPM++ 2M, Schedule type: Karras, CFG scale: 6, Seed: 7, Size: 832x1216, Model hash: abcdef1234, Model: juggernaut, ADetailer model: face_yolov8n.pt, Hires upscale: 2, Hires upscaler: 4x-UltraSharp",
+  "report": [
+    "scheduler \"Karras\" is not applied: Veritmo has no scheduler setting",
+    "hires fix x2 with 4x-UltraSharp: approximated, the picture is made once at the size above and not redrawn at the larger one",
+    "ADetailer face_yolov8n.pt: not translated, the faces will not be redrawn"
+  ],
+  "source": "a1111",
+  "untranslated": {
+    "entries": {
+      "approximated": 1,
+      "untranslated": 2
+    },
+    "source": "a1111",
+    "unknown": [
+      {
+        "count": 1,
+        "kind": "extension",
+        "name": "ADetailer"
+      },
+      {
+        "count": 1,
+        "kind": "setting",
+        "name": "Hires fix"
+      }
+    ],
+    "version": 1
+  }
+}

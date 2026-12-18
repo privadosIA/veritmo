@@ -22,6 +22,7 @@ import (
 	"veritmo/internal/platform/edition"
 	"veritmo/internal/platform/sched"
 	"veritmo/internal/platform/settings"
+	"veritmo/internal/project/config"
 	"veritmo/internal/project/quality"
 	"veritmo/internal/server/api"
 	"veritmo/internal/video/motion"
@@ -114,6 +115,9 @@ type EnvironmentReport struct {
 	// MusicAdapters lists the installed adapters (LoRAs), one entry per file
 	// or folder, with the total size of its files.
 	MusicAdapters []AssetEntry `json:"music_adapters"`
+	// MusicEngines lists the installed files of each audio.cpp generator (ace-music, yue2 and stable-audio), by the name of the generator: each has its
+	// own folder in models/music, so none of them is in Music.
+	MusicEngines map[string][]AssetEntry `json:"music_engines"`
 	// Transcription lists the Whisper models of models/whisper (the lyrics reader).
 	Transcription []AssetEntry `json:"transcription"`
 	// Separation lists the weights of the voice separator of models/demucs (demucs.cpp, which gives the words of a song
@@ -184,6 +188,8 @@ var binarySpecs = []binarySpec{
 	{"ace-lm", false, []string{"--help"}, "bash scripts/build-acestep.sh"},
 	{"ace-synth", false, []string{"--help"}, "bash scripts/build-acestep.sh"},
 	{"ace-server", false, []string{"--help"}, "bash scripts/build-acestep.sh"},
+	// Only needed by the music generators ace-music, yue2 and stable-audio (audio.cpp).
+	{"audiocpp_cli", false, []string{"--version"}, "bash scripts/build-audiocpp.sh"},
 	// Only needed to add a source from a YouTube URL.
 	{"yt-dlp", false, []string{"--version"}, "bash scripts/get-ytdlp.sh"},
 	// Only needed to read the lyrics of a song (its model goes to models/whisper).
@@ -221,6 +227,7 @@ func (h *Handler) handleEnvironment(w http.ResponseWriter, r *http.Request) {
 		Loras:         []AssetEntry{},
 		Music:         ListAssets(filepath.Join("models", "music")),
 		MusicAdapters: ListAdapters(filepath.Join("models", "music", "adapters")),
+		MusicEngines:  h.musicEngineFiles(),
 		Transcription: ListAssets(h.host.WhisperDir()),
 		Separation:    ListAssets(filepath.Join("models", "demucs")),
 		Dictation:     h.dictationStatus(),
@@ -279,6 +286,16 @@ func (h *Handler) handleEnvironment(w http.ResponseWriter, r *http.Request) {
 	}
 
 	api.WriteJSON(w, http.StatusOK, rep)
+}
+
+// musicEngineFiles lists what is installed for each audio.cpp generator: the files of its folder (the YuE2 sidecars are in a folder of their own and are
+// not listed), empty lists when nothing is there.
+func (h *Handler) musicEngineFiles() map[string][]AssetEntry {
+	out := map[string][]AssetEntry{}
+	for _, name := range []string{config.GeneratorACEMusic, config.GeneratorYuE2, config.GeneratorStableAudio} {
+		out[name] = ListAssets(filepath.Join("models", "music", name))
+	}
+	return out
 }
 
 func (h *Handler) binaryStatuses() []BinaryStatus {
@@ -576,13 +593,40 @@ func splitRetouch(cat []modelcat.Entry, all []AssetEntry) (models, retouch []Ass
 // other people programmatic access (an API) to the model without a written agreement, which an open API is.
 const ideogramExternalNotice = "Ideogram 4.6 is installed and this server answers to other hosts (--allowed-host): its licence does not allow giving other people programmatic access (the API) to it without a written agreement; use it for yourself only."
 
+// aceMusicExternalNotice is said when ACE Music V1 Flash is installed and the server answers to names besides this machine's own: its licence (section 4.3)
+// needs a written licence from ACE Music to offer the model to others as a music generation service, which an open API for making songs is.
+const aceMusicExternalNotice = "ACE Music V1 Flash is installed and this server answers to other hosts (--allowed-host): its licence needs a separate written licence from ACE Music to offer it to other people as a music generation service (an API or a site made mainly to make music); use it for yourself, or ask ACE Music for that licence."
+
 // notices are the one-line notices of the environment report.
 func (h *Handler) notices() []string {
 	var out []string
 	if len(h.host.ExternalHosts()) > 0 && h.ideogramInstalled() {
 		out = append(out, ideogramExternalNotice)
 	}
+	if len(h.host.ExternalHosts()) > 0 && h.aceMusicInstalled() {
+		out = append(out, aceMusicExternalNotice)
+	}
 	return out
+}
+
+// aceMusicInstalled says whether the file of an ACE Music entry of the catalog is in its folder (models/music/ace-music).
+func (h *Handler) aceMusicInstalled() bool {
+	for _, e := range h.host.Catalog() {
+		if e.Family != "ace-music" || len(e.Files) == 0 {
+			continue
+		}
+		whole := true
+		for _, f := range e.Files {
+			if _, err := os.Stat(filepath.Join(h.host.AssetsRoot(), "models", "music", "ace-music", f.Name)); err != nil {
+				whole = false
+				break
+			}
+		}
+		if whole {
+			return true
+		}
+	}
+	return false
 }
 
 // ideogramInstalled says whether the files of an Ideogram entry of the catalog are in the models folder.

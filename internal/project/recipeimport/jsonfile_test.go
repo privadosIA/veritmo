@@ -57,13 +57,20 @@ func TestOpen_AWorkflowWrappedAsPromptAndABOMAreRead(t *testing.T) {
 	}
 }
 
-func TestOpen_AnEditorWorkflowSaysToSaveInAPIFormat(t *testing.T) {
-	_, err := openText(t, `{"last_node_id": 3, "nodes": [{"id": 1, "type": "KSampler", "widgets_values": [1, "fixed", 20]}], "links": [], "version": 0.4}`)
-	if !errors.Is(err, ErrEditorWorkflow) {
-		t.Fatalf("got %v", err)
+func TestOpen_AnEditorWorkflowIsConvertedAndOpenedLikeItsAPIExport(t *testing.T) {
+	editor, err := os.ReadFile(filepath.Join("..", "comfyimport", "testdata", "editor", "flat.json"))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if !strings.Contains(err.Error(), "Save (API format)") {
-		t.Fatalf("the message must say what to do: %v", err)
+	plan, err := openText(t, string(editor))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plan.Source != SourceComfyUI || plan.Again == "" || plan.Refused != "" || !strings.Contains(plan.Again, "a lighthouse at dusk") {
+		t.Fatalf("an editor workflow opens as a scene: %+v", plan)
+	}
+	if len(plan.Models) != 1 || plan.Models[0].File != "model.safetensors" {
+		t.Fatalf("models: %+v", plan.Models)
 	}
 }
 
@@ -102,8 +109,8 @@ func TestOpen_AnEditorWorkflowThatNamesModelsOffersThemToDownload(t *testing.T) 
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Source != SourceComfyUI || plan.Kind != KindWorkflow || plan.Again != "" || plan.Refused == "" || !plan.Differs {
-		t.Fatalf("an editor workflow is listed, not made again: %+v", plan)
+	if plan.Source != SourceComfyUI || plan.Again == "" || plan.Refused != "" {
+		t.Fatalf("an editor workflow is converted and offered again: %+v", plan)
 	}
 	if len(plan.Models) != 3 {
 		t.Fatalf("models: %+v", plan.Models)
@@ -116,10 +123,14 @@ func TestOpen_AnEditorWorkflowThatNamesModelsOffersThemToDownload(t *testing.T) 
 	if plan.Models[2].Role != "lora" || plan.Models[0].Role != "diffusion_model" || plan.Models[1].Role != "vae" {
 		t.Errorf("roles: %+v", plan.Models)
 	}
+	programs := 0
 	for _, n := range NeedsOf(plan) {
 		if n.Kind == "component" {
-			t.Errorf("a workflow that cannot be made again needs no program: %+v", n)
+			programs++
 		}
+	}
+	if programs != 1 {
+		t.Errorf("a workflow that is made again needs its program: %+v", NeedsOf(plan))
 	}
 }
 

@@ -48,10 +48,12 @@ type testServer struct {
 	startDownload func(DownloadSpec) (string, error)
 	whisperDir    string
 	blender       BinaryStatus
-	hidden        map[string]bool
-	preflight     func(cfg *config.Config) *LaunchError
-	started       time.Time
-	videoedit     *videoedit.Catalog
+	// animation answers CompleteAnimation (nil: a machine that leaves the project as it is).
+	animation func(cfg *config.Config) ([]string, error)
+	hidden    map[string]bool
+	preflight func(cfg *config.Config) *LaunchError
+	started   time.Time
+	videoedit *videoedit.Catalog
 	// External are the names the fake server answers to besides this machine's own.
 	External []string
 }
@@ -116,6 +118,12 @@ func (h testHost) WhisperInstalled() bool {
 	return false
 }
 func (h testHost) BlenderStatus() BinaryStatus { return h.s.blender }
+func (h testHost) CompleteAnimation(cfg *config.Config) ([]string, error) {
+	if h.s.animation != nil {
+		return h.s.animation(cfg)
+	}
+	return nil, nil
+}
 
 func newTestServerWith(t *testing.T, cfg Config) *testServer {
 	t.Helper()

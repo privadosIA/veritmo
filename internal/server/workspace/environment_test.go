@@ -345,6 +345,35 @@ func TestEnvironment_ReportsGSAPAsOptionalWithItsFixingCommand(t *testing.T) {
 	}
 }
 
+// ACE Music V1 Flash's licence needs a written licence to offer it to others as a music generation service: a server that has it installed and answers to
+// other hosts says so in the environment report, and a server with no external host (or without ACE Music) says nothing.
+func TestEnvironment_NoticeWhenACEMusicIsInstalledAndTheServerAnswersToOtherHosts(t *testing.T) {
+	s, _ := newProjectsServer(t) // models/ is in the working folder
+	s.look = func(name string) (string, error) { return "", fmt.Errorf("nope") }
+	s.envRunner = runner.NewFakeRunner()
+	s.catalog = []modelcat.Entry{{ID: "music-ace-music-flash-q8", Kind: "ace-music", Family: "ace-music", Files: []modelcat.File{{Name: "ace-music-v1-flash-q8_0.gguf", Role: "model"}}}}
+	s.External = []string{"veritmo.example.com"}
+
+	if rep := getEnvironment(t, s, ""); len(rep.Notices) != 0 {
+		t.Errorf("ACE Music is not installed: %v", rep.Notices)
+	}
+	dir := filepath.Join("models", "music", "ace-music")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "ace-music-v1-flash-q8_0.gguf"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rep := getEnvironment(t, s, "")
+	if len(rep.Notices) != 1 || !strings.Contains(rep.Notices[0], "music generation service") || !strings.Contains(rep.Notices[0], "--allowed-host") {
+		t.Errorf("installed and open to other hosts: %v", rep.Notices)
+	}
+	s.External = nil
+	if rep := getEnvironment(t, s, ""); len(rep.Notices) != 0 {
+		t.Errorf("no external host: %v", rep.Notices)
+	}
+}
+
 // Ideogram 4.6's licence does not allow programmatic access for other people: a server that has it installed and answers to other hosts says so in the
 // environment report, and a server with no external host (or without Ideogram) says nothing.
 func TestEnvironment_NoticeWhenIdeogramIsInstalledAndTheServerAnswersToOtherHosts(t *testing.T) {

@@ -57,6 +57,11 @@ const (
 	KindVideoEdit ManagedKind = "video_edit"
 	// KindModelGeneration is a project made by the 3D model generation API (a model from a prompt or a picture).
 	KindModelGeneration ManagedKind = "model_generation"
+	// KindStory is an ordinary project that has the story of a film: it is derived from its folder, never made by an API.
+	KindStory ManagedKind = "story"
+	// KindVideoclip is an ordinary project made from a song (it has a `song_source`): derived from its definition, never made by an API. A project that also
+	// has a story is a story.
+	KindVideoclip ManagedKind = "videoclip"
 	// KindMusicMotion is the project of an animation of the music mode (a piece). It is listed only with `managed=all`.
 	KindMusicMotion ManagedKind = "music_motion"
 )

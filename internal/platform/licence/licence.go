@@ -139,6 +139,12 @@ func Known(id string) (Terms, bool) {
 		return FluxDevNonCommercialTerms, true
 	case FluxNonCommercial:
 		return FluxNonCommercialTerms, true
+	case AceMusicFlashCommunity:
+		return AceMusicFlashCommunityTerms, true
+	case Yue2NonCommercial:
+		return Yue2NonCommercialTerms, true
+	case StabilityCommunity:
+		return StabilityCommunityTerms, true
 	}
 	return Terms{}, false
 }
@@ -155,4 +161,44 @@ var StabilityCommunityTerms = Terms{
 	Commercial: Conditions,
 	Summary: "Free for research and non-commercial use and for commercial use by people and organisations under US$1M of yearly revenue, " +
 		"who register with Stability AI; above that, a licence from Stability AI. Attribution is asked, and the weights need a Hugging Face account that accepted it.",
+}
+
+// AceMusicFlashCommunity is the id of the ACE Music v1 Flash Community License Agreement (TimeDomain, Inc.), and Yue2NonCommercial that of YuE2's CC BY-NC 4.0:
+// the catalog entries of the three music engines of audio.cpp (add-cpp-music-engines) are downloaded only when the request carries the person's acceptance.
+// Stable Audio 3 is under StabilityCommunity. The text of each is read in docs/MODEL_LICENCES.md.
+const (
+	AceMusicFlashCommunity = "ace-music-v1-flash-community"
+	Yue2NonCommercial      = "yue2-cc-by-nc"
+)
+
+// AceMusicFlashCommunityTerms are the terms of the ACE Music v1 Flash Community License Agreement, read from its text on 2026-12-17 (its Acceptable Use Policy
+// was revised on 2026-12-08): commercial use is free under US$500,000 of yearly revenue, offering the model to others as a music generation service needs a
+// written licence whatever the revenue (section 4.3), and a product that uses it shows "ACE Music" linked to acemusic.ai (section 3). Veritmo run on a server open
+// to other hosts is that kind of service, which is why the person is told.
+var AceMusicFlashCommunityTerms = Terms{
+	ID:         AceMusicFlashCommunity,
+	Name:       "ACE Music v1 Flash Community License Agreement",
+	URL:        "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE",
+	Commercial: Conditions,
+	Version:    "2026-12-08",
+	Summary: "Free to use, including commercially, until the yearly revenue of you and your affiliates passes US$500,000 (then tell ACE Music within 30 days and get a written licence " +
+		"within 90). Offering it to others as a music generation service (an API, or a site or app built mainly to make music from what people give it) needs a written " +
+		"licence from ACE Music whatever your revenue; music made inside a product whose main purpose is something else, or finished work delivered to a client, does not. " +
+		"A product that uses it shows the text \"ACE Music\" linked to https://acemusic.ai. Never use the model or its outputs to train another AI model.",
+	Policy: "Its Acceptable Use Policy (Exhibit A, revised 2026-12-08) bars imitating a real, identifiable singer or artist without their consent, presenting an output as " +
+		"the work of a real person, sexual content with minors, terrorism, hatred, harassment and defamation, deception in elections or public health, unlawful use of personal " +
+		"data, weapons and military use. Anyone who is given access must be bound to terms at least as protective.",
+	PolicyURL: "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE",
+}
+
+// Yue2NonCommercialTerms are the terms of YuE2-3B's weights, Creative Commons Attribution-NonCommercial 4.0 (docs/MODEL_LICENCES.md): no commercial use, with
+// attribution. The authors' separate permission that lets individual creators sell their own songs is theirs to give: Veritmo does not grant it.
+var Yue2NonCommercialTerms = Terms{
+	ID:         Yue2NonCommercial,
+	Name:       "CC BY-NC 4.0 (YuE2 weights)",
+	URL:        "https://creativecommons.org/licenses/by-nc/4.0/",
+	Commercial: No,
+	Version:    "4.0",
+	Summary: "Non-commercial only, with attribution: you may use the songs for yourself and share them, but not sell them or use them in a business. The authors of YuE2 " +
+		"give individual creators a separate permission to sell their own songs; ask them for it, Veritmo does not grant it.",
 }

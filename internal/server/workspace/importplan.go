@@ -21,8 +21,11 @@ import (
 	"sync"
 	"time"
 
+	"gopkg.in/yaml.v3"
 	"veritmo/internal/platform/licence"
 	"veritmo/internal/platform/settings"
+	"veritmo/internal/project/comfyimport"
+	"veritmo/internal/project/config"
 	"veritmo/internal/project/installplan"
 	"veritmo/internal/project/recipeimport"
 	"veritmo/internal/server/api"
@@ -49,6 +52,9 @@ type storedPlan struct {
 	plan  installplan.Plan
 	needs []installplan.Need // what the plan was made from: it is made again when the person gives an address (see applyURLs)
 	given map[string]string  // the addresses the person gave, by file name (applied over needs)
+	// again is the scenes.yaml of the opened file, and used the files the person chose an installed equivalent for (they are no longer needs of the plan)
+	again string
+	used  map[string]bool
 	at    time.Time
 }
 
@@ -58,7 +64,7 @@ type planStore struct {
 	plans map[string]*storedPlan
 }
 
-func (s *planStore) put(p installplan.Plan, needs []installplan.Need) string {
+func (s *planStore) put(p installplan.Plan, needs []installplan.Need, again string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.plans == nil {
@@ -82,7 +88,7 @@ func (s *planStore) put(p installplan.Plan, needs []installplan.Need) string {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
 	id := "plan-" + hex.EncodeToString(b[:])
-	s.plans[id] = &storedPlan{plan: p, needs: needs, at: now}
+	s.plans[id] = &storedPlan{plan: p, needs: needs, again: again, at: now}
 	return id
 }
 
@@ -110,6 +116,15 @@ func (s *planStore) replace(id string, p installplan.Plan, given map[string]stri
 	}
 }
 
+// replaceUsed keeps a plan made again after the person chose installed equivalents, with the scenes.yaml rewritten.
+func (s *planStore) replaceUsed(id string, p installplan.Plan, used map[string]bool, again string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if sp, ok := s.plans[id]; ok {
+		sp.plan, sp.used, sp.again = p, used, again
+	}
+}
+
 // componentProgram is the program on the PATH that stands for a component of the manifest; a component that is not here is taken to be installed (the
 // plan does not claim what it cannot check).
 var componentProgram = map[string]string{"sd": "sd", "acestep": "ace-server", "whisper-cli": "whisper-cli", "demucs": "demucs", "piper": "piper"}
@@ -127,6 +142,8 @@ func componentOfKind(kind string) []string {
 		return []string{"whisper-cli"}
 	case "heartmula", "diffrhythm2":
 		return []string{kind}
+	case "ace-music", "yue2", "stable-audio":
+		return []string{"audiocpp"}
 	}
 	return nil
 }
@@ -175,11 +192,12 @@ func (h *Handler) planEnv() installplan.Env {
 			fi, err := os.Stat(filepath.Join(root, filepath.FromSlash(name)))
 			return err == nil && fi.Mode().IsRegular()
 		},
-		ByHash:          (&hashIndex{root: root}).find,
-		AllowedHosts:    settings.ImportHosts(),
-		LicenceAccepted: settings.LicenceAccepted,
-		LicenceTerms:    func(id string) (licence.Terms, bool) { return LicenceTermsOf(h.host.Catalog(), id) },
-		OutsideLicence:  modelLicence,
+		ByHash:           h.findByHash,
+		CivitaiDownloads: civitaiDownloads(),
+		AllowedHosts:     settings.ImportHosts(),
+		LicenceAccepted:  settings.LicenceAccepted,
+		LicenceTerms:     func(id string) (licence.Terms, bool) { return LicenceTermsOf(h.host.Catalog(), id) },
+		OutsideLicence:   modelLicence,
 		Component: func(id string) installplan.ComponentState {
 			prog, ok := componentProgram[id]
 			if !ok {
@@ -267,7 +285,7 @@ func (x *hashIndex) find(sha string) (string, bool) {
 			got = hex.EncodeToString(h.Sum(nil))
 			hashCache.Store(key, got)
 		}
-		if strings.EqualFold(got.(string), sha) {
+		if g := got.(string); strings.EqualFold(g, sha) || len(sha) >= 8 && len(sha) < 64 && strings.HasPrefix(g, strings.ToLower(sha)) {
 			found = d.Name()
 		}
 		return nil
@@ -283,6 +301,7 @@ type importAnswer struct {
 }
 
 func (h *Handler) answerWithInstall(p *recipeimport.Plan) importAnswer {
+	h.settleAgain(p)
 	a := importAnswer{Plan: p}
 	needs := recipeimport.NeedsOf(p)
 	if len(needs) == 0 {
@@ -292,14 +311,16 @@ func (h *Handler) answerWithInstall(p *recipeimport.Plan) importAnswer {
 	a.Install = &ip
 	// a plan with nothing to install is kept too when it leaves a file to be given: the person may say where it is (POST /api/import/plan)
 	if len(ip.Install) > 0 || len(ip.Unresolved) > 0 {
-		a.InstallID = h.plans.put(ip, needs)
+		a.InstallID = h.plans.put(ip, needs, p.Again)
 	}
 	return a
 }
 
 // resolveNeeds makes the install plan of the needs of a file on this machine.
 func (h *Handler) resolveNeeds(needs []installplan.Need) installplan.Plan {
-	ip := installplan.Resolve(needs, h.planEnv())
+	env := h.planEnv()
+	ip := installplan.Resolve(needs, env)
+	h.alternativesOf(&ip, env)
 	if gpus, err := h.QueryGPUs(); err == nil {
 		vram, _ := h.host.MachineOf(h.withMeasuredSpeed(gpus))
 		ip.Verdict = planVerdict(ip, h.host.Catalog(), vram)
@@ -351,7 +372,12 @@ func (h *Handler) applyURLs(id string, urls map[string]string) (installplan.Plan
 		given[name] = addr
 		changed[name] = true
 	}
-	needs := append([]installplan.Need(nil), sp.needs...)
+	needs := make([]installplan.Need, 0, len(sp.needs))
+	for _, n := range sp.needs {
+		if !sp.used[n.File] { // the person chose an installed equivalent for it
+			needs = append(needs, n)
+		}
+	}
 	for i := range needs {
 		if addr, ok := given[needs[i].File]; ok && needs[i].Kind != installplan.KindComponent {
 			needs[i].URL = addr
@@ -423,10 +449,20 @@ func (h *Handler) handleImportPlan(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		InstallID string            `json:"install_id"`
 		URLs      map[string]string `json:"urls"`
+		// Use is the person's choice of an installed equivalent for a file the plan cannot get: {"<file name>": "<catalog id>"}, from install.unresolved[].alternatives.
+		Use map[string]string `json:"use"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, "invalid JSON body: "+err.Error())
 		return
+	}
+	var again string
+	if len(req.Use) > 0 {
+		var err error
+		if _, again, err = h.useAlternatives(req.InstallID, req.Use); err != nil {
+			writePlanError(w, err)
+			return
+		}
 	}
 	plan, skipped, err := h.applyURLs(req.InstallID, req.URLs)
 	if err != nil {
@@ -436,7 +472,11 @@ func (h *Handler) handleImportPlan(w http.ResponseWriter, r *http.Request) {
 	if skipped == nil {
 		skipped = []installplan.Skipped{}
 	}
-	api.WriteJSON(w, http.StatusOK, map[string]any{"install": plan, "install_id": req.InstallID, "skipped": skipped})
+	out := map[string]any{"install": plan, "install_id": req.InstallID, "skipped": skipped}
+	if again != "" {
+		out["again"] = again
+	}
+	api.WriteJSON(w, http.StatusOK, out)
 }
 
 // POST /api/import/install  {"install_id", "accept_licences": ["id"...], "confirm_urls": ["https://..."...], "urls"?: {"<file name>": "<address>"}, "client"?}
@@ -638,4 +678,79 @@ func moveFile(from, to string) error {
 		return err
 	}
 	return os.Rename(tmp, to)
+}
+
+// settleAgain makes Again (the scenes.yaml of an opened file) a project that can be created on this machine: the model files a ComfyUI graph names by their
+// bare names become the paths under the project's models folder (a file of the catalog where the catalog puts it, any other where a download or a drop puts it),
+// and the files of its animation engine that the graph does not name are completed from the installed entry. What the graph names stays as it names it (the
+// checkpoint and the LoRAs are needs of the install plan); the engine not being installed is said in Notes and Again keeps its paths without the completion.
+func (h *Handler) settleAgain(p *recipeimport.Plan) {
+	if p.Again == "" {
+		return
+	}
+	var cfg config.Config
+	if err := yaml.Unmarshal([]byte(p.Again), &cfg); err != nil {
+		return
+	}
+	lookup := h.modelLookup()
+	changed := settleModelPaths(&cfg, lookup)
+	if p.Kind == comfyimport.KindClip {
+		notes, err := h.host.CompleteAnimation(&cfg)
+		if err != nil {
+			p.Notes = append(p.Notes, err.Error())
+		} else if len(notes) > 0 {
+			p.Notes = append(p.Notes, notes...)
+			changed = true
+		}
+	}
+	if !changed {
+		return
+	}
+	if raw, err := yaml.Marshal(&cfg); err == nil {
+		p.Again = string(raw)
+	}
+}
+
+// settleModelPaths gives the model files of cfg that are bare names the path they have on this machine; it says whether it changed any.
+func settleModelPaths(cfg *config.Config, lookup recipeimport.Lookup) bool {
+	changed := false
+	fix := func(f *string, lora bool) {
+		if *f == "" || strings.Contains(*f, "/") {
+			return
+		}
+		switch info := lookup(*f); {
+		case info.Path != "":
+			*f = "models/" + info.Path
+		case lora:
+			*f = "models/loras/" + *f
+		default:
+			*f = "models/" + *f
+		}
+		changed = true
+	}
+	loras := func(list []config.LoRA) {
+		for i := range list {
+			fix(&list[i].File, true)
+		}
+	}
+	d := &cfg.Defaults
+	fix(&d.Model, false)
+	if ms := d.ModelSet; ms != nil {
+		for _, f := range []*string{&ms.DiffusionModel, &ms.LLM, &ms.VAE, &ms.ClipL, &ms.T5XXL, &ms.LLMVision} {
+			fix(f, false)
+		}
+	}
+	loras(d.LoRAs)
+	if a := d.Animate; a != nil {
+		for _, f := range []*string{&a.DiffusionModel, &a.HighNoiseDiffusionModel, &a.T5XXL, &a.VAE, &a.LLM, &a.AudioVAE, &a.Connectors, &a.Checkpoint, &a.MotionModule} {
+			fix(f, false)
+		}
+		fix(&a.LoRA, true)
+		loras(a.LoRAs)
+	}
+	for i := range cfg.Scenes {
+		fix(&cfg.Scenes[i].Lora, true)
+		loras(cfg.Scenes[i].LoRAs)
+	}
+	return changed
 }

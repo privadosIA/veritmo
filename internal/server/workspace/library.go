@@ -60,7 +60,9 @@ type librarySong struct {
 	File         string  `json:"file"`
 	Cover        string  `json:"cover,omitempty"`
 	Favorite     bool    `json:"favorite,omitempty"`
-	// Generator is what made the song: "ace-step", "heartmula" or "diffrhythm2" (read from the synthesis model the manifest records).
+	// Best marks the best take of a track with several variants: the one a mix clip or a song source with no variant plays.
+	Best bool `json:"best,omitempty"`
+	// Generator is what made the song: "ace-step", "heartmula", "diffrhythm2", "ace-music", "yue2" or "stable-audio" (read from the synthesis model the manifest records).
 	// It is empty for a song the person brought (Origin "own"): no engine or model is attributed to it.
 	Generator string `json:"generator"`
 	// Origin is "own" for a song the person brought and copied into the project (a track with own_song); absent for a generated one.
@@ -167,8 +169,12 @@ func songsOf(id, dir string, cfg *config.Config, client string) []songSource {
 		favorite[libraryKey(id, f.Track, f.Seed)] = true
 	}
 	inProject := map[string]bool{}
+	bestOf := map[string]int{} // the 0-based best take of each track that has several
 	for _, t := range cfg.Tracks {
 		inProject[t.ID] = true
+		if t.EffectiveVariants() > 1 {
+			bestOf[t.ID] = t.BestVariant() - 1
+		}
 	}
 	createdAt, _ := time.Parse(time.RFC3339, m.GeneratedAt)
 	var out []songSource
@@ -190,6 +196,8 @@ func songsOf(id, dir string, cfg *config.Config, client string) []songSource {
 			title = e.TrackID
 		}
 		key := libraryKey(id, e.TrackID, e.EffectiveSeed)
+		best, several := bestOf[e.TrackID]
+		isBest := several && best == e.Variant
 		generator, lyrics := songGenerator(e.SynthModel), e.LyricsSung
 		if e.Origin == "own" {
 			generator = ""             // nothing generated it: no engine is named
@@ -198,7 +206,7 @@ func songsOf(id, dir string, cfg *config.Config, client string) []songSource {
 		out = append(out, songSource{path: filepath.Join(dir, e.File), createdAt: createdAt, song: librarySong{
 			Key: key, Project: id, TrackID: e.TrackID, Variant: e.Variant, Seed: e.EffectiveSeed, Title: title,
 			Caption: e.Caption, Lyrics: lyrics, Instrumental: e.Instrumental, BPM: e.BPM, KeyScale: e.KeyScale,
-			Language: e.VocalLanguage, Seconds: e.AudioSeconds, File: e.File, Cover: cover, Favorite: favorite[key], Generator: generator, Origin: e.Origin,
+			Language: e.VocalLanguage, Seconds: e.AudioSeconds, File: e.File, Cover: cover, Favorite: favorite[key], Best: isBest, Generator: generator, Origin: e.Origin,
 			GeneratedAt: m.GeneratedAt, Client: client,
 		}})
 	}
@@ -227,6 +235,9 @@ func songGenerator(synthModel string) string {
 		return config.GeneratorHeartMuLa
 	case music.DiffRhythm2SynthModel:
 		return config.GeneratorDiffRhythm2
+	}
+	if family := music.AudioCppFamily(synthModel); family != "" { // the audio.cpp generators record "<folder>/<file>"
+		return family
 	}
 	return "ace-step"
 }

@@ -287,6 +287,8 @@ func musicBinaries(cfg *config.Config, only string, bins []string, server bool) 
 	case mixOnly:
 	case !tracksNeedEngine(cfg, only):
 		out = []string{export.FFmpegBinary, "ffprobe"} // songs the person brought are copied and measured: no engine program
+	case cfg.Defaults.Music.UsesAudioCpp():
+		out = append(slices.DeleteFunc(slices.Clone(bins), func(b string) bool { return b == music.BinarySynth }), music.BinaryAudioCpp) // audiocpp_cli replaces ace-synth; there is no language model
 	case server:
 		out = []string{music.BinaryServer} // one program replaces ace-lm and ace-synth
 	default:
@@ -589,12 +591,7 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 	// animate: the card) and finish (the clip, ffmpeg on the CPU, and the manifest). One after another they are the
 	// sequential pipeline; with the overlap option the CPU stages of other scenes run while the card works.
 	prepare := func(ctx context.Context, idx int, scene config.Scene) (*videoJob, error) {
-		audioHash := cache.AudioHash(cache.AudioParams{
-			Text:    scene.TTSText,
-			Speed:   scene.Speed,
-			Voice:   cfg.VoiceFor(scene),
-			Speaker: cfg.SpeakerFor(scene),
-		})
+		audioHash := SceneAudioHash(cfg, scene)
 		// The pages of a motion graphic or an overlay are written first (the model is asked only for
 		// the ones the project does not have yet): their content is part of the cache keys.
 		if _, err := mo.ensureMotionPages(ctx, cfg, scene, base, width, height, emitter); err != nil {
@@ -660,7 +657,12 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 				// Synthesize creates the output file itself (a Go-side
 				// write), so it gets the project-resolved path; the event
 				// artifact and manifest keep the project-relative one.
-				if err := tts.SynthesizeSpeaker(ctx, synthRunner, scene.TTSText, scene.Speed, cfg.VoiceFor(scene), cfg.SpeakerFor(scene), joinDir(base, wavPath)); err != nil {
+				if scene.HasLines() {
+					// a scene spoken by lines of dialogue: each line with its voice, laid one after another (see lines.go)
+					if _, _, err := synthesizeLines(ctx, cfg, scene, synthRunner, execRunner, ffmpegRunner, store, emitter, base, tmpDir, wavPath, force); err != nil {
+						return nil, st.fail(scene.ID, fmt.Sprintf("tts failed: %v", err))
+					}
+				} else if err := tts.SynthesizeSpeaker(ctx, synthRunner, scene.TTSText, scene.Speed, cfg.VoiceFor(scene), cfg.SpeakerFor(scene), joinDir(base, wavPath)); err != nil {
 					return nil, st.fail(scene.ID, fmt.Sprintf("tts failed: %v", err))
 				}
 				emitter.PhaseEnd(scene.ID, "tts", wavPath)

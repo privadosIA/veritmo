@@ -67,6 +67,8 @@ type Client struct {
 	HTTP    *http.Client
 	// Service is the name of the generator in messages ("HeartMuLa"); empty says "music".
 	Service string
+	// ReadyOnAnswer says that a service which answers GET /health is ready (it has no "ready" in its answer).
+	ReadyOnAnswer bool
 }
 
 // NewClient returns a client of the service of a generator for an address: a host:port or a URL.
@@ -170,6 +172,9 @@ func (c *Client) Call(ctx context.Context, method, path string, body, out any, l
 func (c *Client) Health(ctx context.Context) (Health, error) {
 	var h Health
 	_, err := c.json(ctx, http.MethodGet, "/health", nil, &h, 3*time.Second)
+	if err == nil && c.ReadyOnAnswer {
+		h.Ready = true
+	}
 	return h, err
 }
 

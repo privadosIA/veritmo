@@ -200,3 +200,48 @@ func TestLicenceAccept_NeedsTheLicenceIDInTheBodyAndKnowsOnlyTheCatalogLicences(
 		t.Error("an id the catalog does not ask for is never recorded")
 	}
 }
+
+// The three music engines of audio.cpp are never preselected: ACE Music V1 Flash (a community licence with a revenue threshold and a rule against offering it
+// as a music service), YuE2 (non-commercial) and Stable Audio 3 (the Stability AI Community License) each need the person's explicit acceptance, which carries
+// the version of the text; the server never gives it.
+func TestLicenceGate_TheMusicEnginesOfAudioCppAskForAnAcceptanceEach(t *testing.T) {
+	isolateSettings(t)
+	s := newDLServer(t)
+	want := map[string]struct{ licence, commercial string }{
+		"music-ace-music-flash-q8":         {"ace-music-v1-flash-community", "conditions"},
+		"music-ace-music-flash-q4":         {"ace-music-v1-flash-community", "conditions"},
+		"music-yue2-3b-q8":                 {"yue2-cc-by-nc", "no"},
+		"music-stable-audio-3-small-music": {"stability-community", "conditions"},
+		"music-stable-audio-3-small-sfx":   {"stability-community", "conditions"},
+		"music-stable-audio-3-medium":      {"stability-community", "conditions"},
+	}
+	for id, w := range want {
+		e := catalogEntryByID(t, id)
+		if e.LicenceID != w.licence || e.Commercial != w.commercial || e.Licence == nil || e.Licence.ID != w.licence || e.Licence.URL == "" || e.Licence.Summary == "" {
+			t.Errorf("%s: licence %q commercial %q terms %+v", id, e.LicenceID, e.Commercial, e.Licence)
+			continue
+		}
+		rec := call(s.Handler(), "POST", "/api/downloads", `{"id":"`+id+`"}`)
+		var out api.APIError
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || rec.Code != http.StatusBadRequest || out.Error.Reason != ReasonLicenceAcceptanceRequired {
+			t.Errorf("%s without the acceptance: %d %s", id, rec.Code, rec.Body)
+		}
+		if settings.LicenceAccepted(w.licence) {
+			t.Errorf("%s: a refused request must not record an acceptance", id)
+		}
+	}
+	ace := catalogEntryByID(t, "music-ace-music-flash-q8")
+	if ace.Licence.Version != "2026-12-08" || !strings.Contains(ace.Licence.Summary, "500,000") || !strings.Contains(ace.Licence.Summary, "music generation service") || ace.Licence.Policy == "" {
+		t.Errorf("ACE Music's terms carry the threshold, the service rule and the policy: %+v", ace.Licence)
+	}
+	yue := catalogEntryByID(t, "music-yue2-3b-q8")
+	if !strings.Contains(yue.CommercialNote, "CC BY-NC 4.0") {
+		t.Errorf("YuE2 is marked non-commercial: %+v", yue)
+	}
+	if derr := s.mHandler.licenceGate(downloadRequest{ID: "music-ace-music-flash-q8", AcceptLicence: "ace-music-v1-flash-community", Client: "model-studio"}); derr != nil {
+		t.Fatalf("refused with the acceptance: %+v", derr)
+	}
+	if !settings.LicenceAccepted("ace-music-v1-flash-community") || settings.LicenceAccepted("yue2-cc-by-nc") {
+		t.Error("only the licence that was sent is recorded")
+	}
+}

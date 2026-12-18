@@ -57,5 +57,17 @@
     "scheduler \"karras\" is not applied: Veritmo has no scheduler setting",
     "LoRA detail.safetensors: clip strength 1 differs from the model strength and is not applied"
   ],
+  "entries": [
+    {
+      "part": "scheduler \"karras\" is not applied",
+      "effect": "Veritmo has no scheduler setting",
+      "kind": "untranslated"
+    },
+    {
+      "part": "LoRA detail.safetensors",
+      "effect": "clip strength 1 differs from the model strength and is not applied",
+      "kind": "untranslated"
+    }
+  ],
   "differs": false
 }

@@ -36,5 +36,12 @@
   "report": [
     "scheduler \"normal\" is not applied: Veritmo has no scheduler setting"
   ],
+  "entries": [
+    {
+      "part": "scheduler \"normal\" is not applied",
+      "effect": "Veritmo has no scheduler setting",
+      "kind": "untranslated"
+    }
+  ],
   "differs": false
 }

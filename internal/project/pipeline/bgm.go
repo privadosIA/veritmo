@@ -134,7 +134,7 @@ func generateBGM(ctx context.Context, cfg *config.Config, emitter *events.Emitte
 	if err != nil {
 		return "", fail0(emitter, fmt.Sprintf("bgm failed: %v", err))
 	}
-	sp, err := SynthParamsOf(ws, adaptersDir, track, req, body, synthModel, vae)
+	sp, err := SynthParamsOf(ws, adaptersDir, track, req, body, synthModel, vae, nil)
 	if err != nil {
 		return "", fail0(emitter, fmt.Sprintf("bgm failed: %v", err))
 	}

@@ -19,6 +19,7 @@ import (
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/comfyimport"
 	"veritmo/internal/project/config"
+	"veritmo/internal/project/generatorimport"
 	"veritmo/internal/project/recipe"
 )
 
@@ -32,10 +33,13 @@ const (
 	StateLicence = "licence"
 )
 
-// The sources of a recipe: SourceVeritmo (a file Veritmo made) and SourceComfyUI (a graph of ComfyUI).
+// The sources of a recipe: SourceVeritmo (a file Veritmo made), SourceComfyUI (a graph of ComfyUI) and the generators whose text is read into a scene.
 const (
-	SourceVeritmo = "veritmo"
-	SourceComfyUI = "comfyui"
+	SourceVeritmo  = "veritmo"
+	SourceComfyUI  = "comfyui"
+	SourceA1111    = generatorimport.SourceA1111
+	SourceSwarmUI  = generatorimport.SourceSwarmUI
+	SourceInvokeAI = generatorimport.SourceInvokeAI
 )
 
 // ErrNoRecipe says the file carries nothing to open.
@@ -67,6 +71,14 @@ type Model struct {
 	Name      string `json:"name,omitempty"`
 	Licence   string `json:"licence,omitempty"`
 	SHA256    string `json:"sha256,omitempty"`
+	// AutoV2 (the first 10 hex characters of the SHA-256), ShortHash (another prefix) and CivitaiVersionID are what the file gave to find the model by when its
+	// name is not the installed file's.
+	AutoV2           string `json:"autov2,omitempty"`
+	ShortHash        string `json:"short_hash,omitempty"`
+	CivitaiVersionID int64  `json:"civitai_version_id,omitempty"`
+	// InstalledAs is the installed file the model was found as, and MatchedBy how: "name", "sha256", "autov2" or "short_hash".
+	InstalledAs string `json:"installed_as,omitempty"`
+	MatchedBy   string `json:"matched_by,omitempty"`
 	// URL is the address a ComfyUI workflow says the file can be had at (a proposal: it is never followed by itself, see package installplan).
 	URL string `json:"url,omitempty"`
 }
@@ -112,6 +124,10 @@ type Plan struct {
 	// Sources are what the file was made on that nobody can download (a song the person brought).
 	Sources []Source `json:"sources,omitempty"`
 	Report  []string `json:"report,omitempty"`
+	// Entries is the report read as data: the part, what it was, what the result lacks, and whether it was left out, approximated or asked of the person.
+	Entries []comfyimport.ReportEntry `json:"entries,omitempty"`
+	// Untranslated is the redacted file the person can save and send about what was not translated; it holds no prompt, name or path.
+	Untranslated *Untranslated `json:"untranslated,omitempty"`
 	// Differs says that what is offered is not exactly what made the file (a graph with parts that were not translated, a picture it started from).
 	Differs bool `json:"differs"`
 	// Again is what makes the item again: a scenes.yaml. It is empty when the item is refused, and Refused says why.
@@ -119,18 +135,34 @@ type Plan struct {
 	Refused string `json:"refused,omitempty"`
 	// Dataset is the text of the dataset to import to use the item as an entry: the file's own layer, or the entry written from its settings.
 	Dataset string `json:"dataset,omitempty"`
+	// Notes are what the server did to Again for this machine (the files of the animation engine it filled, or that the engine is not installed); the
+	// importer itself writes none.
+	Notes []string `json:"notes,omitempty"`
 }
 
 // FromBlob builds the plan of what a file carries. The lookup says what this server has of the models; nil treats every model as unknown.
-func FromBlob(b recipe.Blob, lookup Lookup) (*Plan, error) {
+func FromBlob(b recipe.Blob, lookup Lookup, opts ...Option) (*Plan, error) {
 	if lookup == nil {
 		lookup = func(string) Info { return Info{} }
 	}
+	o := optionsOf(opts)
 	switch {
 	case b.Recipe != "":
 		return fromRecipe(b, lookup)
 	case b.Comfy != "":
-		return fromComfy(b, lookup)
+		return fromComfy(b, lookup, o)
+	case b.Invoke != "":
+		if res, err := generatorimport.FromInvokeAI(b.Invoke, b.InvokeGraph); err == nil {
+			return fromGenerator(res, b.Invoke, lookup, o)
+		}
+	case generatorimport.IsSwarmUI(b.Parameters):
+		if res, err := generatorimport.FromSwarmUI(b.Parameters); err == nil {
+			return fromGenerator(res, b.Parameters, lookup, o)
+		}
+	case generatorimport.IsA1111(b.Parameters):
+		if res, err := generatorimport.FromA1111(b.Parameters); err == nil {
+			return fromGenerator(res, b.Parameters, lookup, o)
+		}
 	}
 	return nil, ErrNoRecipe
 }
@@ -448,32 +480,61 @@ func datasetOf(cfg *config.Config) string {
 	return string(raw)
 }
 
-func fromComfy(b recipe.Blob, lookup Lookup) (*Plan, error) {
+func fromComfy(b recipe.Blob, lookup Lookup, o options) (*Plan, error) {
 	res, err := comfyimport.Translate([]byte(b.Comfy))
 	if err != nil {
 		return nil, fmt.Errorf("the ComfyUI graph in the file cannot be read: %w", err)
 	}
-	p := &Plan{Source: SourceComfyUI, Kind: res.Kind, Report: res.Report, Differs: res.Differs}
+	return planOfResult(SourceComfyUI, res, b.Workflow, "comfy-again", lookup, o)
+}
+
+// fromGenerator is the plan of a picture made by A1111, Forge, SD.Next, SwarmUI or InvokeAI: its text read into a scene. parameters is the text itself, kept in
+// the plan.
+func fromGenerator(g *generatorimport.Result, parameters string, lookup Lookup, o options) (*Plan, error) {
+	p, err := planOfResult(g.Source, &g.Result, "", g.Source+"-again", lookup, o)
+	if err != nil {
+		return nil, err
+	}
+	p.Parameters = parameters
+	return p, nil
+}
+
+// planOfResult builds the plan of a translated graph or text: the models it names (found by name, hash or catalog), the pictures it needs, its report and the
+// scenes.yaml that makes it again. workflow is the editor graph, when there is one, whose models carry addresses.
+func planOfResult(source string, res *comfyimport.Result, workflow, project string, lookup Lookup, o options) (*Plan, error) {
+	if o.matcher != nil {
+		matchModels(res, lookup, o.matcher)
+	}
+	p := &Plan{Source: source, Kind: res.Kind, Report: res.Report, Entries: append([]comfyimport.ReportEntry(nil), res.Entries...), Differs: res.Differs}
 	for _, in := range res.Inputs {
 		p.Inputs = append(p.Inputs, Input{Role: in.Role, Name: in.Name})
 	}
 	r := &recipe.Recipe{}
 	for _, m := range res.Models {
 		if m.Role == comfyimport.RoleLoRA {
-			r.LoRAs = append(r.LoRAs, recipe.LoRA{File: m.File})
+			r.LoRAs = append(r.LoRAs, recipe.LoRA{File: m.File, SHA256: m.SHA256})
 			continue
 		}
-		r.Files = append(r.Files, recipe.File{File: m.File, Role: m.Role})
+		r.Files = append(r.Files, recipe.File{File: m.File, Role: m.Role, SHA256: m.SHA256})
 	}
 	p.Models = modelsOf(r, lookup)
 	urls := map[string]string{}
-	for _, u := range comfyimport.ModelURLs([]byte(b.Workflow)) {
+	for _, u := range comfyimport.ModelURLs([]byte(workflow)) {
 		urls[u.Name] = u.URL
 	}
 	for i := range p.Models {
 		p.Models[i].URL = urls[p.Models[i].File]
+		for _, ref := range res.Models {
+			if ref.File == p.Models[i].File {
+				p.Models[i].AutoV2, p.Models[i].ShortHash, p.Models[i].CivitaiVersionID = ref.AutoV2, ref.ShortHash, ref.CivitaiVersionID
+				if ref.Matched != "" {
+					p.Models[i].InstalledAs, p.Models[i].MatchedBy = ref.File, ref.Matched
+					p.Models[i].State = StatePresent
+				}
+			}
+		}
 	}
-	cfg := &config.Config{Project: "comfy-again", Defaults: res.Defaults}
+	cfg := &config.Config{Project: project, Defaults: res.Defaults}
 	sc := res.Scene
 	if sc.ID == "" {
 		sc.ID = "scene-1"
@@ -489,12 +550,21 @@ func fromComfy(b recipe.Blob, lookup Lookup) (*Plan, error) {
 	p.Dataset = datasetOf(cfg)
 	if reason := licenceRefusal(p.Models); reason != "" {
 		p.Refused = reason
+		p.Untranslated = untranslatedOf(source, res, p.Entries)
 		return p, nil
 	}
 	if len(p.Inputs) > 0 {
 		p.Differs = true
-		p.Report = append(p.Report, "the graph used pictures the file does not carry: give them to the scene as its images")
+		line := "the file was made from pictures it does not carry: give them to the scene as its images"
+		if source == SourceComfyUI {
+			line = "the graph used pictures the file does not carry: give them to the scene as its images"
+		}
+		p.Report = append(p.Report, line)
+		if e, ok := comfyimport.Classify(line, true); ok {
+			p.Entries = append(p.Entries, e)
+		}
 	}
+	p.Untranslated = untranslatedOf(source, res, p.Entries)
 	raw, err := yaml.Marshal(cfg)
 	if err != nil {
 		return nil, err
@@ -505,16 +575,16 @@ func fromComfy(b recipe.Blob, lookup Lookup) (*Plan, error) {
 
 // Open reads a file that can carry a recipe (a PNG, a WebP, a video, a song, a GLB, or a ComfyUI workflow in JSON; by its content, not its name) and builds the plan of what it carries. The
 // runner is the one that runs ffprobe for a video. A file of another kind is recipe.ErrNotACarrier.
-func Open(ctx context.Context, r runner.CommandRunner, file string, lookup Lookup) (*Plan, error) {
+func Open(ctx context.Context, r runner.CommandRunner, file string, lookup Lookup, opts ...Option) (*Plan, error) {
 	// A ComfyUI workflow saved as .json has no signature: it is read by its first character and, if it is a graph, translated like the one in a picture.
 	if text, isJSON, err := readJSONText(file); err != nil {
 		return nil, err
 	} else if isJSON {
-		return fromJSON(text, lookup)
+		return fromJSON(text, lookup, opts...)
 	}
 	b, err := recipe.ReadFile(ctx, r, file)
 	if err != nil {
 		return nil, err
 	}
-	return FromBlob(b, lookup)
+	return FromBlob(b, lookup, opts...)
 }

@@ -232,6 +232,9 @@ func (h wsHost) BlenderStatus() workspace.BinaryStatus {
 	return h.s.Blender()
 }
 
+// CompleteAnimation is what the real server does with the generation family; this stack has none, so a project is left as it is.
+func (h wsHost) CompleteAnimation(*config.Config) ([]string, error) { return nil, nil }
+
 type modelsHost struct{ s *Stack }
 
 func (h modelsHost) AssetsRoot() string                { return h.s.AssetsRoot }

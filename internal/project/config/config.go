@@ -557,6 +557,8 @@ type Scene struct {
 	Seed           *int    `yaml:"seed" json:"seed,omitempty"`
 	TTSText        string  `yaml:"tts_text" json:"tts_text"`
 	Speed          float64 `yaml:"speed" json:"speed"`
+	// Lines are the lines of dialogue of the scene, each with its own voice (see SceneLine): a scene is spoken by them or by tts_text, not both.
+	Lines []SceneLine `yaml:"lines,omitempty" json:"lines,omitempty"`
 	// Voice is the Piper voice that narrates this scene; empty means defaults.voice.
 	Voice string `yaml:"voice,omitempty" json:"voice,omitempty"`
 	// Speaker is the speaker of the voice that narrates the scene when that model holds several.
@@ -657,6 +659,7 @@ type Scene struct {
 	// Lipsync re-syncs the mouth of the scene's finished clip to the voice of the song at the scene's place in it (the soundtrack's file, with its vocal stem
 	// made by demucs). It is EXPERIMENTAL and its result is poor (see internal/video/lipsync Warning), so it is off unless asked for. The scene keeps its clip
 	// when the service cannot do it. It needs a scene that is a picture, an animation or an own clip with a face: not a layer, a motion graphic or a 3D scene.
+	// A scene with `lines` syncs to its own dialogue instead (the scene's audio, from its start), and only when one person speaks.
 	Lipsync bool `yaml:"lipsync,omitempty" json:"lipsync,omitempty"`
 }
 
@@ -1036,12 +1039,18 @@ type Music struct {
 	KeepLoaded *bool  `yaml:"keep_loaded,omitempty" json:"keep_loaded,omitempty"`
 	// Generator is what makes the songs: "ace-step" (default, the programs above), "heartmula" (the optional
 	// HeartMuLa service, much better and about ten times slower; see internal/music/heartmula) or "diffrhythm2" (the
-	// optional DiffRhythm2 service: English lyrics only, no instrumentals; see internal/music/diffrhythm2).
+	// optional DiffRhythm2 service: English lyrics only, no instrumentals; see internal/music/diffrhythm2), or one of the
+	// generators that run on audio.cpp: "ace-music" (ACE Music V1 Flash), "yue2" (YuE2-3B, with its ABC score) or
+	// "stable-audio" (Stable Audio 3: music, loops and sound effects).
 	Generator string `yaml:"generator,omitempty" json:"generator,omitempty"`
 	// DR2CfgStrength and DR2Steps are the guidance and the sampling steps of the diffrhythm2 generator (the
 	// model's own 2.0 and 16 when unset); no other generator reads them.
 	DR2CfgStrength *float64 `yaml:"dr2_cfg_strength,omitempty" json:"dr2_cfg_strength,omitempty"`
 	DR2Steps       *int     `yaml:"dr2_steps,omitempty" json:"dr2_steps,omitempty"`
+	// Cot is how the yue2 generator plans its song: "full" (default; it writes the ABC score first and saves it beside the song), "melody" or "off".
+	// Kind is what the stable-audio generator makes: "music" (default) or "sfx" (sound effects). No other generator reads them.
+	Cot  string `yaml:"cot,omitempty" json:"cot,omitempty"`
+	Kind string `yaml:"kind,omitempty" json:"kind,omitempty"`
 	// Artist is written in the tags of every mp3 (the project's name when unset).
 	Artist string `yaml:"artist,omitempty" json:"artist,omitempty"`
 	// Cover is how the songs get their cover picture: "" or "off" none, "auto" one made
@@ -1248,7 +1257,11 @@ type Track struct {
 	Vocals          string   `yaml:"vocals,omitempty" json:"vocals,omitempty"`
 	Seed            *int     `yaml:"seed,omitempty" json:"seed,omitempty"`
 	Variants        *int     `yaml:"variants,omitempty" json:"variants,omitempty"`
-	UseLM           *bool    `yaml:"use_lm,omitempty" json:"use_lm,omitempty"`
+	// Best is the take (1-based, like a clip's variant) that is the best of the variants: what a mix clip or a song source with no variant takes, and the one
+	// the lists mark. Keep makes a run make only that one: the others were deleted on purpose, and they keep their numbers so nothing that named one is renamed.
+	Best  *int  `yaml:"best,omitempty" json:"best,omitempty"`
+	Keep  bool  `yaml:"keep,omitempty" json:"keep,omitempty"`
+	UseLM *bool `yaml:"use_lm,omitempty" json:"use_lm,omitempty"`
 	// Title is written in the tags of the song (the id, spaced, when unset).
 	Title string `yaml:"title,omitempty" json:"title,omitempty"`
 	// Cover overrides the project's: "off" for no cover, or a picture in sources/ to use as it is.
@@ -1257,7 +1270,7 @@ type Track struct {
 	Adapter      string   `yaml:"adapter,omitempty" json:"adapter,omitempty"`
 	AdapterScale *float64 `yaml:"adapter_scale,omitempty" json:"adapter_scale,omitempty"`
 	// Task turns the track into a transformation of an existing song, named by
-	// Source (a file in the project's sources folder). The other fields belong
+	// Source (a file in the project's sources folder, "song:<track>[/<variant>]" or "mix:<id>"). The other fields belong
 	// to one task each.
 	Task string `yaml:"task,omitempty" json:"task,omitempty"`
 	// Reference is a file in the sources folder whose sound a new song takes
@@ -1268,6 +1281,9 @@ type Track struct {
 	RepaintStart  *float64 `yaml:"repaint_start,omitempty" json:"repaint_start,omitempty"`
 	RepaintEnd    *float64 `yaml:"repaint_end,omitempty" json:"repaint_end,omitempty"`
 	Stem          string   `yaml:"stem,omitempty" json:"stem,omitempty"`
+	// Part is what an add track plays (one of MusicStems) and Parts what a complete track adds round its sketch.
+	Part  string   `yaml:"part,omitempty" json:"part,omitempty"`
+	Parts []string `yaml:"parts,omitempty" json:"parts,omitempty"`
 	// Tags are the style words of the HeartMuLa generator ("piano,happy"); empty, they can be derived from
 	// the prompt with the assistant. ACE-Step does not use them.
 	Tags Tags `yaml:"tags,omitempty" json:"tags,omitempty"`
@@ -1356,6 +1372,10 @@ const (
 	TaskCoverNoFSQ = "cover-nofsq"
 	TaskRepaint    = "repaint"
 	TaskExtract    = "extract"
+	// TaskAdd lays one new part (drums, bass, ...) over a song and TaskComplete builds a whole band round a sketch: the engine's lego
+	// and complete tasks, named for what a person asks for.
+	TaskAdd        = "add"
+	TaskComplete   = "complete"
 	SourcesSubdir  = "sources"
 	MaxSourceBytes = 256 << 20
 )
@@ -1455,6 +1475,17 @@ func (c *Config) CoverMode(t Track) string {
 	return CoverOff
 }
 
+// BestVariant is the 1-based variant that is the best take: the one marked, else the first.
+func (t Track) BestVariant() int {
+	if t.Best == nil {
+		return 1
+	}
+	return *t.Best
+}
+
+// Wants reports whether a run makes the variant i (0-based): all of them, unless the track keeps only its best take.
+func (t Track) Wants(i int) bool { return !t.Keep || i == t.BestVariant()-1 }
+
 // EffectiveVariants returns the variant count, defaulting to 1.
 func (t Track) EffectiveVariants() int {
 	if t.Variants == nil {
@@ -1473,7 +1504,7 @@ func (t Track) ResolvedSeed() int64 {
 
 // UsesLM reports whether any track runs the language model.
 func (c *Config) UsesLM() bool {
-	if c.Defaults.Music.UsesService() {
+	if c.Defaults.Music.OwnsWeights() {
 		return false // these generators write the song themselves: no ACE-Step language model
 	}
 	for _, t := range c.Tracks {
@@ -1874,9 +1905,10 @@ func (c *Config) validate(statBase string) error {
 			errs = append(errs, c.validateMotionGraphics(s)...)
 			errs = append(errs, c.validateSceneBlender(s, statPath)...)
 			errs = append(errs, c.validateInitImage(s, statPath)...)
-			if s.TTSText == "" && !s.IsSilent() {
+			if s.TTSText == "" && !s.IsSilent() && !s.HasLines() {
 				errs = append(errs, fmt.Errorf("config: scene %q has an empty tts_text", s.ID))
 			}
+			errs = append(errs, c.validateSceneLines(s, statPath)...)
 			if s.Variants != nil && *s.Variants != 1 {
 				c.warn("scene %q: variants has no effect in video mode (only one still feeds the clip)", s.ID)
 			}
@@ -2240,9 +2272,25 @@ func (c *Config) validateMusic(statPath func(string) string) []error {
 			errs = append(errs, fmt.Errorf("config: defaults.music.output_format %q is invalid: must be %q or %q", m.OutputFormat, MusicFormatMP3, MusicFormatWAV))
 		}
 		switch m.ResolvedGenerator() {
-		case GeneratorACEStep, GeneratorHeartMuLa, GeneratorDiffRhythm2:
+		case GeneratorACEStep, GeneratorHeartMuLa, GeneratorDiffRhythm2, GeneratorACEMusic, GeneratorYuE2, GeneratorStableAudio:
 		default:
-			errs = append(errs, fmt.Errorf("config: defaults.music.generator %q is invalid: must be %q, %q or %q", m.Generator, GeneratorACEStep, GeneratorHeartMuLa, GeneratorDiffRhythm2))
+			errs = append(errs, fmt.Errorf("config: defaults.music.generator %q is invalid: must be %q, %q, %q, %q, %q or %q", m.Generator, GeneratorACEStep, GeneratorHeartMuLa, GeneratorDiffRhythm2, GeneratorACEMusic, GeneratorYuE2, GeneratorStableAudio))
+		}
+		switch m.ResolvedCot() {
+		case YuE2CotFull, YuE2CotMelody, YuE2CotOff:
+		default:
+			errs = append(errs, fmt.Errorf("config: defaults.music.cot %q is invalid: must be %q, %q or %q", m.Cot, YuE2CotFull, YuE2CotMelody, YuE2CotOff))
+		}
+		switch m.ResolvedKind() {
+		case StableAudioMusic, StableAudioSFX:
+		default:
+			errs = append(errs, fmt.Errorf("config: defaults.music.kind %q is invalid: must be %q or %q", m.Kind, StableAudioMusic, StableAudioSFX))
+		}
+		if m.Cot != "" && !m.UsesYuE2() {
+			c.warn("defaults.music.cot only applies to the %s generator", GeneratorYuE2)
+		}
+		if m.Kind != "" && !m.UsesStableAudio() {
+			c.warn("defaults.music.kind only applies to the %s generator", GeneratorStableAudio)
 		}
 		if m.DR2CfgStrength != nil && (*m.DR2CfgStrength < 0.5 || *m.DR2CfgStrength > 10) {
 			errs = append(errs, fmt.Errorf("config: defaults.music.dr2_cfg_strength must be between 0.5 and 10, got %v", *m.DR2CfgStrength))
@@ -2340,8 +2388,10 @@ func (c *Config) validateMusic(statPath func(string) string) []error {
 			continue // nothing is generated for it: no task, no engine rules
 		}
 		errs = append(errs, c.validateTask(t, statPath)...)
+		errs = append(errs, validateBest(t)...)
 		errs = append(errs, c.validateHeartMuLaTrack(t)...)
 		errs = append(errs, c.validateDiffRhythm2Track(t)...)
+		errs = append(errs, c.validateAudioCppTrack(t)...)
 	}
 
 	// Resolved export paths must not collide (track "a_v1" with one variant
@@ -2420,6 +2470,7 @@ func (c *Config) validateOwnSong(t Track, statPath func(string) string) []error 
 		{"variants", t.Variants != nil && *t.Variants != 1}, {"use_lm", t.UseLM != nil}, {"duration_seconds", t.DurationSeconds != nil},
 		{"cover", t.Cover != ""}, {"vocals", t.Vocals != ""}, {"cover_strength", t.CoverStrength != nil},
 		{"repaint_start", t.RepaintStart != nil}, {"repaint_end", t.RepaintEnd != nil}, {"stem", t.Stem != ""},
+		{"part", t.Part != ""}, {"parts", len(t.Parts) > 0},
 	} {
 		if f.set {
 			bad("%s belongs to a generation and an own song has none: remove it", f.name)
@@ -2840,9 +2891,9 @@ func (c *Config) validateTask(t Track, statPath func(string) string) []error {
 				}
 			}
 		}
-		for name, set := range map[string]bool{"source": t.Source != "", "cover_strength": t.CoverStrength != nil, "repaint_start": t.RepaintStart != nil, "repaint_end": t.RepaintEnd != nil, "stem": t.Stem != ""} {
+		for name, set := range map[string]bool{"source": t.Source != "", "cover_strength": t.CoverStrength != nil, "repaint_start": t.RepaintStart != nil, "repaint_end": t.RepaintEnd != nil, "stem": t.Stem != "", "part": t.Part != "", "parts": len(t.Parts) > 0} {
 			if set {
-				bad("%s needs a task (cover, cover-nofsq, repaint or extract)", name)
+				bad("%s needs a task (cover, cover-nofsq, repaint, extract, add or complete)", name)
 			}
 		}
 		return errs
@@ -2851,24 +2902,12 @@ func (c *Config) validateTask(t Track, statPath func(string) string) []error {
 		bad("reference is for new songs: a track with a task uses its source")
 	}
 	switch t.Task {
-	case TaskCover, TaskCoverNoFSQ, TaskRepaint, TaskExtract:
-	case "lego", "complete":
-		bad("task %q is not supported: it needs the base model", t.Task)
-		return errs
+	case TaskCover, TaskCoverNoFSQ, TaskRepaint, TaskExtract, TaskAdd, TaskComplete:
 	default:
-		bad("task %q is invalid: must be %q, %q, %q or %q", t.Task, TaskCover, TaskCoverNoFSQ, TaskRepaint, TaskExtract)
+		bad("task %q is invalid: must be %q, %q, %q, %q, %q or %q", t.Task, TaskCover, TaskCoverNoFSQ, TaskRepaint, TaskExtract, TaskAdd, TaskComplete)
 		return errs
 	}
-	switch {
-	case t.Source == "":
-		bad("task %q needs a source: a file in the project's %s folder", t.Task, SourcesSubdir)
-	case !ValidSourceName(t.Source):
-		bad("source %q must be the name of an .mp3 or .wav file, not a path", t.Source)
-	default:
-		if _, err := os.Stat(statPath(filepath.Join(SourcesSubdir, t.Source))); err != nil {
-			bad("source %q not found in %s", t.Source, SourcesSubdir)
-		}
-	}
+	errs = append(errs, c.validateTaskSource(t, statPath)...)
 	if t.DurationSeconds != nil {
 		bad("duration_seconds is not allowed with a task: the source decides the length")
 	}
@@ -2897,8 +2936,9 @@ func (c *Config) validateTask(t Track, statPath func(string) string) []error {
 	case t.Task == TaskExtract && !slices.Contains(MusicStems, t.Stem):
 		bad("stem %q is invalid: use one of %s", t.Stem, strings.Join(MusicStems, ", "))
 	}
-	if t.Task == TaskExtract && strings.Contains(strings.ToLower(c.Defaults.Music.ResolvedSynth()), "turbo") {
-		bad("extract does not work with the turbo model %q: install the SFT model (Models screen, Music tab) and set defaults.music.synth_model", c.Defaults.Music.ResolvedSynth())
+	errs = append(errs, validateArrangerParts(t)...)
+	if (t.Task == TaskExtract || t.Task == TaskAdd || t.Task == TaskComplete) && strings.Contains(strings.ToLower(c.Defaults.Music.ResolvedSynth()), "turbo") {
+		bad("%s does not work with the turbo model %q: install the SFT model (Models screen, Music tab) and set defaults.music.synth_model", t.Task, c.Defaults.Music.ResolvedSynth())
 	}
 	return errs
 }
@@ -2907,7 +2947,7 @@ func (c *Config) validateTask(t Track, statPath func(string) string) []error {
 // model and the 1.7B language model, but the packages of the catalog bring others (the 1.7B turbo package has the regular turbo DiT), and a machine that
 // has only those would otherwise be told its music models do not exist. A model the project names is never replaced.
 func (c *Config) adoptInstalledMusicModels(statPath func(string) string) {
-	if c.Defaults.Music.UsesService() {
+	if c.Defaults.Music.OwnsWeights() {
 		return
 	}
 	dir := statPath(c.Defaults.Music.ResolvedModelsDir())
@@ -2963,8 +3003,14 @@ func (c *Config) adoptInstalledMusicModels(statPath func(string) string) {
 // models directory: the synthesis model, the language model when any track
 // uses it, and the text encoder and VAE the engine finds by name.
 func (c *Config) validateMusicModels(statPath func(string) string) []error {
-	if len(c.Tracks) == 0 || !c.GeneratesMusic() || c.Defaults.Music.UsesService() {
-		return nil // only own songs: no engine; these generators have their own weights, found by their service (see internal/platform/musicsvc)
+	if len(c.Tracks) == 0 || !c.GeneratesMusic() {
+		return nil
+	}
+	if c.Defaults.Music.UsesAudioCpp() {
+		return c.validateAudioCppModels(statPath)
+	}
+	if c.Defaults.Music.OwnsWeights() {
+		return nil // only own songs: no engine; these generators have their own weights (found by their service, see internal/platform/musicsvc, or checked by validateAudioCppModels)
 	}
 	return c.checkMusicModels(statPath, c.UsesLM())
 }
@@ -3054,6 +3100,9 @@ func checkSpeaker(what, voice string, speaker int, statPath func(string) string)
 	if speaker == 0 {
 		return nil
 	}
+	if tts.IsChatbox(voice) {
+		return []error{fmt.Errorf("config: %s %d is out of range: the voice %q has one speaker", what, speaker, voice)}
+	}
 	if speaker < 0 {
 		return []error{fmt.Errorf("config: %s must be >= 0, got %d", what, speaker)}
 	}
@@ -3067,6 +3116,13 @@ func checkSpeaker(what, voice string, speaker int, statPath func(string) string)
 // .onnx) missing its companion config, which makes Piper abort with an opaque
 // core dump. what names the field in the message.
 func checkVoice(what, voice string, statPath func(string) string) []error {
+	if tts.IsChatbox(voice) {
+		// a voice cloned from a reference clip has no file: the library has it, which the launch checks (the config has no network)
+		if _, err := tts.ParseChatbox(voice); err != nil {
+			return []error{fmt.Errorf("config: %s: %w", what, err)}
+		}
+		return nil
+	}
 	if _, err := os.Stat(statPath(voice)); err != nil {
 		return []error{fmt.Errorf("config: %s %q does not exist: %w", what, voice, err)}
 	}
@@ -3172,7 +3228,7 @@ const (
 // for the full set, one whose memory is not known (cardMB 0), and a project that uses a music service change nothing. It says what it chose, "" when nothing.
 func (c *Config) AdoptMusicSetForCard(cardMB int, dir string) string {
 	m := c.Defaults.Music
-	if cardMB <= 0 || cardMB >= MusicFullSetMB || m.UsesService() {
+	if cardMB <= 0 || cardMB >= MusicFullSetMB || m.OwnsWeights() {
 		return ""
 	}
 	synthFree := m == nil || m.SynthModel == "" || m.synthAdopted

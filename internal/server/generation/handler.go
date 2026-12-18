@@ -88,6 +88,7 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("GET /api/generations/{id}", h.handleGenerationGet)
 	handle("PATCH /api/generations/{id}", h.handleGenerationPatch)
 	handle("DELETE /api/generations/{id}", h.handleGenerationDelete)
+	handle("POST /api/pictures", h.handlePictureCreate)
 	handle("POST /api/image-edits", h.handleImageEditCreate)
 	handle("GET /api/image-edits", h.handleImageEditList)
 	handle("GET /api/image-edits/{id}", h.handleImageEditGet)

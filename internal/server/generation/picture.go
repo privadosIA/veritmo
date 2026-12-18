@@ -10,12 +10,15 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"time"
 
+	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/platform/sched"
 	"veritmo/internal/project/config"
 	"veritmo/internal/server/modelcat"
 	"veritmo/internal/server/workspace"
+	"veritmo/internal/video/assemble"
 	"veritmo/internal/video/render"
 )
 
@@ -319,4 +322,76 @@ func filesExist(dir string, e catalogEntry) bool {
 		}
 	}
 	return true
+}
+
+// RedrawPicture redraws a reference picture as the instruction says with the editing model of the engine (see RetouchEngine; "" the default), one picture with the
+// seed given: the same picture, instruction and seed give the same result. It runs sd once on the card with most free memory, as MakePictureWith does, and
+// gives the PNG. It is what the costumes of a story's cast are made with (the member's reference, redrawn in other clothes).
+func (h *Handler) RedrawPicture(ctx context.Context, reference []byte, instruction string, seed int64, engine string) ([]byte, error) {
+	retouch, err := h.RetouchEngine(engine)
+	if err != nil {
+		return nil, err
+	}
+	if retouch == nil {
+		return nil, fmt.Errorf("no editing model is installed to redraw a picture")
+	}
+	dir, err := os.MkdirTemp("", "vt-redraw-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	in := filepath.Join(dir, "reference.png")
+	if err := os.WriteFile(in, reference, 0o644); err != nil {
+		return nil, err
+	}
+	res := *retouch
+	if res.Resolution == "" {
+		res.Resolution = "1024x1024"
+	}
+	cfg := &config.Config{Defaults: config.Defaults{Sampler: "euler", FPS: 30, Resolution: res.Resolution, Steps: 20, Retouch: &res}}
+	// the scene has an id of its own: the picture to edit is fitted where sd reads it (cache/scene_<id>.init.png, as a run of the pipeline does), and removed after
+	id := fmt.Sprintf("redraw-%d-%d", os.Getpid(), time.Now().UnixNano())
+	view, scene := cfg.RetouchView(config.Scene{ID: id, Speed: 1, Prompt: instruction, Retouch: in})
+	w, hgt, err := render.ParseResolution(view.Defaults.Resolution)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(cache.Dir, 0o755); err != nil {
+		return nil, err
+	}
+	init := cache.InitImagePath(id)
+	defer os.Remove(init)
+	args := assemble.BuildFitImageArgs(in, w, hgt, init)
+	if ms := view.Defaults.ModelSet; ms != nil && ms.Edit && ms.Ideogram { // an Ideogram editing model looks at the picture whole (see the pipeline's fitInitImage)
+		args = assemble.BuildFitReferenceArgs(in, max(w, hgt), init)
+	}
+	if _, err := h.host.Runner().Run(ctx, "ffmpeg", args); err != nil {
+		return nil, fmt.Errorf("cannot fit the reference picture: %w", err)
+	}
+	gpus, _ := h.ws.QueryGPUs()
+	return redrawWith(ctx, h.host.Runner(), gpus, scene, view.Defaults, seed)
+}
+
+// redrawWith runs the scene (a retouch view) once on the card with most free memory and gives the PNG.
+func redrawWith(ctx context.Context, r runner.CommandRunner, gpus []workspace.GPUStatus, scene config.Scene, defaults config.Defaults, seed int64) ([]byte, error) {
+	dir, err := os.MkdirTemp("", "vt-redraw-out-")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(dir)
+	out := filepath.Join(dir, "picture.png")
+	var env []string
+	if len(gpus) > 0 {
+		best := gpus[0]
+		for _, g := range gpus[1:] {
+			if g.FreeVRAMMB > best.FreeVRAMMB {
+				best = g
+			}
+		}
+		env = append(env, "CUDA_VISIBLE_DEVICES="+strconv.Itoa(best.Index))
+	}
+	if _, err := render.RunVariant(ctx, r, scene, defaults, 0, seed, out, env); err != nil {
+		return nil, err
+	}
+	return os.ReadFile(out)
 }

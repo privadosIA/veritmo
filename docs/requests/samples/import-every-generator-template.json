@@ -1,0 +1,17 @@
+{
+  "created_at": "2026-12-16T13:00:26Z",
+  "fields": {
+    "negative_prompt": "",
+    "prompt": "a cat"
+  },
+  "id": "cat-img2img",
+  "inputs": [
+    {
+      "role": "init_image"
+    }
+  ],
+  "kind": "picture",
+  "mode": "images",
+  "name": "cat img2img",
+  "source": "a1111"
+}

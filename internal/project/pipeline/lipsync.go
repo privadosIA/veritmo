@@ -104,6 +104,9 @@ func (l *lipsyncStep) apply(ctx context.Context, idx int, scene config.Scene, cl
 }
 
 func (l *lipsyncStep) do(ctx context.Context, idx int, scene config.Scene, clip string, seconds float64) (string, error) {
+	if scene.HasLines() {
+		return l.doDialogue(ctx, scene, clip, seconds)
+	}
 	start, err := l.songStart(idx, scene)
 	if err != nil {
 		return "", err
@@ -130,6 +133,11 @@ func (l *lipsyncStep) do(ctx context.Context, idx int, scene config.Scene, clip 
 		l.emitter.Skipped(scene.ID, "lipsync")
 		return out, nil
 	}
+	return l.resync(ctx, scene, clip, slice, out)
+}
+
+// resync sends the clip and the voice slice to the service and puts the re-synced clip at out (project-relative), with the sound of the clip back.
+func (l *lipsyncStep) resync(ctx context.Context, scene config.Scene, clip, slice, out string) (string, error) {
 	l.emitter.PhaseStart(scene.ID, "lipsync")
 	synced := path.Join(cache.Dir, fmt.Sprintf("scene_%s.lipsync.raw.mp4", scene.ID))
 	abs := func(rel string) string { a, _ := filepath.Abs(joinDir(l.base, rel)); return a }
@@ -341,4 +349,39 @@ func sum16(parts ...string) string {
 		h.Write([]byte{0})
 	}
 	return hex.EncodeToString(h.Sum(nil))[:16]
+}
+
+// doDialogue re-syncs a scene that is spoken by lines of dialogue (change add-story-to-film) to the scene's own audio: its voice is the dialogue, not a stem of the
+// soundtrack. The service follows one face and cannot tell two apart, so a scene whose lines are said by more than one speaker is left as it is, and the run says
+// why; the pauses between the lines are silent in the audio, so the mouth is closed while nobody speaks.
+func (l *lipsyncStep) doDialogue(ctx context.Context, scene config.Scene, clip string, seconds float64) (string, error) {
+	if n := speakersOf(scene); n > 1 {
+		return "", fmt.Errorf("the lines are said by %d speakers and the service cannot tell their faces apart: the scene is left as it is", n)
+	}
+	voice := path.Join(cache.Dir, fmt.Sprintf("scene_%s.wav", scene.ID))
+	slice, out, hit, err := l.plan(ctx, voice, scene, clip, 0, seconds)
+	if err != nil {
+		return "", err
+	}
+	if hit {
+		l.emitter.Skipped(scene.ID, "lipsync")
+		return out, nil
+	}
+	if ok, why := l.serviceReady(ctx); !ok {
+		return "", errors.New(why)
+	}
+	return l.resync(ctx, scene, clip, slice, out)
+}
+
+// speakersOf is how many different people say the lines of a scene (a line with no `who` counts as one speaker by its voice).
+func speakersOf(scene config.Scene) int {
+	seen := map[string]bool{}
+	for _, ln := range scene.Lines {
+		who := ln.Who
+		if who == "" {
+			who = fmt.Sprintf("%s#%v", ln.Voice, ln.Speaker)
+		}
+		seen[who] = true
+	}
+	return len(seen)
 }

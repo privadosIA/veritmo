@@ -271,7 +271,7 @@ Deleting a source named by a scene's `init_image` SHALL answer 409 naming the sc
 
 ### Requirement: A project can be downloaded as a dataset or a package
 
-`GET /api/projects/{id}/export` SHALL answer with a download. With `format=dataset` (the default) it SHALL be a JSON array of `[id, title, lora_info, full_prompt]` tuples that the import reads back into the same scenes (video, images) or songs (music): each `full_prompt` carries the text and the lines `Dialogue:`, `Negative:`, `Motion:`, `Seed:`, `Speed:`, `Silence:` and `Variants:` for scenes, or the style, `Lyrics:`, `Language:`, `BPM:`, `Duration:`, `Key:`, `Time signature:`, `Seed:` and `Variants:` for songs. The project's subject prompt SHALL be put in front of each scene, its negative prompt follow the scene's own in `Negative:`, and the style prefix and the voice be folded into each song's style. What the format cannot carry SHALL be listed in the `X-Export-Notes` header (URL-encoded JSON) and the number of entries in `X-Export-Count`. With `format=zip` it SHALL be the full project: `scenes.yaml`, the files of `sources/`, a README and the recipe (`RECIPE.md`, in the language of `lang` (`es` or `en`, default `en`), and `recipe.json`), without models or `out/` and `tmp/`. Another format SHALL be refused with 400, an unknown project with 404 and a project with nothing to put in a dataset with 422.
+`GET /api/projects/{id}/export` SHALL answer with a download. With `format=dataset` (the default) it SHALL be a JSON array of `[id, title, lora_info, full_prompt]` tuples that the import reads back into the same scenes (video, images) or songs (music): each `full_prompt` carries the text and the lines `Dialogue:`, `Negative:`, `Motion:`, `Seed:`, `Speed:`, `Silence:` and `Variants:` for scenes, or the style, `Lyrics:`, `Language:`, `BPM:`, `Duration:`, `Key:`, `Time signature:`, `Seed:` and `Variants:` for songs. The project's subject prompt SHALL be put in front of each scene, its negative prompt follow the scene's own in `Negative:`, and the style prefix and the voice be folded into each song's style. What the format cannot carry SHALL be listed in the `X-Export-Notes` header (URL-encoded JSON), **a project that has a story included, whose treatment, beats, cast, voices and score the dataset does not carry**, and the number of entries in `X-Export-Count`. With `format=zip` it SHALL be the full project: `scenes.yaml`, the files of `sources/`, the pages of motion graphics, **the story of a project that has one (`story/story.json` and the pictures of its cast and of its costumes, and not the cache of spoken lines)**, a README and the recipe (`RECIPE.md`, in the language of `lang` (`es` or `en`, default `en`), and `recipe.json`), without models or `out/` and `tmp/`. Another format SHALL be refused with 400, an unknown project with 404 and a project with nothing to put in a dataset with 422.
 
 #### Scenario: Round trip
 - **WHEN** a project with a narrated scene and an animated silent one is exported as a dataset and imported
@@ -282,8 +282,16 @@ Deleting a source named by a scene's `init_image` SHALL answer 409 naming the sc
 - **THEN** the import puts it back in `defaults.negative_prompt`
 
 #### Scenario: The package
-- **WHEN** a project with a picture in `sources/` and results in `out/` is exported as a zip
+- **WHEN** a project with a picture in `sources/` and results in `out/` and no story is exported as a zip
 - **THEN** it holds `scenes.yaml`, the README, `RECIPE.md`, `recipe.json` and `sources/<picture>`, and nothing else
+
+#### Scenario: The package of a project with a story
+- **WHEN** a project with a story (a treatment, two cast pictures, one costume picture and twelve spoken lines in its cache) is exported as a zip
+- **THEN** the zip also holds `story/story.json`, the two cast pictures and the costume picture under `story/`, and none of the spoken lines
+
+#### Scenario: A story the dataset cannot carry
+- **WHEN** a project with a story is exported as a dataset
+- **THEN** `X-Export-Notes` says that the story (treatment, beats, cast, voices, score) is not carried
 
 #### Scenario: Nothing to export
 - **WHEN** a project without scenes is exported as a dataset
@@ -319,7 +327,7 @@ The recipe SHALL list the settings the project generates with (resolution, sampl
 
 ### Requirement: A project package can be imported with a report of what is missing
 
-`POST /api/import/package/preview` (body: the `.zip`) SHALL create nothing and answer with the project's name, the suggested id and whether it exists, the counts, the recipe with the installed state of each file on this machine, the missing files grouped by catalog entry (`install`, with the number of missing and total files), the missing files the catalog does not know (`unknown`), what the project's own validation says with its sources in place apart from missing models (`problems`), and `ready` true only when all three are empty. `POST /api/import/package/confirm?id=` SHALL create the project from `scenes.yaml` and the files directly under `sources/` and nothing else of the zip, refuse an existing id with 409 and an invalid one with 400, and not be stopped by missing models. A zip with an unsafe path, without `scenes.yaml` or not a zip SHALL be refused with 422.
+`POST /api/import/package/preview` (body: the `.zip`) SHALL create nothing and answer with the project's name, the suggested id and whether it exists, the counts, the recipe with the installed state of each file on this machine, the missing files grouped by catalog entry (`install`, with the number of missing and total files), the missing files the catalog does not know (`unknown`), what the project's own validation says with its sources in place apart from missing models (`problems`), and `ready` true only when all three are empty. **When the package brings a story it SHALL also answer `story`: the cast, the number of beats, whether the treatment, the beats and the cast are approved, the score it will have and the voices of the story that this machine does not have; a story that cannot be read is a problem and `ready` is false.** `POST /api/import/package/confirm?id=` SHALL create the project from `scenes.yaml`, the files directly under `sources/`, **the pages of motion graphics and the files of `story/` (`story.json` and the pictures directly under `story/cast/` and `story/costumes/`)** and nothing else of the zip, refuse an existing id with 409 and an invalid one with 400, and not be stopped by missing models or voices. A zip with an unsafe path, without `scenes.yaml` or not a zip SHALL be refused with 422.
 
 #### Scenario: Missing bundle
 - **WHEN** a package uses a catalog bundle that is not installed
@@ -334,8 +342,20 @@ The recipe SHALL list the settings the project generates with (resolution, sampl
 - **THEN** `problems` names it and `ready` is false
 
 #### Scenario: Unsafe paths
-- **WHEN** the zip has an entry outside the project or a nested folder in `sources/`
-- **THEN** a path with `..` is refused and nothing outside `scenes.yaml`, `recipe.json` and `sources/<file>` is written
+- **WHEN** the zip has an entry outside the project or a nested folder in `sources/` or in `story/`
+- **THEN** a path with `..` is refused and nothing outside `scenes.yaml`, `recipe.json`, `sources/<file>`, the motion pages and `story/story.json`, `story/cast/<file>` and `story/costumes/<file>` is written
+
+#### Scenario: A package with a story
+- **WHEN** a package with a story is previewed and then confirmed
+- **THEN** the preview answers `story` with its cast and approvals and creates nothing, and the confirmation creates a project whose `GET /api/projects/{id}/story` answers the story with the same treatment, beats and prompts
+
+#### Scenario: A package from before stories
+- **WHEN** a package without `story/` is imported
+- **THEN** it imports as before and the preview has no `story`
+
+#### Scenario: A story that cannot be read
+- **WHEN** the package's `story/story.json` is not a story of a version this server reads, or names a picture the package does not carry
+- **THEN** the preview names it in `problems` and `ready` is false, and the confirmation creates the project without a story rather than with a broken one
 
 ### Requirement: A new project can be created in Easy mode
 
