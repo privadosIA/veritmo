@@ -206,6 +206,22 @@ func (h *Handler) estimateGPU(requested string) string {
 	return best.Name
 }
 
+// newEstimator is the estimator of a request: the history of this machine and the speed of the card the run would use.
+func (h *Handler) newEstimator(gpu string) *estimator {
+	e := &estimator{cat: h.host.Catalog(), hist: h.rm.hist, gpu: h.estimateGPU(gpu), speed: 1}
+	if gpus, err := h.QueryGPUs(); err == nil {
+		if vram, speed := h.host.MachineOf(h.withMeasuredSpeed(gpus)); vram > 0 {
+			e.speed = speed
+		}
+	}
+	return e
+}
+
+// EstimateDraft is the forecast of a project that does not exist yet (the same figure as POST /api/estimate), for a preview that shows how long it would take.
+func (h *Handler) EstimateDraft(cfg *config.Config) EstimateView {
+	return h.newEstimator("").estimate(cfg)
+}
+
 // POST /api/estimate {yaml, project?, gpu?}
 func (h *Handler) handleEstimate(w http.ResponseWriter, r *http.Request) {
 	var req EstimateRequest
@@ -222,12 +238,7 @@ func (h *Handler) handleEstimate(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, "the estimate covers video and image projects, not songs")
 		return
 	}
-	e := &estimator{cat: h.host.Catalog(), hist: h.rm.hist, gpu: h.estimateGPU(req.GPU), speed: 1}
-	if gpus, err := h.QueryGPUs(); err == nil {
-		if vram, speed := h.host.MachineOf(h.withMeasuredSpeed(gpus)); vram > 0 {
-			e.speed = speed
-		}
-	}
+	e := h.newEstimator(req.GPU)
 	if req.Project != "" {
 		if !api.ProjectIDPattern.MatchString(req.Project) || !h.ProjectExists(req.Project) || !h.host.ProjectVisible(req.Project) {
 			api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("project %q not found", req.Project))

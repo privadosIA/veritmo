@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"strings"
+	"time"
 
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/assistant/llm"
@@ -204,12 +206,17 @@ func (h *Handler) handleAssist(w http.ResponseWriter, r *http.Request) {
 // consent for a remote provider) and the wait for a run in progress, for a model that loads here.
 // It answers the error itself and returns the context carrying the provider.
 func (h *Handler) Gate(w http.ResponseWriter, r *http.Request, provider string) (context.Context, bool) {
+	return h.GateTask(w, r, provider, settings.TaskAssistant)
+}
+
+// GateTask is Gate for another task of the assistant's family (the shot prompt writer is routed on its own).
+func (h *Handler) GateTask(w http.ResponseWriter, r *http.Request, provider, task string) (context.Context, bool) {
 	ctx := llm.WithProvider(r.Context(), provider)
-	if err := llm.Check(settings.TaskAssistant, provider); err != nil && api.WriteRoutingError(w, err) {
+	if err := llm.Check(task, provider); err != nil && api.WriteRoutingError(w, err) {
 		return ctx, false
 	}
 	// Only a model that loads into this machine's memory waits for a run in progress.
-	if id, busy := h.host.AnyBusy(); busy && api.NeedsLocalMemory(ctx, settings.TaskAssistant) {
+	if id, busy := h.host.AnyBusy(); busy && api.NeedsLocalMemory(ctx, task) {
 		api.WriteError(w, http.StatusConflict, api.CodeConflict,
 			fmt.Sprintf("run %s is queued or active: the prompt assistant needs several GB of memory, so it waits until no run is in progress", id))
 		return ctx, false
@@ -262,4 +269,68 @@ func DefaultAssistDataset(ctx context.Context, in assist.DatasetInput, model str
 		return nil, err
 	}
 	return a.Dataset(ctx, in)
+}
+
+// shotPromptLookup bounds the question to an Ollama about its installed models.
+const shotPromptLookup = 3 * time.Second
+
+// ShotPromptModel says which model writes shot prompts on the provider the task resolved to, and whether it is the preferred one: the model saved for the task;
+// else DefaultShotPromptModel. preferred is false when the answer is a fall-back, so the caller can say so.
+func ShotPromptModel(ctx context.Context, res llm.Resolved) (model string, preferred bool) {
+	if m := settings.ShotPromptModel(); m != "" {
+		return m, true
+	}
+	return DefaultShotPromptModel(ctx, res)
+}
+
+// DefaultShotPromptModel is ShotPromptModel without the model saved in the settings: on an Ollama, assist.PreferredShotPromptModel when it is installed; the
+// provider's own model for the task (an OpenAI-compatible one); else the assistant's, with preferred false.
+func DefaultShotPromptModel(ctx context.Context, res llm.Resolved) (model string, preferred bool) {
+	if res.Ollama != nil {
+		lctx, cancel := context.WithTimeout(ctx, shotPromptLookup)
+		defer cancel()
+		if installed, err := res.Ollama.Installed(lctx); err == nil {
+			for _, m := range installed {
+				if m.Name == assist.PreferredShotPromptModel {
+					return m.Name, true
+				}
+			}
+		}
+		return assist.ModelFromEnv("", os.Getenv), false
+	}
+	if res.Model != "" {
+		return res.Model, true
+	}
+	return assist.ModelFromEnv("", os.Getenv), false
+}
+
+// DefaultAssistShotPrompt is the shot prompt writer of the assistant: a timed shot prompt from an idea, with the provider and the model of its own task
+// (`shot_prompt`). A model the caller names wins; without one the saved model or the preferred one is used, and when the preferred one is not installed the
+// assistant's default writes it and the answer carries a warning. A test seam on Handler.AssistShotPromptRun.
+func DefaultAssistShotPrompt(ctx context.Context, in assist.ShotPromptInput, model string) (assist.ShotPromptResult, error) {
+	notice := ""
+	if model == "" {
+		res, err := llm.ForContext(ctx, settings.TaskShotPrompt)
+		if err != nil {
+			return assist.ShotPromptResult{}, err
+		}
+		var preferred bool
+		model, preferred = ShotPromptModel(ctx, res)
+		if !preferred {
+			notice = fmt.Sprintf("%s is not installed on %s, the model that wrote best in the measurements: the text was written with %s and may follow the idea less closely (install it with `ollama pull %s`, or choose another model in the settings of this task)",
+				assist.PreferredShotPromptModel, res.Name, model, assist.PreferredShotPromptModel)
+		}
+	}
+	a, err := assist.ForTask(ctx, settings.TaskShotPrompt, model)
+	if err != nil {
+		return assist.ShotPromptResult{}, err
+	}
+	out, err := a.WriteShotPrompt(ctx, in)
+	if err != nil {
+		return out, err
+	}
+	if notice != "" {
+		out.Warnings = append(out.Warnings, notice)
+	}
+	return out, nil
 }

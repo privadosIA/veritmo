@@ -4,11 +4,14 @@ import (
 	"encoding/json"
 	"net/http/httptest"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"testing"
 
 	"gopkg.in/yaml.v3"
+
+	"veritmo/internal/project/config"
 )
 
 func parseOpenAPI(t *testing.T) map[string]any {
@@ -116,10 +119,20 @@ func registeredRoutes(s *Server) []string {
 		if !strings.Contains(p, " ") {
 			continue
 		}
-		out = append(out, strings.ReplaceAll(p, "...}", "}"))
+		out = append(out, partsDeleteAsDocumented(strings.ReplaceAll(p, "...}", "}")))
 	}
 	sort.Strings(out)
-	return out
+	return slices.Compact(out)
+}
+
+// partsDeleteAsDocumented turns the pattern of the route that removes a part of a song back into the one openapi.yaml documents: the server registers it once for
+// each part the engine takes (a {part} wildcard there would conflict with DELETE .../{variant}/chop), and the contract describes it once, with {part}.
+func partsDeleteAsDocumented(p string) string {
+	const prefix = "DELETE /api/projects/{id}/songs/{track}/parts/"
+	if rest, ok := strings.CutPrefix(p, prefix); ok && slices.Contains(config.MusicStems, rest) {
+		return prefix + "{part}"
+	}
+	return p
 }
 
 func diffRoutes(a, b []string) []string {

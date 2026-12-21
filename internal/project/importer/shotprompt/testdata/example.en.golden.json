@@ -1,0 +1,122 @@
+{
+  "duration": 30,
+  "subject": "A woman in her early thirties, brown hair tied back, calm eyes, grey sweater. Close-up, looking at the camera.",
+  "framing": "Fixed tight shot at eye level. No cuts, camera still.",
+  "lighting": "Soft window light from the left, cool tones, fine film grain.",
+  "audio": "Off-screen male voice with a radio texture, low fidelity. Her voice, clean and close. No music.",
+  "blocks": [
+    {
+      "start": 0,
+      "end": 7.5,
+      "events": [
+        {
+          "at": 0,
+          "kind": "offscreen",
+          "text": "Pride.",
+          "description": "Off-screen male voice"
+        },
+        {
+          "at": 1,
+          "kind": "action",
+          "text": "She shows pride, chin raised."
+        },
+        {
+          "at": 4,
+          "kind": "subject",
+          "text": "It was you.",
+          "description": "She says"
+        },
+        {
+          "at": 5,
+          "kind": "action",
+          "text": "Back to a neutral expression."
+        }
+      ]
+    },
+    {
+      "start": 7.5,
+      "end": 15,
+      "events": [
+        {
+          "at": 7.5,
+          "kind": "offscreen",
+          "text": "Guilt.",
+          "description": "Off-screen male voice"
+        },
+        {
+          "at": 8.5,
+          "kind": "action",
+          "text": "She shows guilt, looks down."
+        },
+        {
+          "at": 11,
+          "kind": "subject",
+          "text": "I'm sorry.",
+          "description": "She says"
+        },
+        {
+          "at": 12,
+          "kind": "action",
+          "text": "Back to a neutral expression."
+        }
+      ]
+    },
+    {
+      "start": 15,
+      "end": 22.5,
+      "events": [
+        {
+          "at": 15,
+          "kind": "offscreen",
+          "text": "Fear.",
+          "description": "Off-screen male voice"
+        },
+        {
+          "at": 16,
+          "kind": "action",
+          "text": "She shows fear, eyes wide."
+        },
+        {
+          "at": 19,
+          "kind": "subject",
+          "text": "Don't leave me.",
+          "description": "She says"
+        }
+      ]
+    },
+    {
+      "start": 22.5,
+      "end": 30,
+      "events": [
+        {
+          "at": 22.5,
+          "kind": "offscreen",
+          "text": "Relief.",
+          "description": "Off-screen male voice"
+        },
+        {
+          "at": 23.5,
+          "kind": "action",
+          "text": "She sighs and smiles."
+        },
+        {
+          "at": 26,
+          "kind": "subject",
+          "text": "Thank you.",
+          "description": "She says"
+        },
+        {
+          "at": 27,
+          "kind": "action",
+          "text": "Back to a neutral expression."
+        }
+      ]
+    }
+  ],
+  "acting_rules": "Each emotion shows only in the face, no hand gestures. Her line is always the one given.",
+  "restrictions": [
+    "NO music",
+    "NO cuts",
+    "NO on-screen text"
+  ]
+}

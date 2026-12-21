@@ -28,6 +28,8 @@ type musicEnv struct {
 	failSD *bool
 	// peak is what the fake ffmpeg measures as the peak of a finished song (default -3 dBFS).
 	peak *string
+	// failSynth makes the fake synthesis fail for a request whose caption contains it (empty: never).
+	failSynth *string
 }
 
 // newMusicEnv builds a project directory with stub model files and a fake
@@ -43,6 +45,7 @@ func newMusicEnv(t *testing.T) *musicEnv {
 	}
 	fr := runner.NewFakeRunner()
 	failSD := new(bool)
+	failSynth := new(string)
 	peak := new(string)
 	*peak = "-3.0"
 	fr.SetHandler(func(inv runner.Invocation) runner.ScriptedResult {
@@ -101,6 +104,9 @@ func newMusicEnv(t *testing.T) *musicEnv {
 			seed := int64(req["seed"].(float64))
 			os.WriteFile(filepath.Join(filepath.Dir(in), stem+"0.json"), []byte(enriched(seed, req["caption"].(string))), 0o644)
 		case "ace-synth":
+			if cap, _ := req["caption"].(string); *failSynth != "" && strings.Contains(cap, *failSynth) {
+				return runner.ScriptedResult{Err: fmt.Errorf("ace-synth: simulated failure")}
+			}
 			ext := "mp3"
 			if req["output_format"] == "wav16" {
 				ext = "wav"
@@ -109,7 +115,7 @@ func newMusicEnv(t *testing.T) *musicEnv {
 		}
 		return runner.ScriptedResult{}
 	})
-	return &musicEnv{dir: dir, fr: fr, failSD: failSD, peak: peak}
+	return &musicEnv{dir: dir, fr: fr, failSD: failSD, peak: peak, failSynth: failSynth}
 }
 
 // enriched is what the fake language model writes: the caption it was given

@@ -130,3 +130,47 @@ func TestClipEffects_ChangingAnEffectRendersTheMixAgain(t *testing.T) {
 		t.Fatalf("a changed reverb must render the mix again: %d renders", renders())
 	}
 }
+
+// A mix with a solo clip is heard with that clip only; one with none keeps its key (hashBeforeEffects above is the proof for the fixture).
+func TestMixSolo_LeavesOutTheOthersAndKeepsTheKeyWithoutIt(t *testing.T) {
+	dir, m, _ := effectsFixture(t)
+	cfg := &config.Config{Tracks: []config.Track{{ID: "base"}}}
+	rel, _ := cfg.TrackFile("base", 1)
+	if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, rel), []byte("base-bytes"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	plainClips, err := resolveMixInputs(cfg, dir, m.WithSolo())
+	if err != nil {
+		t.Fatal(err)
+	}
+	plain, _, err := mixHash(dir, m, plainClips, "mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// (the fixture's own hash is checked above; here the path of the track is the project's, so the key is only compared with itself)
+	if plain == "" {
+		t.Fatal("no key")
+	}
+	m.Clips[1].Solo = true
+	// the clip that is not heard is not even read: removing its file does not break the mix
+	if err := os.Remove(filepath.Join(dir, rel)); err != nil {
+		t.Fatal(err)
+	}
+	soloClips, err := resolveMixInputs(cfg, dir, m.WithSolo())
+	if err != nil {
+		t.Fatalf("a clip that is not heard needs no file: %v", err)
+	}
+	if !soloClips[0].clip.Mute || soloClips[1].clip.Mute {
+		t.Errorf("who is heard: %+v", soloClips)
+	}
+	soloHash, _, err := mixHash(dir, m, soloClips, "mp3")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if soloHash == plain {
+		t.Error("a mix with a solo clip has the key of the one without")
+	}
+}

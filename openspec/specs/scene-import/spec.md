@@ -349,3 +349,17 @@ When the preview of a dataset has scenes with `animate: true` and names no anima
 #### Scenario: A bad client
 - **WHEN** it is sent with `client: "Dashboard Full"`
 - **THEN** the answer is `422` naming the rule and no project is created
+
+### Requirement: Scene entries can carry a take
+
+A video dataset entry SHALL be able to carry the length of its clip (`Duration:`), its own picture (`Image:`), a first picture edited from another
+(`Edit from:`), the clip it ends on (`Ends on:`), the clip it goes on from (`After:`, `Refresh:`), the video model speaking (`Speech: model`) and lines
+at a time (`Dialogue (<who>) at <s>:`, `Offscreen at <s> (<effect>):`), each mapped onto the scene fields that exist, with the same checks.
+
+#### Scenario: Keyframes
+- **WHEN** entry `s02` has `Edit from: subject.png` and `Ends on: s03`
+- **THEN** its scene starts from the subject picture edited with its text and its clip ends on the first picture of `s03`
+
+#### Scenario: Mixed speech
+- **WHEN** one entry has `Speech: model` and another does not
+- **THEN** the dataset is refused naming the entries

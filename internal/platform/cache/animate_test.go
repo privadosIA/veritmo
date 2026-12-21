@@ -222,3 +222,25 @@ func TestAnimateHash_TheInputsCountAndAbsentOnesKeepTheKey(t *testing.T) {
 		}
 	}
 }
+
+func TestOnlyFilter_SeveralIDs(t *testing.T) {
+	f := NewOnlyFilter("song,song-drums,song-parts")
+	for id, want := range map[string]bool{"song": true, "song-drums": true, "song-parts": true, "song-bass": false, "son": false, "": false} {
+		if got := f.ShouldProcess(id); got != want {
+			t.Errorf("ShouldProcess(%q) = %v", id, got)
+		}
+		if got := f.IsCachedForConcat(id); got != !want {
+			t.Errorf("IsCachedForConcat(%q) = %v", id, got)
+		}
+	}
+	one := NewOnlyFilter("a")
+	if !one.ShouldProcess("a") || one.ShouldProcess("ab") {
+		t.Error("a single id changed meaning")
+	}
+	if !NewOnlyFilter("").ShouldProcess("anything") {
+		t.Error("an empty filter must let everything through")
+	}
+	if got := OnlyIDs("a,b"); len(got) != 2 || OnlyIDs("") != nil {
+		t.Errorf("OnlyIDs: %v", got)
+	}
+}

@@ -22,6 +22,7 @@ import (
 	"path"
 	"path/filepath"
 	"sort"
+	"strings"
 )
 
 // ---------------------------------------------------------------------------
@@ -206,6 +207,9 @@ type ClipParams struct {
 	// Overlay identifies the scene's overlay: the content of its page, its range, position and
 	// the size and frame rate it is drawn at; hashed only when set.
 	Overlay string `json:"overlay,omitempty"`
+	// Offscreen identifies the lines of a voice that is not on screen mixed over the scene's own audio (their text, voice, time and effect);
+	// hashed only when set, so the clips of scenes without them keep their hash.
+	Offscreen string `json:"offscreen,omitempty"`
 	// ClipAudio is set when the own audio of the scene's clip goes under the scene; hashed only when set.
 	ClipAudio bool `json:"clip_audio,omitempty"`
 }
@@ -377,6 +381,9 @@ func ClipHash(p ClipParams) string {
 	}
 	if p.ClipAudio {
 		fmt.Fprintf(h, "clip_audio=1\x00")
+	}
+	if p.Offscreen != "" {
+		fmt.Fprintf(h, "offscreen=%s\x00", p.Offscreen)
 	}
 	return hex.EncodeToString(h.Sum(nil))
 }
@@ -608,7 +615,9 @@ func DecideImages(m *Manifest, entryKey, newImageHash string, force bool) bool {
 // ---------------------------------------------------------------------------
 
 // OnlyFilter encapsulates the --only <id> CLI flag. When SceneID is empty
-// the filter is inactive and all scenes are processed normally.
+// the filter is inactive and all scenes are processed normally. Several ids
+// may be given separated by commas (a track, scene or mix id never holds one):
+// a run that makes a song and its parts, for instance, names all of them.
 type OnlyFilter struct {
 	SceneID string
 }
@@ -618,19 +627,40 @@ func NewOnlyFilter(id string) OnlyFilter {
 	return OnlyFilter{SceneID: id}
 }
 
+// OnlyIDs are the ids a --only value names: none for "", one for a plain id, several for a comma-separated list.
+func OnlyIDs(only string) []string {
+	if only == "" {
+		return nil
+	}
+	return strings.Split(only, ",")
+}
+
 // Active reports whether the filter is set.
 func (f OnlyFilter) Active() bool {
 	return f.SceneID != ""
 }
 
+// names reports whether the filter names the id (one of them, for a list).
+func (f OnlyFilter) names(id string) bool {
+	if !strings.Contains(f.SceneID, ",") {
+		return f.SceneID == id
+	}
+	for _, one := range strings.Split(f.SceneID, ",") {
+		if one == id {
+			return true
+		}
+	}
+	return false
+}
+
 // ShouldProcess returns true if the scene should go through the full
-// Decide / execute pipeline. Under --only, only the matching scene is
+// Decide / execute pipeline. Under --only, only the matching scenes are
 // processed; all others are skipped.
 func (f OnlyFilter) ShouldProcess(sceneID string) bool {
 	if !f.Active() {
 		return true
 	}
-	return sceneID == f.SceneID
+	return f.names(sceneID)
 }
 
 // IsCachedForConcat reports whether a scene should be treated as fully
@@ -641,7 +671,7 @@ func (f OnlyFilter) IsCachedForConcat(sceneID string) bool {
 	if !f.Active() {
 		return false
 	}
-	return sceneID != f.SceneID
+	return !f.names(sceneID)
 }
 
 // DecideWithFilter is a convenience wrapper that applies the OnlyFilter

@@ -52,6 +52,8 @@ type Handler struct {
 	AssistPlanRun func(ctx context.Context, in assist.PlanInput, model string) (assist.PlanGuess, error)
 	// AssistDatasetRun is the dataset task of POST /api/assist/dataset (several entries from one sentence); nil uses Ollama.
 	AssistDatasetRun func(ctx context.Context, in assist.DatasetInput, model string) ([]assist.DatasetEntry, error)
+	// AssistShotPromptRun is the shot prompt writer of POST /api/assist/shot-prompt (a whole timed shot prompt from an idea); nil uses Ollama.
+	AssistShotPromptRun func(ctx context.Context, in assist.ShotPromptInput, model string) (assist.ShotPromptResult, error)
 	// AssistModels lists the installed chat models for GET /api/assist/models; nil asks Ollama.
 	AssistModels func(ctx context.Context) (string, []assist.ModelInfo, error)
 	// Placement says where the local model runs and who holds the GPUs for GET /api/assist/placement; nil asks Ollama.

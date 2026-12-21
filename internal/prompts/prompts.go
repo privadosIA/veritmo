@@ -17,15 +17,25 @@ import (
 )
 
 // Kinds are the kinds of preset.
-var Kinds = []string{"image", "video", "motion", "music", "animation", "model3d"}
+var Kinds = []string{"image", "video", "motion", "music", "animation", "model3d", "shot"}
 
 // Limits.
 const (
 	MaxPromptLength = 2000
-	maxTitle        = 200
-	maxTags         = 20
-	maxTag          = 40
+	// MaxShotPromptLength is the longest prompt of the kind "shot": a timed shot prompt is long (the owner's own is about 3 000 characters).
+	MaxShotPromptLength = 6000
+	maxTitle            = 200
+	maxTags             = 20
+	maxTag              = 40
 )
+
+// MaxPromptLen is the longest prompt a preset of the kind has, in characters.
+func MaxPromptLen(kind string) int {
+	if kind == "shot" {
+		return MaxShotPromptLength
+	}
+	return MaxPromptLength
+}
 
 // StoreDir is the folder the files of the presets (the downloads in .cache, and the presets of before the database) are under: the media directory's
 // prompts/ and, with no media directory, prompts/ beside the projects directory. The media directory is the one given, else MEDIA_DIR, else the
@@ -104,8 +114,10 @@ func Clean(p *Preset) string {
 		return fmt.Sprintf("kind must be one of %s, got %q", strings.Join(Kinds, ", "), p.Kind)
 	case p.Prompt == "":
 		return "prompt is empty"
-	case len([]rune(p.Prompt)) > MaxPromptLength || len([]rune(p.Negative)) > MaxPromptLength:
-		return fmt.Sprintf("prompt and negative are limited to %d characters", MaxPromptLength)
+	case len([]rune(p.Prompt)) > MaxPromptLen(p.Kind):
+		return fmt.Sprintf("the prompt of a preset of kind %s is limited to %d characters", p.Kind, MaxPromptLen(p.Kind))
+	case len([]rune(p.Negative)) > MaxPromptLength:
+		return fmt.Sprintf("negative is limited to %d characters", MaxPromptLength)
 	case len([]rune(p.Title)) > maxTitle:
 		return fmt.Sprintf("title is limited to %d characters", maxTitle)
 	case len(p.Tags) > maxTags:

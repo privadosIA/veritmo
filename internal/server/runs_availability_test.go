@@ -60,7 +60,7 @@ func TestAvailability_AWorkingOllamaMakesEveryTaskAvailable(t *testing.T) {
 	t.Setenv("OLLAMA_HOST", srv.URL)
 	s, _ := newProjectsServer(t)
 	b := getAvailability(t, s)
-	if len(b.Tasks) != 5 {
+	if len(b.Tasks) != len(settings.Tasks) {
 		t.Fatalf("%+v", b)
 	}
 	for task, a := range b.Tasks {

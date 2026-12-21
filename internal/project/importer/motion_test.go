@@ -126,12 +126,13 @@ func TestMap_SceneDatasetMarksAGraphicAndTakesAnOverlay(t *testing.T) {
 	}
 }
 
-func TestMap_DurationIsOnlyForGraphics(t *testing.T) {
+func TestMap_DurationOfASceneIsItsLength(t *testing.T) {
 	res, err := Map([]Entry{songEntry("s", "A street\nDuration: 4")}, nil, Options{Project: "p", SilenceSeconds: 2, Parts: musicmotion.Parts{}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(res.Config.Scenes[0].Prompt, "Duration: 4") {
-		t.Errorf("in a scene dataset it stays part of the text: %q", res.Config.Scenes[0].Prompt)
+	sc := res.Config.Scenes[0]
+	if sc.Prompt != "A street" || sc.SilenceSeconds == nil || *sc.SilenceSeconds != 4 {
+		t.Errorf("in a scene dataset it is the length of the clip: %+v", sc)
 	}
 }

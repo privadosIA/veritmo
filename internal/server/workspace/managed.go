@@ -188,6 +188,17 @@ func (h *Handler) CreateManagedStaged(info *ManagedInfo, scenes []byte, stage fu
 	return rec, nil
 }
 
+// OrphanManaged says whether id is the project of a managed family (the prefix and the kind of its record) that lost its record or its run: the folder is
+// there with the reserved name, but there is nothing to read the generation or the edit from. DELETE /api/projects/{id} sends such a project to the route of
+// its family because of its name, so without this neither route could delete it. A record of another kind is not an orphan of this one.
+func (h *Handler) OrphanManaged(id, prefix string, kind ManagedKind) bool {
+	if !strings.HasPrefix(id, prefix) || !api.ProjectIDPattern.MatchString(id) || !h.ProjectExists(id) || !h.host.ProjectVisible(id) {
+		return false // a project the content mode hides does not exist for the caller
+	}
+	info, ok := h.ReadManaged(id)
+	return !ok || info.Kind == kind
+}
+
 // RemoveManaged cancels the run of a generation or an edit and deletes it with its files and run history.
 func (h *Handler) RemoveManaged(id string) *LaunchError {
 	if runID, busy := h.ProjectBusy(id); busy {

@@ -82,10 +82,19 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 	entriesBy := make([][]export.MusicEntry, len(cfg.Tracks))
 	knownChecks := previousChecks(base, exportDir)
 
-	err := runItems(ctx, len(cfg.Tracks), gpus, env, func(ctx context.Context, idx int, env []string) error {
+	// A track that reads a song made in this run (a part of a song, change add-song-parts) waits for it.
+	gate := newSongGate(cfg, onlyFilter)
+	err := runItems(ctx, len(cfg.Tracks), gpus, env, func(ctx context.Context, idx int, env []string) (err error) {
 		track := cfg.Tracks[idx]
 		if !onlyFilter.ShouldProcess(track.ID) {
 			return nil
+		}
+		gate.begin(track.ID)
+		defer func() { gate.finish(track.ID, err == nil) }()
+		if dep := gate.wait(ctx, cfg, track, idx); dep != "" {
+			msg := fmt.Sprintf("the song %q did not finish, so %q cannot be made from it", dep, track.ID)
+			emitter.Error(track.ID, msg)
+			return fmt.Errorf("%s", msg)
 		}
 		if track.IsOwn() {
 			entry, err := exportOwnSong(ctx, execRunner, emitter, ws, cfg, track, knownChecks, func(msg string) error { return st.fail(track.ID, msg) })
@@ -360,6 +369,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 			if track.Task != "" {
 				entry.Task, entry.Source = track.Task, track.Source
 				entry.Part, entry.Parts = track.Part, track.Parts
+				entry.Stem, entry.PartOf, entry.PartRaw = track.Stem, track.PartOf, track.PartRaw
 				if prep.Src != nil && prep.Src.Path != "" {
 					entry.SourceSHA, _ = cache.FileSHA256(ws.Path(prep.Src.Path))
 				}
@@ -390,6 +400,10 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 		return nil
 	})
 	if err != nil {
+		// The tracks that were not even started because a song they read failed say so, so each part reads as failed.
+		for _, u := range gate.unreached(cfg) {
+			emitter.Error(u[0], fmt.Sprintf("the song %q did not finish, so %q cannot be made from it", u[1], u[0]))
+		}
 		return "", st.runError(err)
 	}
 

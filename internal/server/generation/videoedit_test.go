@@ -788,3 +788,34 @@ func TestVideoEditCreate_MotionControlMakesItsControlBeforeAcceptingAndKeepsIt(t
 		t.Errorf("not ready: %d, %d calls", rec.Code, fv.calls())
 	}
 }
+
+// The same for a video edit: without its record it could be deleted by neither route.
+func TestVideoEdits_OneThatLostItsRecordCanStillBeDeleted(t *testing.T) {
+	s := videoEditServer(t)
+	v := decodeVideoEdit(t, postVideoEdit(t, s, map[string]any{"tool": "scale"}, clip, nil))
+	waitVideoEdit(t, s, v.ID, GenDone)
+	if err := s.Workspace.Store().DB.Exec("DELETE FROM managed_records WHERE id = ?", v.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodGet, "/api/video-edits/"+v.ID, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("get without a record: %d", rec.Code)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/projects/"+v.ID, nil); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "DELETE /api/video-edits/{id}") {
+		t.Fatalf("the project route: %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/video-edits/"+v.ID, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete without a record: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(s.Workspace.ProjectDir(v.ID)); !os.IsNotExist(err) {
+		t.Errorf("the project is still on disk: %v", err)
+	}
+	if runs, _ := s.Workspace.RunsOf(v.ID); len(runs) != 0 {
+		t.Errorf("the run history is still there: %+v", runs)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/video-edits/"+v.ID, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a second delete: %d", rec.Code)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/video-edits/api-vid-20260101-000000-000000", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a name that is not a project: %d", rec.Code)
+	}
+}

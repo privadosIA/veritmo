@@ -14,6 +14,7 @@ import (
 
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
+	"veritmo/internal/project/export"
 )
 
 func needFFmpegStems(t *testing.T) {
@@ -182,5 +183,75 @@ func TestStems_Refusals(t *testing.T) {
 	needFFmpegStems(t)
 	if _, err := ExportStems(context.Background(), r, cfg, base, "silent"); err == nil || !strings.Contains(err.Error(), "muted") {
 		t.Errorf("every clip muted: %v", err)
+	}
+}
+
+// Solo is a listening aid: the stems zip is the "download all", so a soloed clip changes neither what it holds nor its key.
+func TestStems_IgnoreSolo(t *testing.T) {
+	needFFmpegStems(t)
+	base := t.TempDir()
+	cfg := musicConfig(config.Track{ID: "base", Prompt: "p"})
+	cfg.Project = "arr"
+	trackFile, _ := cfg.TrackFile("base", 1)
+	makeTone(t, filepath.Join(base, trackFile), 220, 2)
+	makeTone(t, filepath.Join(base, "sources", "voz.wav"), 880, 2)
+	cfg.Mixes = []config.Mix{{ID: "final", Clips: []config.Clip{{Track: "base"}, {File: "voz.wav"}}}}
+	plain, err := ExportStems(context.Background(), runner.NewExecRunner(), cfg, base, "final")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Mixes[0].Clips[1].Solo = true
+	soloed, err := ExportStems(context.Background(), runner.NewExecRunner(), cfg, base, "final")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if plain != soloed {
+		t.Errorf("solo changed the stems: %s then %s", plain, soloed)
+	}
+	files := unzipTo(t, filepath.Join(base, soloed), t.TempDir())
+	if files["01-base.wav"] == "" || files["02-voz.wav"] == "" {
+		t.Errorf("a clip that is not soloed was left out of the stems: %v", files)
+	}
+}
+
+// The mixer renders one mix without a run: a soloed clip is the only sound, and the entry of the mix is in the manifest.
+func TestRenderMixNow_SoloIsHeardAndTheManifestHasTheEntry(t *testing.T) {
+	needFFmpegStems(t)
+	base := t.TempDir()
+	cfg := musicConfig(config.Track{ID: "base", Prompt: "p"})
+	cfg.Project = "arr"
+	trackFile, _ := cfg.TrackFile("base", 1)
+	makeTone(t, filepath.Join(base, trackFile), 220, 2)
+	makeTone(t, filepath.Join(base, "sources", "voz.wav"), 880, 2)
+	cfg.Mixes = []config.Mix{{ID: "final", Clips: []config.Clip{{Track: "base"}, {File: "voz.wav"}}}}
+	if err := os.MkdirAll(filepath.Join(base, cfg.ExportDir()), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := export.WriteMusicManifest(filepath.Join(base, cfg.ExportDir(), "manifest.json"), export.MusicManifest{Project: "arr", Mode: "music"}); err != nil {
+		t.Fatal(err)
+	}
+	r := runner.NewExecRunner()
+	both, err := RenderMixNow(context.Background(), r, cfg, base, "final")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Mixes[0].Clips[1].Solo = true
+	soloed, err := RenderMixNow(context.Background(), r, cfg, base, "final")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if soloed.Hash == both.Hash {
+		t.Error("solo did not change the mix that is rendered")
+	}
+	mm, err := export.ReadMusicManifest(filepath.Join(base, cfg.ExportDir(), "manifest.json"))
+	if err != nil || len(mm.Mixes) != 1 || mm.Mixes[0].Hash != soloed.Hash {
+		t.Fatalf("manifest: %+v %v", mm.Mixes, err)
+	}
+	again, err := RenderMixNow(context.Background(), r, cfg, base, "final")
+	if err != nil || again.Hash != soloed.Hash {
+		t.Errorf("a second time: %+v %v", again, err)
+	}
+	if _, err := RenderMixNow(context.Background(), r, cfg, base, "nope"); err == nil {
+		t.Error("a mix that is not there")
 	}
 }

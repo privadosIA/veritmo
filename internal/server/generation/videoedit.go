@@ -499,9 +499,11 @@ func (h *Handler) handleVideoEditPatch(w http.ResponseWriter, r *http.Request) {
 }
 
 // DELETE /api/video-edits/{id}
+//
+// A project with the name of a video edit that has no record is deleted too, as for a generation.
 func (h *Handler) handleVideoEditDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, ok := h.videoEditOf(id); !ok || !h.host.ProjectVisible(id) {
+	if _, ok := h.videoEditOf(id); (!ok && !h.ws.OrphanManaged(id, videoPrefix, kindVideoEdit)) || !h.host.ProjectVisible(id) {
 		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("video edit %q not found", id))
 		return
 	}

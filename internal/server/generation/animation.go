@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"veritmo/internal/music/clipproject"
 	"veritmo/internal/project/config"
 )
 
@@ -90,4 +91,33 @@ func engineName(e string) string {
 		return "wan"
 	}
 	return e
+}
+
+// CompleteRetouch gives a project whose scenes edit a picture (`retouch`: the first picture is a reference redrawn; `refresh`: the frame a clip goes on from is
+// brought back to a reference) the editing model of this machine as defaults.retouch, when the project names none: FLUX.1 Kontext or Qwen-Image-Edit, never
+// Ideogram (a refresh is worse with it). A scene that redraws its first picture makes the model draw larger than the video, as an editing model keeps a face
+// better that way. What the project names stays. With no editing model installed it answers an error that says so.
+func (h *Handler) CompleteRetouch(cfg *config.Config) ([]string, error) {
+	redraws, needs := false, false
+	for _, s := range cfg.Scenes {
+		if s.Retouch != "" {
+			redraws, needs = true, true
+		}
+		if s.Refresh != "" {
+			needs = true
+		}
+	}
+	if !needs || cfg.Defaults.Retouch != nil {
+		return nil, nil
+	}
+	rt, err := h.RetouchEngine(RetouchEngineKontext)
+	if err != nil {
+		return nil, fmt.Errorf("the scenes edit a picture (Edit from, Refresh) and this machine has no editing model: %w", err)
+	}
+	r := *rt
+	if redraws && r.Resolution == "" && cfg.Defaults.Resolution != "" {
+		r.Resolution = clipproject.RetouchResolution(cfg.Defaults.Resolution)
+	}
+	cfg.Defaults.Retouch = &r
+	return []string{"defaults.retouch was not set: the editing model of this machine (the scenes that edit a picture need one)"}, nil
 }

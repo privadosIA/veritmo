@@ -555,3 +555,34 @@ func TestGeneration_ItsLabelCanBeChangedAfterwards(t *testing.T) {
 		t.Errorf("an unknown one: %d", rec.Code)
 	}
 }
+
+// A 3D generation that lost its record could be deleted by neither route (the project route sends it here by its name). The model it made stays.
+func TestGeneration_OneThatLostItsRecordCanStillBeDeleted(t *testing.T) {
+	g := newGenStack(t)
+	v := decodeGen(t, g.postMultipart(t, map[string]string{"detail": "low", "name": "gato"}, pngBytes()))
+	g.waitState(t, v.ID, genDone, genFailed)
+	if err := g.Workspace.Store().DB.Exec("DELETE FROM managed_records WHERE id = ?", v.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rec := g.get("/api/models3d/generations/" + v.ID); rec.Code != http.StatusNotFound {
+		t.Fatalf("get without a record: %d", rec.Code)
+	}
+	if rec := servertest.Call(g.Handler(), http.MethodDelete, "/api/projects/"+v.ID, ""); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "DELETE /api/models3d/generations/{id}") {
+		t.Fatalf("the project route: %d %s", rec.Code, rec.Body)
+	}
+	if rec := servertest.Call(g.Handler(), http.MethodDelete, "/api/models3d/generations/"+v.ID, ""); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete without a record: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(g.Workspace.ProjectDir(v.ID)); !os.IsNotExist(err) {
+		t.Errorf("the project is still on disk: %v", err)
+	}
+	if runs, _ := g.Workspace.RunsOf(v.ID); len(runs) != 0 {
+		t.Errorf("the run history is still there: %+v", runs)
+	}
+	if rec := servertest.Call(g.Handler(), http.MethodDelete, "/api/models3d/generations/"+v.ID, ""); rec.Code != http.StatusNotFound {
+		t.Errorf("a second delete: %d", rec.Code)
+	}
+	if rec := servertest.Call(g.Handler(), http.MethodDelete, "/api/models3d/generations/api-m3d-20260101-000000-000000", ""); rec.Code != http.StatusNotFound {
+		t.Errorf("a name that is not a project: %d", rec.Code)
+	}
+}

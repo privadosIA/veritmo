@@ -51,7 +51,7 @@ func (e *NoModelError) Is(target error) bool { return target == ErrNoModel }
 // dataOf names what a task sends.
 func dataOf(task string) string {
 	switch task {
-	case settings.TaskAssistant, settings.TaskMotionGraphics:
+	case settings.TaskAssistant, settings.TaskMotionGraphics, settings.TaskShotPrompt:
 		return "texts"
 	case settings.TaskQuality:
 		return "frames of your clips"

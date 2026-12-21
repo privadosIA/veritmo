@@ -22,6 +22,9 @@ type Options struct {
 	// Parts is the catalog the parts of the scenes are read and checked against; nil does not read the parameters of a
 	// part (an entry that gives some is rejected) and does not check the parts.
 	Parts config.PartCatalog
+	// Animate is the animation engine of the machine that imports, for the entries with a `Duration:` that say none of their own (a clip lasts whole frames of
+	// its engine); nil measures them with the default engine's settings. An entry with `Speech: model` is measured with LTX 2.3, whatever this says.
+	Animate *config.Animate
 }
 
 // EntryReport records what happened to one dataset entry.
@@ -60,8 +63,9 @@ var (
 	// sceneMarkerRe matches the optional one-line settings of a scene entry
 	// (case-insensitive): what moves, the seed, the narration speed, the length
 	// of a silent scene and the number of variants.
-	// The graphic and overlay lines belong to the animated graphics (see MapMotion); Duration is read only there.
-	sceneMarkerRe = regexp.MustCompile(`(?i)^(motion|seed|speed|silence|variants|adult|graphic|duration|part|text|bpm|design|blender|param\s+[a-z_][a-z0-9_]*|overlay(?:\s+(?:position|start|end))?)\s*:\s*(.*)$`)
+	// The graphic and overlay lines belong to the animated graphics (see MapMotion); the lines of a take (Duration, Image, Edit from, Ends on, After, Refresh,
+	// Speech) belong to a video dataset (see takes.go); Duration is also read by the graphics, as their length.
+	sceneMarkerRe = regexp.MustCompile(`(?i)^(motion|seed|speed|silence|variants|adult|graphic|duration|part|text|bpm|design|blender|image|edit\s+from|ends\s+on|after|refresh|speech|param\s+[a-z_][a-z0-9_]*|overlay(?:\s+(?:position|start|end))?)\s*:\s*(.*)$`)
 )
 
 // sceneSettings are the values of the optional marker lines of one entry.
@@ -89,6 +93,17 @@ type sceneSettings struct {
 	design string
 	// blender is the description of a 3D scene (a .scene.json of the sources) the scene is rendered from.
 	blender string
+	// The lines of a take (takes.go): the clip's length, where its first picture comes from, the clip it ends on or goes on from, whether the video model says
+	// the lines, and the lines and actions at a time.
+	duration   float64
+	image      string
+	editFrom   string
+	endsOn     string
+	after      string
+	refresh    string
+	speech     bool
+	speechLang string
+	timedLines []timedLine
 }
 
 // set applies one marker line, or says why it cannot.
@@ -106,6 +121,9 @@ func (s *sceneSettings) set(name, val string, report *EntryReport) error {
 		s.params[pn] = val
 		note("motion_params."+pn, val)
 		return nil
+	}
+	if taken, err := s.takeMarker(name, val, report); taken {
+		return err
 	}
 	switch name {
 	case "graphic":
@@ -236,6 +254,16 @@ func MapMotion(entries []Entry, loaderRejected []Rejection, opts Options) (*Resu
 	return mapScenes(entries, loaderRejected, opts, true)
 }
 
+// parsed is an entry read: its scene, its report and the lines that are not the scene's own.
+type parsed struct {
+	entry    Entry
+	report   EntryReport
+	scene    config.Scene
+	negative string
+	adult    *bool
+	set      sceneSettings
+}
+
 func mapScenes(entries []Entry, loaderRejected []Rejection, opts Options, motion bool) (*Result, error) {
 	if opts.SilenceSeconds <= 0 {
 		return nil, fmt.Errorf("import: silence-seconds must be > 0, got %v", opts.SilenceSeconds)
@@ -256,13 +284,6 @@ func mapScenes(entries []Entry, loaderRejected []Rejection, opts Options, motion
 		res.Rejected++
 	}
 
-	type parsed struct {
-		entry    Entry
-		report   EntryReport
-		scene    config.Scene
-		negative string
-		adult    *bool
-	}
 	var ok []parsed
 
 	for _, e := range entries {
@@ -277,6 +298,10 @@ func mapScenes(entries []Entry, loaderRejected []Rejection, opts Options, motion
 			trimmed := strings.TrimSpace(line)
 			switch {
 			case trimmed == "":
+			case !motion && timedLineRe.MatchString(trimmed):
+				if err := settings.addTimedLine(trimmed, &report); err != nil {
+					rejected = err.Error()
+				}
 			case dialogueRe.MatchString(trimmed):
 				if dialogue != nil {
 					rejected = "second Dialogue line (at most one per entry)"
@@ -293,11 +318,11 @@ func mapScenes(entries []Entry, loaderRejected []Rejection, opts Options, motion
 			case sceneMarkerRe.MatchString(trimmed):
 				m := sceneMarkerRe.FindStringSubmatch(trimmed)
 				name := m[1]
-				if strings.EqualFold(name, "duration") {
-					if !motion {
-						promptLines = append(promptLines, trimmed) // only the graphics read it
-						break
-					}
+				if motion && isTakeMarker(strings.Join(strings.Fields(strings.ToLower(name)), " ")) {
+					promptLines = append(promptLines, trimmed) // only a video dataset reads them
+					break
+				}
+				if strings.EqualFold(name, "duration") && motion {
 					name = "silence"
 				}
 				if !motion && isMotionPartMarker(name) {
@@ -320,6 +345,16 @@ func mapScenes(entries []Entry, loaderRejected []Rejection, opts Options, motion
 			}
 		}
 
+		// Without Speech: model the lines at a time are narrated one after another, the times ignored.
+		if rejected == "" && len(settings.timedLines) > 0 && !settings.speech {
+			if text := settings.takeDialogueText(); text != "" {
+				if dialogue == nil {
+					dialogue = &text
+					report.Mapped = append(report.Mapped, fmt.Sprintf("tts_text ← the Dialogue lines at a time (%q)", text))
+				}
+				report.Discarded = append(report.Discarded, "the times of the Dialogue lines: without Speech: model the narration says them one after another")
+			}
+		}
 		prompt := strings.Join(strings.Fields(strings.Join(promptLines, " ")), " ")
 		graphic := ""
 		// A 3D scene is described by its file: what describes a picture or a graphic beside it is not applied.
@@ -448,7 +483,13 @@ func mapScenes(entries []Entry, loaderRejected []Rejection, opts Options, motion
 			report.Discarded = append(report.Discarded,
 				fmt.Sprintf("lora_info %q: LoRA is not active in v1, field ignored", e.LoraInfo))
 		}
-		ok = append(ok, parsed{entry: e, report: report, scene: scene, negative: negative, adult: settings.adult})
+		ok = append(ok, parsed{entry: e, report: report, scene: scene, negative: negative, adult: settings.adult, set: settings})
+	}
+	if !motion {
+		var err error
+		if ok, err = res.applyTakes(ok, opts); err != nil {
+			return nil, err
+		}
 	}
 
 	// The project's label: for adults when any entry says so, reviewed when some say no and none says yes.
@@ -516,8 +557,24 @@ func (r *Result) Validate() error {
 	check.Defaults.Voice = ""
 	// The Wan models are setup, like the checkpoint: the animated scenes are checked as scenes.
 	check.Scenes = append([]config.Scene(nil), r.Config.Scenes...)
-	for i := range check.Scenes {
-		check.Scenes[i].Animate, check.Scenes[i].MotionPrompt = false, ""
+	take := false // the clips of a take join each other and say lines: they are checked as animated scenes, with the files of the engine left to the confirmation
+	for _, sc := range check.Scenes {
+		if sc.DependsOn != "" || sc.EndFrom != "" || sc.Refresh != "" || sc.Retouch != "" || len(sc.OffscreenLines) > 0 {
+			take = true
+		}
+	}
+	if take {
+		check.SkipModelFiles = true
+		if check.Defaults.Animate == nil {
+			check.Defaults.Animate = &config.Animate{Engine: config.EngineLTX}
+		}
+		if check.Defaults.Retouch == nil {
+			check.Defaults.Retouch = &config.Retouch{ModelSet: config.ModelSet{Edit: true}}
+		}
+	} else {
+		for i := range check.Scenes {
+			check.Scenes[i].Animate, check.Scenes[i].MotionPrompt = false, ""
+		}
 	}
 	// A 3D scene names a description of the sources, which the import does not have: an empty file stands for each one,
 	// so the check says whether the scenes are valid and not whether the files came with them (the confirmation says that).
@@ -530,6 +587,12 @@ func (r *Result) Validate() error {
 	for _, sc := range check.Scenes {
 		if sc.Blender != nil && sc.Blender.Build != "" && config.ValidSceneSpecName(sc.Blender.Build) {
 			_ = os.WriteFile(filepath.Join(dir, config.SourcesSubdir, sc.Blender.Build), nil, 0o644)
+		}
+		// the pictures a take names travel with the confirmation, not with the dataset
+		for _, pic := range []string{sc.Image, sc.Retouch, sc.Refresh} {
+			if pic != "" && config.ValidImageName(pic) {
+				_ = os.WriteFile(filepath.Join(dir, config.SourcesSubdir, pic), nil, 0o644)
+			}
 		}
 	}
 	return check.ValidateInDir(dir)
@@ -571,10 +634,25 @@ func (r *Result) EmitYAML() []byte {
 	fmt.Fprintf(&b, "defaults:\n")
 	fmt.Fprintf(&b, "  # model: models/<checkpoint>.safetensors\n")
 	fmt.Fprintf(&b, "  # voice: voices/<voice>.onnx\n")
-	fmt.Fprintf(&b, "  # resolution: 1280x720\n")
+	if r.Config.Defaults.Resolution != "" { // a take has the size of its clips
+		fmt.Fprintf(&b, "  resolution: %s\n", r.Config.Defaults.Resolution)
+	} else {
+		fmt.Fprintf(&b, "  # resolution: 1280x720\n")
+	}
 	fmt.Fprintf(&b, "  # sampler: euler\n")
 	fmt.Fprintf(&b, "  # steps: 30\n")
-	fmt.Fprintf(&b, "  # fps: 30\n")
+	if r.Config.Defaults.FPS != 0 {
+		fmt.Fprintf(&b, "  fps: %d\n", r.Config.Defaults.FPS)
+	} else {
+		fmt.Fprintf(&b, "  # fps: 30\n")
+	}
+	if rt := r.Config.Defaults.Retouch; rt != nil { // the editing model of the scenes that edit a picture (the preview fills it from this machine)
+		if raw, err := yaml.Marshal(map[string]any{"retouch": rt}); err == nil {
+			for _, line := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
+				fmt.Fprintf(&b, "  %s\n", line)
+			}
+		}
+	}
 	if r.Config.Defaults.NegativePrompt != "" {
 		fmt.Fprintf(&b, "  negative_prompt: %s\n", yamlScalar(r.Config.Defaults.NegativePrompt))
 	}
@@ -645,6 +723,33 @@ func (r *Result) EmitYAML() []byte {
 		if s.Animate {
 			fmt.Fprintf(&b, "    animate: true\n")
 			fmt.Fprintf(&b, "    motion_prompt: %s\n", yamlScalar(s.MotionPrompt))
+		}
+		if s.Animation != nil && s.Animation.Frames > 0 {
+			fmt.Fprintf(&b, "    animation:\n      frames: %d\n", s.Animation.Frames)
+		}
+		if s.Image != "" {
+			fmt.Fprintf(&b, "    image: %s\n", yamlScalar(s.Image))
+		}
+		if s.Retouch != "" {
+			fmt.Fprintf(&b, "    retouch: %s\n", yamlScalar(s.Retouch))
+		}
+		if s.DependsOn != "" {
+			fmt.Fprintf(&b, "    depends_on: %s\n", yamlScalar(s.DependsOn))
+		}
+		if s.Refresh != "" {
+			fmt.Fprintf(&b, "    refresh: %s\n", yamlScalar(s.Refresh))
+		}
+		if s.EndFrom != "" {
+			fmt.Fprintf(&b, "    end_from: %s\n", yamlScalar(s.EndFrom))
+		}
+		if len(s.OffscreenLines) > 0 {
+			fmt.Fprintf(&b, "    offscreen_lines:\n")
+			for _, l := range s.OffscreenLines {
+				fmt.Fprintf(&b, "      - text: %s\n        voice: %s\n        at: %v\n", yamlScalar(l.Text), yamlScalar(l.Voice), l.At)
+				if l.Effect != "" {
+					fmt.Fprintf(&b, "        effect: %s\n", l.Effect)
+				}
+			}
 		}
 		if o := s.Overlay; o != nil {
 			fmt.Fprintf(&b, "    overlay:\n      text: %s\n", yamlScalar(o.Text))

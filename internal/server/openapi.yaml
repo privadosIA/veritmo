@@ -276,7 +276,7 @@ paths:
       tags: [Projects]
       summary: Downloads the project (dataset or package)
       description: >-
-        `format=dataset` (the default) writes the scenes (video or images) or the songs (music) in the format the import reads: a JSON of `[id, title, lora_info, full_prompt]` tuples, where `full_prompt` carries the scene text and the `Dialogue:`, `Negative:` (the scene's and the project's), `Motion:`, `Seed:`, `Speed:`, `Silence:` and `Variants:` lines (for music, `Lyrics:`, `Language:`, `BPM:`, `Duration:`, `Key:`, `Time signature:`, `Seed:` and `Variants:`). The project's subject prompt is prepended to each scene, and the style prefix and the voice are merged into each song. What the format cannot carry (models, voice, resolution, animation, camera and look, own images, mixes, favorites, songs made from other songs, the story of a film made from a story) is listed in the `X-Export-Notes` header (URL-encoded JSON); `X-Export-Count` says how many entries were written. `format=zip` downloads the complete package: `scenes.yaml` (all settings), the `sources/` files, the pages of motion graphics, the story of a film made from a story (`story/story.json` and the pictures of its cast and costumes, not the spoken lines), a README (`README.txt`) and the recipe (`RECIPE.md` to read and `recipe.json` for the program: the models, voice and LoRA it uses with their catalog and download link, the settings it generates with, and whether they still follow the catalog's recommended ones), without the models or the generated output (`out/`, `tmp/`). It is imported with `/api/import/package/preview` and `/confirm`. An unknown format answers 400; a project with no scenes or songs cannot be exported as a dataset (422).
+        `format=dataset` (the default) writes the scenes (video or images) or the songs (music) in the format the import reads: a JSON of `[id, title, lora_info, full_prompt]` tuples, where `full_prompt` carries the scene text and the `Dialogue:`, `Negative:` (the scene's and the project's), `Motion:`, `Seed:`, `Speed:`, `Silence:` and `Variants:` lines, and the lines of a take for a scene that has them (`Duration:`, `Image:`, `Edit from:`, `Ends on:`, `After:`, `Refresh:`, `Speech: model`, `Offscreen at`) (for music, `Lyrics:`, `Language:`, `BPM:`, `Duration:`, `Key:`, `Time signature:`, `Seed:` and `Variants:`). The project's subject prompt is prepended to each scene, and the style prefix and the voice are merged into each song. What the format cannot carry (models, voice, resolution, animation, camera and look, own images, mixes, favorites, songs made from other songs, the story of a film made from a story) is listed in the `X-Export-Notes` header (URL-encoded JSON); `X-Export-Count` says how many entries were written. `format=zip` downloads the complete package: `scenes.yaml` (all settings), the `sources/` files, the pages of motion graphics, the story of a film made from a story (`story/story.json` and the pictures of its cast and costumes, not the spoken lines), a README (`README.txt`) and the recipe (`RECIPE.md` to read and `recipe.json` for the program: the models, voice and LoRA it uses with their catalog and download link, the settings it generates with, and whether they still follow the catalog's recommended ones), without the models or the generated output (`out/`, `tmp/`). It is imported with `/api/import/package/preview` and `/confirm`. An unknown format answers 400; a project with no scenes or songs cannot be exported as a dataset (422).
       parameters:
         - { $ref: "#/components/parameters/ProjectId" }
         - { name: format, in: query, required: false, schema: { type: string, enum: [dataset, zip], default: dataset } }
@@ -847,6 +847,38 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "503": { description: "whisper-cli, its model, ffmpeg or memory is missing." }
         "504": { description: Took more than 10 minutes. }
+  /api/projects/{id}/shot-check:
+    post:
+      tags: [Projects]
+      summary: Checks that each clip of a shot-prompt project says its lines whole
+      description: >-
+        The length of a line of an imported shot prompt is an estimate (2.5 words a second), so once the clips are made this reads each scene that has lines the video model says (`says: "…"` in its `motion_prompt`) from its kept clip (`out/clips/<scene>.mp4`, the clip with its audio, limited to the scene's length) with Whisper, and lists the lines that were **cut at their end** (the clip ended before the line did) or **not heard**. Whisper reads one language to a clip, so a clip that mixes two languages may report the minority one. A scene with no clip yet is in `no_clip`. It changes nothing: the person regenerates that clip or moves the cut. Whisper needs memory, so it answers `409` while a run is queued or active and `503` without `whisper-cli` and its model.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+      responses:
+        "200":
+          description: What each clip said.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  checked: { type: integer, description: "The clips that were read." }
+                  clips:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        scene: { type: string }
+                        expected: { type: array, items: { type: string } }
+                        heard: { type: string }
+                        problems: { type: array, items: { type: string } }
+                  problems: { type: array, items: { type: string }, description: "Every problem of every clip, one sentence each, naming the scene and the line." }
+                  no_clip: { type: array, items: { type: string } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503": { description: whisper-cli or its model is not installed. }
   /api/projects/{id}/measure:
     post:
       tags: [Projects]
@@ -1705,6 +1737,235 @@ paths:
         "404": { $ref: "#/components/responses/NotFound" }
         "409": { $ref: "#/components/responses/Conflict" }
         "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/projects/{id}/songs/{track}/parts:
+    get:
+      tags: [Music]
+      summary: Reads the parts of a song, as a stem player shows them
+      description: >-
+        Worked out at every request from the definition of the project, its manifest and its runs, so it is never stale. For each part of the song (its `song_parts`): its `state` (`pending`, `running` when the project's active run names the track, `ready` when its file exists, `failed` with the `reason` the latest run that named it reported, or `stale` when the audio it was made from is no longer the song's), the `audio` URL of its current take, its `takes` (each a track of the part; `take` is the number in the id of the track, 1 for the first, and never changes when other takes are deleted; the intermediate outputs of a change are not listed), and its place in the mixer (`volume` 0 to 2, `mute`, `solo`). `mix` is the parts mix: `audio` is what is heard (the clips that are not muted, or only those that are soloed) and `stems` the zip of every part that is not muted, whatever the solo, which is the download of all the parts. `variant` is the take of the song (0-based) the parts were extracted from. A song with no parts answers an empty list and `mix: null`. **Read the notes of `POST .../parts`: the parts are regenerated by the engine, not cut from the song.** `404` for a track that does not exist, `422` for a track that is itself a part or a project that is not a music one.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: track, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The parts.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SongPartsView" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    post:
+      tags: [Music]
+      summary: Splits a song into parts, or adds parts it does not have
+      description: >-
+        **Split**, with `{parts, variant?}`: adds to the definition one `extract` track for each part (`<song>-<part>`, the song's take as its source, never left to follow `best`) and the parts mix `<song>-parts` with a clip for each, and starts **one run** that makes the new parts and renders the mix; answer `202`. `variant` (0-based, default the best take) is the take of the song the parts come from: a song whose parts are of another take answers `409` (remove the parts, or keep one take of the song). A part that is already there is skipped; when every part asked for is there the answer is `200` with the parts and no run (a part that was removed rejoins the mix with the take it had, also without a run). It works on any song of a music project, the songs the person brought included, whatever engine made them; **the model check of `extract` applies**: with the turbo model the answer is `422` naming the SFT model to install and nothing is written. **Add**, with `{part, prompt, seed?}` or `{parts, prompt, seed?}`: adds parts the song does not have, made from the parts it has mixed (the song itself when it has none): one new part is an `add` (lego) followed by an `extract` of that part from its output, several are one `complete` and an `extract` for each; one run; a part the song already has is `409` (use the change route). Each part is its own track in the run, so its phases show in the run events under its own id. The `202` carries `estimate` (see `GET .../parts/estimate`): a slow machine is warned in `notices` and still accepted. `409` also for an active or queued run, `422` for a name the engine does not take or a song that is itself a part. **Notes: a part is something the engine makes from the song, not a cut of it: the parts are regenerated and will not be the song's own instruments; the sum of the parts is not the song; there is no residual part ("other") and nothing is asked of one; and change and add always use ACE-Step (with the SFT model).**
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: track, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                parts: { type: array, items: { type: string, enum: [vocals, backing_vocals, drums, bass, guitar, keyboard, percussion, strings, synth, fx, brass, woodwinds] }, description: "The parts to split out, or to add when a `prompt` is given." }
+                part: { type: string, description: "One part to add (with `prompt`)." }
+                variant: { type: integer, minimum: 0, description: "Split only: the take of the song (0-based)." }
+                prompt: { type: string, description: "Add only: what the new part sounds like." }
+                seed: { type: integer, description: "Add only: the same request with the same seed is the same take." }
+      responses:
+        "200":
+          description: "Everything was already there (or only rejoined the mix): the parts, and no run."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SongPartsView" }
+        "202":
+          description: Written and started.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SongPartsStarted" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/projects/{id}/songs/{track}/parts/estimate:
+    get:
+      tags: [Music]
+      summary: Estimates how long an action on the parts of a song will take
+      description: >-
+        Answers before anything is written, and the same figures ride on the `202` of the actions. `action` is `split` (default), `change` (one part) or `add`; `parts` the names, separated by commas. The time is the machine's own (the history of the same calls, `source: history`, once there are three) or a table measured on a known machine and scaled by the tier of the biggest card (`source: table`, or `mixed`); `measured: false` means the figure was not measured on a machine like this one, so a client says "about". `device` is `gpu` (a card of 10 GB or more), `gpu-small` (the model is loaded in pieces) or `cpu`; on the last two `notices` carries a plain warning (`cpu_slow`, `gpu_small_slow`) that it will be slow. **Nothing is refused for being slow:** a client asks again with fewer `parts` to see the time fall. For a song that is not made yet the estimate includes the song (`song_seconds`).
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: track, in: path, required: true, schema: { type: string } }
+        - { name: action, in: query, schema: { type: string, enum: [split, change, add] } }
+        - { name: parts, in: query, required: true, schema: { type: string }, description: "Comma-separated part names." }
+      responses:
+        "200":
+          description: The estimate.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SongPartsEstimate" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/projects/{id}/songs/{track}/parts/mix:
+    patch:
+      tags: [Music]
+      summary: Sets the volume, mute and solo of the parts, and renders the mix again
+      description: >-
+        The body is an object keyed by part, each with any of `volume` (the gain of the clip, 0 to 2), `mute` and `solo`. They are written to the clips of the parts mix and the mix is rendered again at once, so the audio a client plays is the mix as it is now set. When any clip of the mix has `solo`, the clips without it are left out of what is heard; a mix with no solo renders exactly as before. The stems zip (`GET /api/projects/{id}/mixes/{mix}/stems`) ignores `solo` and leaves out only the muted parts. `400` for a volume out of range or a name the engine does not take, `404` for a part the song does not have, `409` while the project has an active or queued run.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: track, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties:
+                type: object
+                properties:
+                  volume: { type: number, minimum: 0, maximum: 2 }
+                  mute: { type: boolean }
+                  solo: { type: boolean }
+      responses:
+        "200":
+          description: The parts as they are now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SongPartsView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/projects/{id}/songs/{track}/parts/{part}:
+    delete:
+      tags: [Music]
+      summary: Takes a part out of the parts mix
+      description: >-
+        Takes the part out of the parts mix and out of the song's parts list; its audio stays as a take until it is deleted, and a later run does not make it again. Asking for the part in a split afterwards puts it back in the mix with the take it had. `404` for a part the song does not have, `409` while the project has an active or queued run.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: track, in: path, required: true, schema: { type: string } }
+        - { name: part, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The parts that are left.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SongPartsView" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/projects/{id}/songs/{track}/parts/{part}/change:
+    post:
+      tags: [Music]
+      summary: Makes a new take of a part from a prompt
+      description: >-
+        One run makes the take: an `add` (lego) of the part on the mix of the other parts, with the volume and mute the parts mix has (the song itself when there are no other parts), and then an `extract` of the part from its output, because the output of `add` holds the whole song with the new part in it. Both phases show in the run events; the `add` output is kept as an intermediate file and is never listed as a part or a take. The previous takes stay and the new take is the current one. The same `prompt` with the same `seed` is the same take: it is found, not made again. **Always ACE-Step with the SFT model; the part is regenerated, not cut from the song.** `400` without a prompt, `404` for a part the song does not have, `409` while the project has an active or queued run, `422` for what the definition would not accept (the turbo model among it).
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: track, in: path, required: true, schema: { type: string } }
+        - { name: part, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [prompt]
+              properties:
+                prompt: { type: string }
+                seed: { type: integer }
+      responses:
+        "202":
+          description: Written and started.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SongPartsStarted" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/projects/{id}/songs/{track}/parts/{part}/current:
+    put:
+      tags: [Music]
+      summary: Chooses the take a part plays in the parts mix
+      description: >-
+        `take` is the number of the take (1 for the first, the one in its track id). The clip of the part in the parts mix names that take and the mix is rendered again; the other takes stay. `400` for a take that is not a number from 1, `404` for a take that was never made, `409` while the project has an active or queued run.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: track, in: path, required: true, schema: { type: string } }
+        - { name: part, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [take]
+              properties:
+                take: { type: integer, minimum: 1 }
+      responses:
+        "200":
+          description: The parts as they are now.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/SongPartsView" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/projects/{id}/songs/{track}/parts/{part}/takes/{take}/keep:
+    post:
+      tags: [Music]
+      summary: Keeps one take of a part and deletes the others
+      description: >-
+        Makes the take current and deletes the other takes of the part (their tracks, files, manifest entries and the intermediate outputs they were extracted from); the kept take keeps its number. Every mix clip that named a deleted take is moved to the kept one and the answer lists those mixes. It needs `{"confirm": true}` (`400` without it) and a take that was made (`404` otherwise); `409` while the project has an active or queued run.
+      parameters:
+        - { $ref: "#/components/parameters/ProjectId" }
+        - { name: track, in: path, required: true, schema: { type: string } }
+        - { name: part, in: path, required: true, schema: { type: string } }
+        - { name: take, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [confirm]
+              properties:
+                confirm: { type: boolean, description: "Must be true: the other takes are deleted." }
+      responses:
+        "200":
+          description: Kept.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  song: { type: string }
+                  part: { type: string }
+                  kept: { type: integer, description: "The take that stays." }
+                  removed: { type: array, items: { type: string }, description: "The tracks that were deleted." }
+                  mixes:
+                    type: array
+                    description: The mixes whose clips were moved to the kept take.
+                    items:
+                      type: object
+                      properties:
+                        id: { type: string }
+                        clips: { type: integer }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/projects/{id}/songs/{track}/{variant}/keep:
     post:
       tags: [Music]
@@ -2386,12 +2647,17 @@ paths:
                 mode:
                   type: string
                   enum: [video, motion, music, models3d]
-                  description: "video (default) writes scenes; motion writes motion graphics scenes (description + Duration:, Overlay: and other markers); music writes tracks (style + Lyrics: + markers); models3d writes the models of a project of that mode (the lines before the first marker are the prompt of one object; `Engine:`, `Detail:`, `Variants:`, `Seed:`, `Image:` (a file of the sources) and `Adult:` set one field each; an id is made plain and unique with a warning; `output_mode` does not apply). A censored server refuses a dataset with `Adult: true` with `content_not_allowed` (`422`)."
+                  description: "video (default) writes scenes (besides the text, `Dialogue:`, `Motion:`, `Seed:`, `Silence:`, `Negative:`… the lines of a take: `Duration:` the clip's length in whole frames of the engine, `Image:`, `Edit from:` and `Refresh:` a picture of the sources, `Ends on:` and `After:` the clip it joins, `Speech: model` the video model saying the lines, and `Dialogue (<who>) at <s>:`, `Offscreen at <s> (<effect>):` and `Action at <s>:` lines at a time of the clip; see `docs/IMPORT.md`); motion writes motion graphics scenes (description + Duration:, Overlay: and other markers); music writes tracks (style + Lyrics: + markers); models3d writes the models of a project of that mode (the lines before the first marker are the prompt of one object; `Engine:`, `Detail:`, `Variants:`, `Seed:`, `Image:` (a file of the sources) and `Adult:` set one field each; an id is made plain and unique with a warning; `output_mode` does not apply). A censored server refuses a dataset with `Adult: true` with `content_not_allowed` (`422`)."
                 output_mode:
                   type: string
                   enum: [video, images]
                   default: video
                   description: "images makes the project an images project (`output.mode: images`); only for a scenes dataset (not `mode` music or motion)."
+                pictures:
+                  type: object
+                  maxProperties: 20
+                  description: "The pictures the entries name with `Image:`, `Edit from:` and `Refresh:` lines (mode `video`), by file name (`.png`, `.jpg`, `.jpeg` or `.webp`), in base64. The preview checks the names and says in `warnings` which picture a scene names that is not here (the confirmation refuses it) and which one no scene names; a bad name or base64 is `400`. The same object goes with the confirmation, which writes them to the project's `sources/`."
+                  additionalProperties: { type: string }
                 descriptions:
                   type: object
                   maxProperties: 20
@@ -2906,6 +3172,11 @@ paths:
               properties:
                 id: { type: string }
                 yaml: { type: string }
+                pictures:
+                  type: object
+                  maxProperties: 20
+                  description: "The pictures the scenes start from (`image`, `retouch`, `refresh`), by file name, in base64: written to the project's `sources/` before it is validated, so a scene that names one that is not here is `422` and nothing is created."
+                  additionalProperties: { type: string }
                 descriptions:
                   type: object
                   maxProperties: 20
@@ -2922,6 +3193,63 @@ paths:
                   description: "Optional: the dashboard that makes the project; written as `client:` in its `scenes.yaml` (it replaces one the YAML has) and shown in the listings, so the project is not `embedded`. Without it nothing is written. A name that is not valid gives a 422 and creates nothing."
       responses:
         "201": { $ref: "#/components/responses/CreatedId" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/import/shot-prompt:
+    post:
+      tags: [Import]
+      summary: Converts a timed shot prompt into a video dataset (creates nothing)
+      description: >-
+        A timed shot prompt is the text written for the big video services: one continuous take with a subject, framing and camera, lighting, audio, a timed sequence, acting rules and restrictions, in Spanish or English (or its JSON form, or free text that the assistant puts in that form: `used_model` says it did). It is read and cut into clips of at most 5 s (the longest clip with speech that a 12 GB card makes, measured), cut between two lines and never inside one. What comes back is a **dataset**: one entry for each clip, in the tuple shape of `POST /api/assist/dataset` (`[id, title, lora_info, full_prompt]`), whose `full_prompt` carries the lines of a take that the import reads (`Duration:`, `Seed:`, `Negative:`, `Speech: model`, `Edit from:` or `Image:`, `Ends on:` or `After:` and `Refresh:`, `Motion:`, and the lines at a time `Action at`, `Dialogue (<who>) at` and `Offscreen at`), so it can be seen, edited and exported like any other. The clips are joined by **keyframes** by default (each clip starts from its own picture, the subject redrawn by the editing model, and ends on the first picture of the next: `continuity`) or chained from the last frame; the video model (LTX 2.3) says every line. The dataset becomes a project through `POST /api/import/preview` and `/confirm` (`mode` `video`), with the picture of the subject in `pictures`. This call creates nothing. A line longer than a clip is in `blocking`; the entries still come, so it can be fixed in the dataset.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [text]
+              properties:
+                text: { type: string, description: "The prompt (at most 8000 characters when it is free text)." }
+                subject_image: { type: string, description: "The name the picture of the subject will have in the project (a .png, .jpg, .jpeg or .webp); the picture goes in `pictures` of the import. Empty draws the first picture from the text." }
+                offscreen: { type: string, enum: [model, separate], default: model, description: "`model`: the video model says the off-screen lines too. `separate`: a Chatbox voice (`offscreen_voice`) says them, mixed over the clip with the effect the prompt asks (radio, phone, megaphone)." }
+                offscreen_voice: { type: string, description: "A Chatbox voice (`chatbox:<id>`); needed with `separate`." }
+                language: { type: string, enum: [es, en], description: "The language of the subject's lines; it is read from them when absent." }
+                continuity: { type: string, enum: [keyframes, chain], default: keyframes, description: "How the clips join. `keyframes`: every entry has `Edit from:` the subject picture (the editing model redraws it with the entry's text as the instruction, one seed for all) and `Ends on:` the next entry, so a join is the same picture on both sides. It needs `subject_image` and an editing model: without them the clips are chained, with a warning. `chain`: each entry goes on `After:` the one before, with `Refresh:` from the subject picture." }
+      responses:
+        "200":
+          description: The dataset.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entries:
+                    type: array
+                    items: { type: array, minItems: 4, maxItems: 4, items: { type: string } }
+                    description: "One `[id, title, lora_info, full_prompt]` for each clip: the dataset to send as `content` of `POST /api/import/preview`."
+                  mode: { type: string, enum: [video] }
+                  clips:
+                    type: array
+                    description: "The clips for a timeline: where each is in the take and how long it lasts (whole frames of the engine)."
+                    items:
+                      type: object
+                      properties:
+                        scene: { type: string }
+                        block: { type: integer }
+                        start: { type: number }
+                        end: { type: number }
+                        seconds: { type: number }
+                        frames: { type: integer }
+                        lines: { type: array, items: { type: string } }
+                  seconds: { type: number, description: "What the clips add up to." }
+                  duration: { type: number, description: "The length of the take the prompt asks for." }
+                  blocks: { type: integer }
+                  used_model: { type: boolean }
+                  warnings: { type: array, items: { type: string } }
+                  blocking: { type: array, items: { type: string } }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409": { $ref: "#/components/responses/Conflict" }
@@ -4182,6 +4510,54 @@ paths:
         "422": { description: "The model refused (`assist_refused`) or nothing usable was written (`validation_failed`)." }
         "503": { description: "Ollama is not responding, the model is missing or there is not enough memory." }
 
+  /api/assist/shot-prompt:
+    post:
+      tags: [Assistant]
+      summary: Write a timed shot prompt from an idea
+      description: >-
+        The assistant writes a whole **timed shot prompt** (one continuous take: `DURACIÓN`/`DURATION`, `SUJETO`/`SUBJECT`, `ENCUADRE Y CÁMARA`/`FRAMING AND CAMERA`, `ILUMINACIÓN Y ASPECTO`/`LIGHTING AND LOOK`, `AUDIO`, `SECUENCIA`/`SEQUENCE` with block headers `[a–b s]` and timed lines `mm:ss — text`, `REGLAS DE ACTUACIÓN`/`ACTING RULES` and `RESTRICCIONES`/`RESTRICTIONS`) from an idea, **as text in the headings format** that `POST /api/import/shot-prompt` reads, in Spanish or English, so the person reads and edits it before converting it. The text is checked with that reader before it is returned: it must parse, its blocks must add up to its duration with no gap, and every line must fit a clip (at most 5 s, about 2.5 words a second); what fails is sent back to the model once with the reader's errors, and a second failure is `422` `validation_failed` with them. `examples` are up to 3 shot prompts of the house style (each up to 6000 characters, for instance the presets of kind `shot` of `GET /api/prompts`), put in the model's context to follow and never to copy. It is a job of its own in the routing, the task `shot_prompt` (`GET /api/routing`): its provider and its model are chosen apart from the assistant's. The model is, in this order: the `model` of the request, the one saved with `PUT /api/settings {shot_prompt_model}`, `gemma4:26b` when the provider (an Ollama) has it installed, else the assistant's model, and then `warnings` says that the preferred one is not installed. It has the guards of every task of the assistant: routing and consent for a remote provider, the wait for a run in progress (`409`), the memory rule, CPU only for a local model, and the model's refusal (`422` `assist_refused`). The system prompt carries a minimal example of the format (an invented take of 10 s). A server that has it lists `shot_prompt_writer` in the `features` of `GET /api/music-motion/catalog`. This call creates nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [idea]
+              properties:
+                idea: { type: string, maxLength: 2000, description: "What the take is: who, where, what happens and what is said, in any language." }
+                language: { type: string, enum: [es, en], description: "The language of the headings and of the lines the subject says; without it, the language of the idea." }
+                seconds: { type: number, minimum: 5, maximum: 120, description: "The length of the take. Without it the model picks the one that fits the idea (30 s when the idea does not say)." }
+                examples:
+                  type: array
+                  maxItems: 3
+                  description: "Shot prompts of the house style, each up to 6000 characters, put in the model's context as examples to follow and never to copy."
+                  items:
+                    type: object
+                    required: [prompt]
+                    properties:
+                      prompt: { type: string, maxLength: 6000 }
+                model: { type: string, description: "An installed model (see `GET /api/assist/models`); without it, the usual routing." }
+                provider: { type: string, description: "A saved provider that replaces the routing for this call only; a remote one needs consent (`consent_required`)." }
+      responses:
+        "200":
+          description: The text.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [text, blocks, seconds, model, warnings]
+                properties:
+                  text: { type: string, description: "The shot prompt, in the headings format. Send it as `text` of `POST /api/import/shot-prompt`, or edit it first." }
+                  blocks: { type: integer, description: "The blocks of its sequence." }
+                  seconds: { type: number, description: "What it lasts: the end of its last block." }
+                  model: { type: string, description: "The model that wrote the text." }
+                  warnings: { type: array, items: { type: string }, description: "For example, when the length is not the one asked for." }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { description: "The model refused (`assist_refused`) or wrote twice a text the reader does not accept (`validation_failed`, with the reader's errors)." }
+        "503": { description: "Ollama is not responding, the model is missing or there is not enough memory." }
+
   /api/prompts:
     get:
       tags: [Prompts]
@@ -4189,7 +4565,7 @@ paths:
       description: >-
         Prompts of a house style that people pick from and that the assistant receives as examples, kept in the database. `q` matches title, prompt and tags (case-insensitive) and, unless `sort` is given, sorts the best match first (the title weighs more than a tag, a tag more than the prompt); `tags` lists tags that must all be present; the rest is by date, newest first. A censored server does not list the presets marked `nsfw`. The list is always a page: 50 presets unless `limit` says otherwise (at most 200), `offset` skips presets, and when a page parameter is sent `X-Total-Count` and `Link` say how many there are in all and where the other pages are. Presets written by the command `veritmo prompts fetch` (public datasets whose licence it reads from their card) are listed without a restart.
       parameters:
-        - { name: kind, in: query, required: false, schema: { type: string, enum: [image, video, motion, music, animation, model3d] } }
+        - { name: kind, in: query, required: false, schema: { type: string, enum: [image, video, motion, music, animation, model3d, shot] } }
         - { name: q, in: query, required: false, schema: { type: string } }
         - { name: tags, in: query, required: false, schema: { type: string }, description: "Comma-separated." }
         - { name: limit, in: query, required: false, schema: { type: integer, default: 50, maximum: 200 }, description: "A larger value is 200." }
@@ -4215,7 +4591,7 @@ paths:
       tags: [Prompts]
       summary: Save a preset of the person's own
       description: >-
-        Created with `own: true` and `source: "user"`; `kind` and `prompt` (up to 2000 characters) are required.
+        Created with `own: true` and `source: "user"`; `kind` and `prompt` (up to 2000 characters, 6000 for the kind `shot`, a timed shot prompt) are required.
       requestBody:
         required: true
         content:
@@ -4224,7 +4600,7 @@ paths:
               type: object
               required: [kind, prompt]
               properties:
-                kind: { type: string, enum: [image, video, motion, music, animation, model3d] }
+                kind: { type: string, enum: [image, video, motion, music, animation, model3d, shot] }
                 title: { type: string }
                 prompt: { type: string }
                 negative: { type: string }
@@ -4255,7 +4631,7 @@ paths:
       tags: [Prompts]
       summary: Change a preset of the person's own
       description: >-
-        Replaces the fields of a preset with `own: true`, with the validation a new preset passes (`prompt` up to 2000 characters, `title` up to 200, up to 20 tags); its id, origin and date stay. `kind` may be left out or repeated, not changed. A preset that is not the person's own (`own: false`) is `403` and stays as it was.
+        Replaces the fields of a preset with `own: true`, with the validation a new preset passes (`prompt` up to 2000 characters, 6000 for the kind `shot`; `title` up to 200, up to 20 tags); its id, origin and date stay. `kind` may be left out or repeated, not changed. A preset that is not the person's own (`own: false`) is `403` and stays as it was.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -4266,7 +4642,7 @@ paths:
               type: object
               required: [prompt]
               properties:
-                kind: { type: string, enum: [image, video, motion, music, animation, model3d] }
+                kind: { type: string, enum: [image, video, motion, music, animation, model3d, shot] }
                 title: { type: string }
                 prompt: { type: string }
                 negative: { type: string }
@@ -4300,7 +4676,7 @@ paths:
       tags: [Prompts]
       summary: Import a bundle of presets
       description: >-
-        A bundle is `{format: "prompt-presets", version: 1, items: [...]}` (at most 20000 items, 32 MiB). An item with the same `kind`, `source` and `source_id` as one already kept counts in `already`; one without `source` or `licence`, with an invalid `kind`, an empty prompt or one over 2000 characters is in `refused` with its `index` and the `reason`, and the rest is still added (as bundled, read-only presets).
+        A bundle is `{format: "prompt-presets", version: 1, items: [...]}` (at most 20000 items, 32 MiB). An item with the same `kind`, `source` and `source_id` as one already kept counts in `already`; one without `source` or `licence`, with an invalid `kind`, an empty prompt or one over 2000 characters (6000 for the kind `shot`) is in `refused` with its `index` and the `reason`, and the rest is still added (as bundled, read-only presets).
       requestBody:
         required: true
         content:
@@ -4543,7 +4919,7 @@ paths:
       tags: [Settings]
       summary: Server settings
       description: >-
-        Six blocks: `ollama`, `heartmula`, `diffrhythm2`, `remote`, `browser` and `motion_model`.
+        Blocks: `ollama`, `heartmula`, `diffrhythm2`, `remote`, `browser`, `motion_model` and `shot_prompt_model`.
         `ollama.host` is the address in use and `source` where it comes from: `setting` (saved here),
         `env` (`OLLAMA_HOST`) or `default` (`http://127.0.0.1:11434`). `remote` is `true` when the
         address is not this machine (neither `localhost`, nor `127.0.0.0/8`, nor `::1`): what the
@@ -4573,6 +4949,8 @@ paths:
               type: object
               properties:
                 ollama_host: { type: string, description: "Address, like `192.168.1.50:11434`; empty = remove the setting." }
+                motion_model: { type: string, description: "The model that writes the pages of motion graphics and overlays (no spaces, up to 120 characters); empty = remove the setting." }
+                shot_prompt_model: { type: string, description: "The model that writes timed shot prompts (no spaces, up to 120 characters), on whichever provider the task `shot_prompt` is routed to; empty = remove the setting (`gemma4:26b` when the provider has it installed, else the assistant's model)." }
                 import_hosts: { type: array, items: { type: string }, description: "Host names (models.example.org, no scheme or path) the models of an opened file may be downloaded from, besides huggingface.co, civitai.com and github.com; replaces the list, `[]` removes it. `400` for anything that is not a host name." }
                 import_search: { type: boolean, description: "Whether `POST /api/import/find` may ask Hugging Face where a file an import needs is (on by default; false turns the lookup off)." }
                 metadata: { type: string, enum: [full, dataset, basic, none, ""], description: "How much of its recipe each picture and clip made from now on carries; empty = remove the setting (`full`). `400` for another value." }
@@ -5346,11 +5724,12 @@ paths:
       tags: [Settings]
       summary: Which provider runs each task
       description: >-
-        Five tasks: `assistant` (prompt assistant: image, motion, song and music-video
-        storyboard), `describe_image`, `describe_video`, `quality` (clip quality review) and
-        `motion_graphics` (writing the HTML page of a motion graphic or overlay, text model). By default
+        Six tasks: `assistant` (prompt assistant: image, motion, song and music-video
+        storyboard), `describe_image`, `describe_video`, `quality` (clip quality review),
+        `motion_graphics` (writing the HTML page of a motion graphic or overlay, text model) and
+        `shot_prompt` (writing a timed shot prompt from an idea, text model: `POST /api/assist/shot-prompt`). By default
         all go to the built-in Ollama. `model` is the provider's text model for `assistant` and the vision
-        model for the others (empty on an Ollama with no declared model). `remote` says whether the provider is not
+        model for the others (empty on an Ollama with no declared model); for `motion_graphics` and `shot_prompt` it is the model saved for the task, if any. `remote` says whether the provider is not
         this machine and `consented` whether the user agreed to send data to its current address. `max_calls` is
         the cap on calls from one job to a remote provider.
       responses:
@@ -5575,6 +5954,9 @@ paths:
     delete:
       tags: [Generation]
       summary: Cancels and deletes a generation with its files and its run history
+      description: >-
+        A project with the name of a generation (`api-gen-…`) that has lost its record is deleted too, with its files and its run history: it can no longer be read
+        as a generation, and `DELETE /api/projects/{id}` sends it here because of its name.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
@@ -6700,7 +7082,9 @@ paths:
       tags: [Music motion]
       summary: Cancels and deletes a piece with its files and its run history
       description: >-
-        When a run is drawing the piece it is cancelled first and then the piece is deleted. `409` when the run did not stop in time: try again.
+        When a run is drawing the piece it is cancelled first and then the piece is deleted. `409` when the run did not stop in time: try again. A project with the
+        name of a piece (`api-mm-…`) that lost its record is deleted too, with its files and its run history: it can no longer be read as a piece, and
+        `DELETE /api/projects/{id}` sends it here because of its name.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
@@ -7906,6 +8290,9 @@ paths:
     delete:
       tags: [Generation]
       summary: Cancels and deletes a retouch with its files and its run history
+      description: >-
+        A project with the name of a retouch (`api-edit-…`) that lost its record is deleted too, with its files and its run history: it can no longer be read, and
+        `DELETE /api/projects/{id}` sends it here because of its name.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
@@ -8080,6 +8467,9 @@ paths:
     delete:
       tags: [Generation]
       summary: Cancels, if running, and deletes an edit with its files and its project
+      description: >-
+        A project with the name of an edit (`api-vid-…`) that lost its record is deleted too, with its files and its run history: it can no longer be read, and
+        `DELETE /api/projects/{id}` sends it here because of its name.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
@@ -8226,7 +8616,7 @@ paths:
       tags: [Settings]
       summary: Which model tasks can run now
       description: >-
-        For each routed task (`assistant`, `describe_image`, `describe_video`, `quality`, `motion_graphics`) it resolves the
+        For each routed task (`assistant`, `describe_image`, `describe_video`, `quality`, `motion_graphics`, `shot_prompt`) it resolves the
         provider and says whether it can be used now: `{available, provider: {id, name, type}, reason?}`.
         `reason`: `unreachable` (no answer in 3 s), `no_models` (an Ollama with no chat model; embedding
         and reranker models do not count), `no_vision_model` (no model that reads images), `no_model` (an OpenAI-compatible
@@ -8961,7 +9351,7 @@ paths:
     delete:
       tags: [Models 3D]
       summary: Deletes a generation with its project, not the model it made
-      description: "Cancels the run if it is going. The model stays in the library: remove it there."
+      description: "Cancels the run if it is going. The model stays in the library: remove it there. A project with the name of a generation (`api-m3d-…`) that lost its record is deleted too, with its files and its run history: it can no longer be read, and `DELETE /api/projects/{id}` sends it here because of its name."
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       responses:
@@ -9158,7 +9548,7 @@ paths:
         - { name: provider, in: query, schema: { type: string }, description: "The id of a provider (`ollama` is the built-in one)." }
         - { name: remote, in: query, schema: { type: boolean }, description: "`true`: only remote providers; `false`: only this machine's." }
         - { name: model, in: query, schema: { type: string } }
-        - { name: task, in: query, schema: { type: string }, description: "`assistant`, `describe_image`, `describe_video`, `quality`, `motion_graphics`, `provider_test` or `other`." }
+        - { name: task, in: query, schema: { type: string }, description: "`assistant`, `describe_image`, `describe_video`, `quality`, `motion_graphics`, `shot_prompt`, `provider_test` or `other`." }
         - { name: group, in: query, schema: { type: string, enum: [day, provider, model, task, project] } }
       responses:
         "200":
@@ -10449,7 +10839,7 @@ components:
       required: [kind, prompt]
       properties:
         id: { type: string, description: "Given by the server." }
-        kind: { type: string, enum: [image, video, motion, music, animation, model3d] }
+        kind: { type: string, enum: [image, video, motion, music, animation, model3d, shot] }
         title: { type: string }
         prompt: { type: string, maxLength: 2000 }
         negative: { type: string }
@@ -10778,7 +11168,7 @@ components:
     SettingsResponse:
       type: object
       description: The server settings in use. All the blocks always arrive.
-      required: [ollama, heartmula, diffrhythm2, remote, browser, motion_model, music_motion, model3d, metadata]
+      required: [ollama, heartmula, diffrhythm2, remote, browser, motion_model, shot_prompt_model, music_motion, model3d, metadata]
       properties:
         metadata:
           type: object
@@ -10807,6 +11197,7 @@ components:
             max_calls: { type: integer, description: Cap on calls to a remote provider. }
         browser: { $ref: "#/components/schemas/BrowserSetting" }
         motion_model: { $ref: "#/components/schemas/MotionModelSetting" }
+        shot_prompt_model: { $ref: "#/components/schemas/ShotPromptModelSetting" }
         music_motion:
           type: object
           description: "The settings of the music-motion pieces."
@@ -10858,6 +11249,14 @@ components:
       properties:
         saved: { type: string, description: "The saved model, or empty." }
         default: { type: string, description: The one used if none is saved. }
+    ShotPromptModelSetting:
+      type: object
+      description: The model that writes timed shot prompts (`POST /api/assist/shot-prompt`, the task `shot_prompt`).
+      required: [saved, default, preferred]
+      properties:
+        saved: { type: string, description: "The saved model, or empty." }
+        default: { type: string, description: "The one used if none is saved: `gemma4:26b` when the provider has it installed, else the model of the assistant." }
+        preferred: { type: boolean, description: "False when `default` is the fall-back (`gemma4:26b` is not installed): a shot prompt is then written with a warning in its answer." }
     Error:
       type: object
       required: [error]
@@ -12563,6 +12962,74 @@ components:
         median_seconds: { type: number, description: "Only with enough history." }
         p95_seconds: { type: number, description: "Only with enough history." }
         period_days: { type: integer, description: "How many days back the history counts." }
+    SongPartsView:
+      type: object
+      required: [song, parts, mix]
+      properties:
+        song: { type: string }
+        variant: { type: integer, description: "The take of the song (0-based) the parts were extracted from; absent when the song has no parts." }
+        parts:
+          type: array
+          items:
+            type: object
+            required: [part, state, take, takes, volume, mute, solo]
+            properties:
+              part: { type: string }
+              state: { type: string, enum: [pending, running, ready, failed, stale] }
+              audio: { type: string, description: "URL of the audio of the current take." }
+              take: { type: integer, description: "The current take." }
+              reason: { type: string, description: "Why the latest run failed it (state failed)." }
+              volume: { type: number }
+              mute: { type: boolean }
+              solo: { type: boolean }
+              takes:
+                type: array
+                items:
+                  type: object
+                  required: [take, track, state, current]
+                  properties:
+                    take: { type: integer }
+                    track: { type: string }
+                    state: { type: string, enum: [pending, running, ready, failed, stale] }
+                    audio: { type: string }
+                    reason: { type: string }
+                    current: { type: boolean }
+                    prompt: { type: string, description: "What the take was asked for (not the first take)." }
+                    seed: { type: integer }
+        mix:
+          type: [object, "null"]
+          properties:
+            id: { type: string }
+            audio: { type: string, description: "What is heard: the clips that are not muted, or only the soloed ones." }
+            stems: { type: string, description: "URL of the zip of every part that is not muted (the download of all the parts)." }
+    SongPartsStarted:
+      type: object
+      required: [run_id, run, tracks, mix]
+      properties:
+        run_id: { type: string }
+        run: { $ref: "#/components/schemas/Run" }
+        tracks: { type: array, items: { type: string }, description: "The tracks the run makes, in order (an intermediate output before the take read from it)." }
+        mix: { type: string, description: "The parts mix the run renders at its end." }
+        estimate: { $ref: "#/components/schemas/SongPartsEstimate" }
+    SongPartsEstimate:
+      type: object
+      required: [seconds, per_part_seconds, device, vram_mb, source, measured, notices]
+      properties:
+        seconds: { type: integer, description: "The whole run." }
+        per_part_seconds: { type: object, additionalProperties: { type: integer } }
+        shared_seconds: { type: integer, description: "The call that serves several added parts at once." }
+        song_seconds: { type: integer, description: "Making the song first, when the run does (never measured)." }
+        device: { type: string, enum: [gpu, gpu-small, cpu] }
+        vram_mb: { type: integer, description: "The memory of the biggest card, 0 without one." }
+        source: { type: string, enum: [history, table, mixed] }
+        measured: { type: boolean, description: "False means about: the figure was not measured on a machine like this one." }
+        notices:
+          type: array
+          items:
+            type: object
+            properties:
+              code: { type: string, enum: [cpu_slow, gpu_small_slow] }
+              message: { type: string }
     EstimateRequest:
       type: object
       required: [yaml]

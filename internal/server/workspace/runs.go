@@ -221,6 +221,28 @@ func (e *LaunchError) Error() string { return e.Msg }
 // schedules its lane. It returns the run snapshot and its queue position
 // (0 = running next / already dispatched).
 func (m *runManager) launch(projectID string, req RunRequest) (Run, int, *LaunchError) {
+	// A song that asks for parts (song_parts) gets the tracks and the mix of them before anything is checked; a launch that is then refused puts the definition back.
+	if row, err := m.projects.Get(projectID); err == nil {
+		withParts, changed, perr := config.MaterializeSongParts([]byte(row.Definition))
+		if perr != nil {
+			return Run{}, 0, partsLaunchError(perr)
+		}
+		if changed {
+			if _, err := m.projects.Save(projectID, withParts, "song parts"); err != nil {
+				return Run{}, 0, &LaunchError{Status: http.StatusInternalServerError, Code: api.CodeInternal, Msg: err.Error()}
+			}
+			rn, pos, lerr := m.launchProject(projectID, req)
+			if lerr != nil {
+				_, _ = m.projects.Save(projectID, []byte(row.Definition), "song parts undone")
+			}
+			return rn, pos, lerr
+		}
+	}
+	return m.launchProject(projectID, req)
+}
+
+// launchProject is launch once the definition has what it needs.
+func (m *runManager) launchProject(projectID string, req RunRequest) (Run, int, *LaunchError) {
 	dir := filepath.Join(m.projectsDir, projectID)
 	row, err := m.projects.Get(projectID)
 	if err != nil {
@@ -233,6 +255,7 @@ func (m *runManager) launch(projectID string, req RunRequest) (Run, int, *Launch
 	if err != nil {
 		return Run{}, 0, &LaunchError{Status: http.StatusUnprocessableEntity, Code: api.CodeValidation, Msg: err.Error()}
 	}
+	req.Only = config.OnlyWithParts([]byte(row.Definition), req.Only)
 	if err := pipeline.ApplyModeOverride(cfg, req.Mode); err != nil {
 		return Run{}, 0, &LaunchError{Status: http.StatusUnprocessableEntity, Code: api.CodeValidation, Msg: err.Error()}
 	}
@@ -541,7 +564,11 @@ func (m *runManager) recordCalibration(rn *run) {
 	if err != nil {
 		return
 	}
-	if err := m.hist.addCalibration(CalibrationSamplesOn(m.catalog(), rn.rec.ID, gpu, names, rn.cfg, lines, rn.rec.State == StateSucceeded)); err != nil {
+	samples := CalibrationSamplesOn(m.catalog(), rn.rec.ID, gpu, names, rn.cfg, lines, rn.rec.State == StateSucceeded)
+	if rn.cfg.Output.Mode == config.ModeMusic { // the calls the parts of a song made, to say how long the next ones take
+		samples = append(samples, partSamples(rn.rec.ID, gpu, names, rn.cfg, lines, songSecondsOf(rn.cfg, rn.dir), rn.rec.State == StateSucceeded)...)
+	}
+	if err := m.hist.addCalibration(samples); err != nil {
 		slog.Warn("cannot store the timings of a run", "run", rn.rec.ID, "err", err)
 	}
 }
@@ -829,8 +856,8 @@ func (h *Handler) musicGPUs(projectID, only string) []string {
 	if only != "" {
 		songs = 0
 		for _, t := range cfg.Tracks {
-			if t.ID == only {
-				songs = 1
+			if cache.NewOnlyFilter(only).ShouldProcess(t.ID) {
+				songs++
 			}
 		}
 	}

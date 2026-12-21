@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"sort"
@@ -78,12 +79,15 @@ func ExportDataset(cfg *config.Config) (*Dataset, error) {
 // oneLine collapses a text to a single line: the dataset is read line by line.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+func round2(v float64) float64 { return math.Round(v*100) / 100 }
+
 func exportScenes(cfg *config.Config, d *Dataset) [][]string {
 	var out [][]string
 	var notCarried = map[string]bool{}
 	pages := false
 	labelled, designed := false, false
-	var descriptions []string // the 3D scenes' description files: only the package carries them
+	var descriptions []string         // the 3D scenes' description files: only the package carries them
+	pictureFiles := map[string]bool{} // the pictures the take lines name: the dataset carries the names, not the files
 	for _, s := range cfg.Scenes {
 		prompt := render.ComposePositive(oneLine(cfg.Defaults.SubjectPrompt), oneLine(s.Prompt))
 		build := ""
@@ -151,7 +155,11 @@ func exportScenes(cfg *config.Config, d *Dataset) [][]string {
 			}
 		}
 		if s.IsSilent() {
-			lines = append(lines, fmt.Sprintf("Silence: %v", s.SilenceDuration()))
+			if s.Animation != nil && s.Animation.Frames > 0 && s.Animate { // a clip of a take: the length is its frames
+				lines = append(lines, fmt.Sprintf("Duration: %v", round2(s.SilenceDuration())))
+			} else {
+				lines = append(lines, fmt.Sprintf("Silence: %v", s.SilenceDuration()))
+			}
 		} else if text := oneLine(s.TTSText); text != "" {
 			if strings.Contains(text, `"`) {
 				d.Notes = append(d.Notes, fmt.Sprintf("scene %q: double quotes in the narration were written as single quotes, which is how the format delimits it", s.ID))
@@ -160,6 +168,31 @@ func exportScenes(cfg *config.Config, d *Dataset) [][]string {
 			lines = append(lines, fmt.Sprintf("Dialogue: %q", text))
 			if s.Speed > 0 && s.Speed != 1 {
 				lines = append(lines, fmt.Sprintf("Speed: %v", s.Speed))
+			}
+		}
+		// The lines of a take: where the first picture comes from, the clips it joins, who says the lines and the voices over the clip.
+		if !s.IsMotionGraphic() && build == "" {
+			if cfg.Defaults.Animate != nil && cfg.Defaults.Animate.ModelAudioSpeech {
+				lines = append(lines, "Speech: model")
+			}
+			for _, pic := range []struct{ what, name string }{{"Image", s.Image}, {"Edit from", s.Retouch}, {"Refresh", s.Refresh}} {
+				if pic.name != "" {
+					lines = append(lines, pic.what+": "+pic.name)
+					pictureFiles[pic.name] = true
+				}
+			}
+			if s.DependsOn != "" {
+				lines = append(lines, "After: "+s.DependsOn)
+			}
+			if s.EndFrom != "" {
+				lines = append(lines, "Ends on: "+s.EndFrom)
+			}
+			for _, l := range s.OffscreenLines {
+				in := "voice " + l.Voice
+				if l.Effect != "" {
+					in = l.Effect + ", " + in
+				}
+				lines = append(lines, fmt.Sprintf("Offscreen at %v (%s): \"%s\"", l.At, in, strings.ReplaceAll(oneLine(l.Text), `"`, `'`)))
 			}
 		}
 		if o := s.Overlay; o != nil && oneLine(o.Text) != "" {
@@ -214,6 +247,14 @@ func exportScenes(cfg *config.Config, d *Dataset) [][]string {
 		if notCarried[what] {
 			d.Notes = append(d.Notes, what+" of some scenes is not carried by the dataset format")
 		}
+	}
+	if len(pictureFiles) > 0 {
+		names := make([]string, 0, len(pictureFiles))
+		for n := range pictureFiles {
+			names = append(names, n)
+		}
+		sort.Strings(names)
+		d.Notes = append(d.Notes, fmt.Sprintf("the dataset keeps the names of the pictures the scenes start from (%s), not the files: they go in `pictures` of the import or travel in the project package", strings.Join(names, ", ")))
 	}
 	if len(descriptions) > 0 {
 		d.Notes = append(d.Notes, fmt.Sprintf("the dataset keeps the Blender line of the 3D scenes, not their description files (%s): they travel in the project package, or the assistant writes them again", strings.Join(descriptions, ", ")))

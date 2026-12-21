@@ -40,6 +40,9 @@ type File struct {
 	// MotionModel is the model that writes the pages of motion graphics and overlays, on whichever provider that task
 	// is routed to; empty means the provider's own model for the task, else the assistant's.
 	MotionModel string `json:"motion_model,omitempty"`
+	// ShotPromptModel is the model that writes timed shot prompts from an idea, on whichever provider that task is routed to; empty means the
+	// preferred one (gemma4:26b) when the provider has it installed, else the assistant's.
+	ShotPromptModel string `json:"shot_prompt_model,omitempty"`
 	// Providers are the model providers added by the user (the built-in Ollama is not stored here).
 	Providers []Provider `json:"providers,omitempty"`
 	// Routing maps a task to the id of the provider that runs it; a task not in it uses the built-in Ollama.
@@ -101,7 +104,7 @@ type RemoteSettings struct {
 }
 
 func (f File) empty() bool {
-	return f.OllamaHost == "" && f.Browser == "" && f.AssistantDevice == "" && f.MotionModel == "" && f.HeartMulaHost == "" && f.HeartMulaToken == "" && f.DiffRhythm2Host == "" && f.DiffRhythm2Token == "" && f.HeartMulaBackend == "" && f.DiffRhythm2Backend == "" && f.Model3DBackend == "" && f.Metadata == "" && len(f.ImportHosts) == 0 && !f.NoImportSearch && f.Database == (Database{}) && f.ServerName == "" && len(f.CORSOrigins) == 0 && len(f.CORSNetworks) == 0 && !f.ReviewDrafts && f.buildFields.empty() && len(f.Monitoring) == 0 && len(f.Providers) == 0 && len(f.Routing) == 0 && len(f.Consent) == 0 && len(f.LicenceAcceptances) == 0 && len(f.ClientColors) == 0 && (f.Remote == nil || f.Remote.MaxCalls == 0)
+	return f.OllamaHost == "" && f.Browser == "" && f.AssistantDevice == "" && f.MotionModel == "" && f.ShotPromptModel == "" && f.HeartMulaHost == "" && f.HeartMulaToken == "" && f.DiffRhythm2Host == "" && f.DiffRhythm2Token == "" && f.HeartMulaBackend == "" && f.DiffRhythm2Backend == "" && f.Model3DBackend == "" && f.Metadata == "" && len(f.ImportHosts) == 0 && !f.NoImportSearch && f.Database == (Database{}) && f.ServerName == "" && len(f.CORSOrigins) == 0 && len(f.CORSNetworks) == 0 && !f.ReviewDrafts && f.buildFields.empty() && len(f.Monitoring) == 0 && len(f.Providers) == 0 && len(f.Routing) == 0 && len(f.Consent) == 0 && len(f.LicenceAcceptances) == 0 && len(f.ClientColors) == 0 && (f.Remote == nil || f.Remote.MaxCalls == 0)
 }
 
 // Dir is the server's config directory: $XDG_CONFIG_HOME or ~/.config, then
@@ -260,6 +263,9 @@ func Ollama() Resolved {
 
 // MotionModel is the model saved for writing the pages of motion graphics, or empty.
 func MotionModel() string { return strings.TrimSpace(Load().MotionModel) }
+
+// ShotPromptModel is the model saved for writing timed shot prompts, or empty.
+func ShotPromptModel() string { return strings.TrimSpace(Load().ShotPromptModel) }
 
 // MaxModelLen is the longest model name accepted.
 const MaxModelLen = 120

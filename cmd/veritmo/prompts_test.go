@@ -175,6 +175,10 @@ func TestPromptsFetch_AKindWithNoPublicSourceSaysSoAndFetchesNothing(t *testing.
 	if _, err := os.Stat(filepath.Join(media, "prompts")); err == nil {
 		t.Error("nothing is written")
 	}
+	// the kind of the timed shot prompts has none either: they are the person's own
+	if code, out, _ := runP(d, "fetch", "--sources", sources, "--media-dir", media, "--kind", "shot"); code != 0 || !strings.Contains(out, "no public source of prompts of kind shot") {
+		t.Errorf("shot: %d %s", code, out)
+	}
 	// a kind that has sources runs only those; one that is none is an error naming them
 	if code, out, errs := runP(d, "fetch", "--sources", sources, "--media-dir", media, "--kind", "video", "--dry-run"); code != 0 || !strings.Contains(out, "dry run") {
 		t.Errorf("video: %d %s %s", code, out, errs)

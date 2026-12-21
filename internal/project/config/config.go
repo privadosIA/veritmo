@@ -51,6 +51,9 @@ type Config struct {
 	SkipBrowserCheck bool `yaml:"-" json:"-"`
 	// SkipBlenderCheck does the same for Blender (scenes rendered from a .blend file).
 	SkipBlenderCheck bool `yaml:"-" json:"-"`
+	// SkipModelFiles leaves out the check that the files of the animation engine and of the editing model exist (the import names models whose files the
+	// confirmation looks for).
+	SkipModelFiles bool `yaml:"-" json:"-"`
 	// Checks answers the questions about the machine (a browser, Blender) that validation asks; never read from or
 	// written to a file.
 	Checks Checks `yaml:"-" json:"-"`
@@ -559,6 +562,8 @@ type Scene struct {
 	Speed          float64 `yaml:"speed" json:"speed"`
 	// Lines are the lines of dialogue of the scene, each with its own voice (see SceneLine): a scene is spoken by them or by tts_text, not both.
 	Lines []SceneLine `yaml:"lines,omitempty" json:"lines,omitempty"`
+	// OffscreenLines are lines of a voice that is not on screen, mixed over the clip's own audio (see OffscreenLine); they need an animated scene and model_audio.
+	OffscreenLines []OffscreenLine `yaml:"offscreen_lines,omitempty" json:"offscreen_lines,omitempty"`
 	// Voice is the Piper voice that narrates this scene; empty means defaults.voice.
 	Voice string `yaml:"voice,omitempty" json:"voice,omitempty"`
 	// Speaker is the speaker of the voice that narrates the scene when that model holds several.
@@ -1284,6 +1289,11 @@ type Track struct {
 	// Part is what an add track plays (one of MusicStems) and Parts what a complete track adds round its sketch.
 	Part  string   `yaml:"part,omitempty" json:"part,omitempty"`
 	Parts []string `yaml:"parts,omitempty" json:"parts,omitempty"`
+	// SongParts are the parts a song asks for (names of MusicStems): a run that makes the song makes them after it, and they are in its parts mix.
+	// PartOf names the song a track is a part of and PartRaw marks an intermediate output that is never a take (change add-song-parts, design D1).
+	SongParts []string `yaml:"song_parts,omitempty" json:"song_parts,omitempty"`
+	PartOf    string   `yaml:"part_of,omitempty" json:"part_of,omitempty"`
+	PartRaw   bool     `yaml:"part_raw,omitempty" json:"part_raw,omitempty"`
 	// Tags are the style words of the HeartMuLa generator ("piano,happy"); empty, they can be derived from
 	// the prompt with the assistant. ACE-Step does not use them.
 	Tags Tags `yaml:"tags,omitempty" json:"tags,omitempty"`
@@ -1909,6 +1919,7 @@ func (c *Config) validate(statBase string) error {
 				errs = append(errs, fmt.Errorf("config: scene %q has an empty tts_text", s.ID))
 			}
 			errs = append(errs, c.validateSceneLines(s, statPath)...)
+			errs = append(errs, c.validateOffscreenLines(s, statPath)...)
 			if s.Variants != nil && *s.Variants != 1 {
 				c.warn("scene %q: variants has no effect in video mode (only one still feeds the clip)", s.ID)
 			}
@@ -2235,6 +2246,9 @@ func (c *Config) validateAnimateUse(statPath func(string) string) []error {
 			{"defaults.animate.connectors", a.Connectors},
 		}
 	}
+	if c.SkipModelFiles {
+		return nil
+	}
 	for _, f := range files {
 		if f.path == "" && (f.name == "defaults.animate.high_noise_diffusion_model" || f.name == "defaults.animate.lora") {
 			continue // optional: empty means the single-model mode
@@ -2393,6 +2407,7 @@ func (c *Config) validateMusic(statPath func(string) string) []error {
 		errs = append(errs, c.validateDiffRhythm2Track(t)...)
 		errs = append(errs, c.validateAudioCppTrack(t)...)
 	}
+	errs = append(errs, c.validateSongParts()...)
 
 	// Resolved export paths must not collide (track "a_v1" with one variant
 	// vs track "a" with two).

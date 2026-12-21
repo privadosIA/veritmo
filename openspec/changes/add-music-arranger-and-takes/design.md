@@ -25,9 +25,9 @@ noted when it is archived. D1 and the arranger requirements below then go to tha
   **Measured**: with `acestep-v15-sft-Q8_0.gguf` (already in the catalog) both `lego` (`track: drums`) and `complete` (`track: drums | bass`) ran, in about 6 s for
   30 s of audio on the RTX 5060 Ti, with no language model and with `inference_steps: 50`, `guidance_scale: 1`, `shift: 1`. Turbo is refused, as it is for
   `extract`. So no new model is needed: the check is the same one `extract` has on `defaults.music.synth_model` (not turbo).
-- Not known without ears, and left to the owner's task 1.3: whether the `lego` output is only the new part or the song with it. Upstream says it is
-  model-dependent and unverified. The output does not contain the source verbatim (correlation with it ≈ 0), so the pipeline cannot assume the part can be
-  laid over the song as it is; task 1.2 records the result as a take and the dashboard offers it next to the song to compare.
+- Heard by the owner on 2026-12-19 (task 1.3), listening to the samples below: the `lego` output is **the whole song with the new part in it**, not the part alone, and he
+  prefers `lego` to `complete` (little difference). So the output cannot be laid over the song as it is (correlation with the source ≈ 0, and it already holds the song): a
+  take is kept as the engine made it and, to get the part alone, the part is extracted from it (`add-song-parts`, D6).
 - Samples: `deploy/music-arranger/spike-lego-sft/` and `spike-complete-sft/`.
 
 `config.Track`:

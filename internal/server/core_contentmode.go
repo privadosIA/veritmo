@@ -212,6 +212,7 @@ var listRoutes = map[string]bool{
 	"DELETE /api/library/playlists/{id}":                              true,
 	"POST /api/import/preview":                                        true,
 	"POST /api/import/confirm":                                        true,
+	"POST /api/import/shot-prompt":                                    true,
 	"POST /api/import/package/preview":                                true,
 	"POST /api/import/package/confirm":                                true,
 	"POST /api/reviews/delete":                                        true,

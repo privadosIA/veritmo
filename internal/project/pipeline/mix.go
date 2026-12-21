@@ -144,7 +144,7 @@ func runMixes(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 			}
 			emitter.Error(m.ID, msg)
 		}
-		clips, err := resolveMixInputs(cfg, base, m)
+		clips, err := resolveMixInputs(cfg, base, m.WithSolo())
 		if err != nil {
 			emitter.PhaseStart(m.ID, "mix")
 			fail(err.Error())

@@ -19,6 +19,7 @@ import (
 	"veritmo/internal/assistant/llm"
 	"veritmo/internal/platform/settings"
 	"veritmo/internal/server/api"
+	"veritmo/internal/server/assistant"
 	"veritmo/internal/video/motion"
 )
 
@@ -86,13 +87,39 @@ func (s *Server) currentMotionModel() motionModelView {
 	return motionModelView{Saved: settings.MotionModel(), Default: def}
 }
 
+// shotPromptModelView is the model that writes timed shot prompts.
+type shotPromptModelView struct {
+	// Saved is the model saved in the settings, or empty.
+	Saved string `json:"saved"`
+	// Default is the one used when none is saved: gemma4:26b when the provider has it installed, else the assistant's.
+	Default string `json:"default"`
+	// Preferred is false when Default is the fall-back (the preferred model is not installed): a shot prompt is then written with a warning.
+	Preferred bool `json:"preferred"`
+}
+
+// currentShotPromptModel says the model that writes shot prompts and the one that would with none saved. Working out the second asks the provider which
+// models it has, for at most s.motionModelTimeout (4 s when it is zero).
+func (s *Server) currentShotPromptModel() shotPromptModelView {
+	v := shotPromptModelView{Saved: settings.ShotPromptModel(), Default: assist.ModelFromEnv("", os.Getenv)}
+	if res, err := llm.For(settings.TaskShotPrompt, ""); err == nil {
+		timeout := s.motionModelTimeout
+		if timeout == 0 {
+			timeout = 4 * time.Second
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), timeout)
+		defer cancel()
+		v.Default, v.Preferred = assistant.DefaultShotPromptModel(ctx, res)
+	}
+	return v
+}
+
 // GET /api/settings -> {"ollama": {host, source, remote, saved}, "remote": {"max_calls": N}}
 func (s *Server) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 	api.WriteJSON(w, http.StatusOK, s.settingsBody())
 }
 
 func (s *Server) settingsBody() map[string]any {
-	return map[string]any{"ollama": currentOllamaSettings(), "remote": map[string]int{"max_calls": settings.MaxCalls()}, "browser": currentBrowserSettings(), "motion_model": s.currentMotionModel(), "heartmula": music.CurrentHeartMulaSettings(), "diffrhythm2": music.CurrentDiffRhythm2Settings(), "music_motion": map[string]bool{"review_drafts": settings.ReviewDrafts()}, "model3d": map[string]string{"backend": settings.Model3DBackend(), "backend_source": settings.Model3DBackendSource()}, "metadata": map[string]string{"level": settings.MetadataLevel(), "source": settings.MetadataLevelSource()}, "import_hosts": settings.SavedImportHosts(), "import_search": settings.ImportSearch()}
+	return map[string]any{"ollama": currentOllamaSettings(), "remote": map[string]int{"max_calls": settings.MaxCalls()}, "browser": currentBrowserSettings(), "motion_model": s.currentMotionModel(), "shot_prompt_model": s.currentShotPromptModel(), "heartmula": music.CurrentHeartMulaSettings(), "diffrhythm2": music.CurrentDiffRhythm2Settings(), "music_motion": map[string]bool{"review_drafts": settings.ReviewDrafts()}, "model3d": map[string]string{"backend": settings.Model3DBackend(), "backend_source": settings.Model3DBackendSource()}, "metadata": map[string]string{"level": settings.MetadataLevel(), "source": settings.MetadataLevelSource()}, "import_hosts": settings.SavedImportHosts(), "import_search": settings.ImportSearch()}
 }
 
 // PUT /api/settings {"ollama_host"?: "192.168.1.50:11434", "browser"?: "/usr/bin/chromium"}
@@ -105,6 +132,8 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 		Browser    *string `json:"browser"`
 		// MotionModel is the model that writes motion-graphic pages ('' removes the setting).
 		MotionModel *string `json:"motion_model"`
+		// ShotPromptModel is the model that writes timed shot prompts ('' removes the setting: gemma4:26b when it is installed).
+		ShotPromptModel *string `json:"shot_prompt_model"`
 		// Metadata is how much of its recipe each picture and clip carries: full, dataset, basic or none ('' removes the setting: full).
 		Metadata *string `json:"metadata"`
 		// ImportHosts are the hosts, besides huggingface.co, civitai.com and github.com, that the models of an opened file may be downloaded from (replaces the list; [] removes it).
@@ -134,7 +163,7 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, fmt.Sprintf("invalid JSON body: %v", err))
 		return
 	}
-	if req.OllamaHost == nil && req.Browser == nil && req.MotionModel == nil && req.Metadata == nil && req.ImportHosts == nil && req.ImportSearch == nil && req.HeartMulaHost == nil && req.HeartMulaToken == nil && !req.HeartMulaAccept && req.DiffRhythm2Host == nil && req.DiffRhythm2Token == nil && !req.DiffRhythm2Accept && req.HeartMulaBackend == nil && req.DiffRhythm2Backend == nil && req.Model3DBackend == nil && (req.MusicMotion == nil || req.MusicMotion.ReviewDrafts == nil) {
+	if req.OllamaHost == nil && req.Browser == nil && req.MotionModel == nil && req.ShotPromptModel == nil && req.Metadata == nil && req.ImportHosts == nil && req.ImportSearch == nil && req.HeartMulaHost == nil && req.HeartMulaToken == nil && !req.HeartMulaAccept && req.DiffRhythm2Host == nil && req.DiffRhythm2Token == nil && !req.DiffRhythm2Accept && req.HeartMulaBackend == nil && req.DiffRhythm2Backend == nil && req.Model3DBackend == nil && (req.MusicMotion == nil || req.MusicMotion.ReviewDrafts == nil) {
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, "ollama_host, browser, motion_model, heartmula_host or diffrhythm2_host is required (a value, or an empty text to remove the setting)")
 		return
 	}
@@ -250,6 +279,14 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		f.MotionModel = m
+	}
+	if req.ShotPromptModel != nil {
+		m, err := settings.ValidateModel(*req.ShotPromptModel)
+		if err != nil {
+			api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, err.Error())
+			return
+		}
+		f.ShotPromptModel = m
 	}
 	if req.Metadata != nil {
 		level := strings.TrimSpace(*req.Metadata)

@@ -334,9 +334,11 @@ func (h *Handler) handleImageEditPatch(w http.ResponseWriter, r *http.Request) {
 }
 
 // DELETE /api/image-edits/{id}
+//
+// A project with the name of an image edit that has no record is deleted too, as for a generation.
 func (h *Handler) handleImageEditDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, ok := h.imageEditOf(id); !ok || !h.host.ProjectVisible(id) {
+	if _, ok := h.imageEditOf(id); (!ok && !h.ws.OrphanManaged(id, editPrefix, kindImageEdit)) || !h.host.ProjectVisible(id) {
 		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("image edit %q not found", id))
 		return
 	}

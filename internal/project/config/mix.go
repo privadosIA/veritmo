@@ -15,6 +15,8 @@ type Mix struct {
 	// (NormalizeLUFS), whatever the gains of the clips added up to.
 	Gain      *float64 `yaml:"gain,omitempty" json:"gain,omitempty"`
 	Normalize bool     `yaml:"normalize,omitempty" json:"normalize,omitempty"`
+	// PartsOf names the song this mix is the parts of (the parts mix, or the helper mix a change reads): see songparts.go.
+	PartsOf string `yaml:"parts_of,omitempty" json:"parts_of,omitempty"`
 }
 
 // NormalizeLUFS is the integrated loudness a normalized mix is brought to,
@@ -42,6 +44,8 @@ type Clip struct {
 	// Gain scales the volume, 0 to MaxClipGain (default 1).
 	Gain *float64 `yaml:"gain,omitempty" json:"gain,omitempty"`
 	Mute bool     `yaml:"mute,omitempty" json:"mute,omitempty"`
+	// Solo leaves out of the mix's sound the clips of that mix that do not have it, when any clip has it (a listening aid: the stems export ignores it).
+	Solo bool `yaml:"solo,omitempty" json:"solo,omitempty"`
 	// FadeIn and FadeOut are in seconds, inside the used part.
 	FadeIn  *float64 `yaml:"fade_in,omitempty" json:"fade_in,omitempty"`
 	FadeOut *float64 `yaml:"fade_out,omitempty" json:"fade_out,omitempty"`

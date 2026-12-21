@@ -107,6 +107,9 @@ type Host interface {
 	// CompleteAnimation gives a project with animated scenes the animation engine of this machine, or completes the files of the one it names; it
 	// answers a note for each field it wrote and an error naming the engines to install when none fits (generation.CompleteAnimation).
 	CompleteAnimation(cfg *config.Config) ([]string, error)
+	// CompleteRetouch gives a project whose scenes edit a picture (`retouch`, `refresh`) the editing model of this machine as defaults.retouch, when it names none;
+	// it answers a note for the field it wrote and an error that says what to install when there is no editing model (generation.CompleteRetouch).
+	CompleteRetouch(cfg *config.Config) ([]string, error)
 }
 
 // Overrides are the test seams of the family that live in the server: nil uses the real thing. They are the hook of a

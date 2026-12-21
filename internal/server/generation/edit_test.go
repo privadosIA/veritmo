@@ -311,3 +311,40 @@ func TestImageEdits_DeletingRemovesFilesAndHistoryAndTheyAreNotProjects(t *testi
 		t.Errorf("a generation read as an edit: %d", rec.Code)
 	}
 }
+
+// An image edit that lost its record (the project is on disk with the reserved name) could be deleted by neither route: the project route sends it to
+// this one, and this one did not know it. A project of another family is still not found here.
+func TestImageEdits_OneThatLostItsRecordCanStillBeDeleted(t *testing.T) {
+	s := editServer(t)
+	e := decodeEdit(t, postEdit(t, s, map[string]any{"model": "into", "prompt": "p"}, pngBytes(16, 9)))
+	waitEdit(t, s, e.ID, GenDone)
+	g := decodeGeneration(t, postGeneration(t, s, map[string]any{"prompt": "p", "option": "ltx"}))
+	if err := s.Workspace.Store().DB.Exec("DELETE FROM managed_records WHERE id = ?", e.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodGet, "/api/image-edits/"+e.ID, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("get without a record: %d", rec.Code)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/projects/"+e.ID, nil); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "DELETE /api/image-edits/{id}") {
+		t.Fatalf("the project route: %d %s", rec.Code, rec.Body)
+	}
+	// a generation's project is not an image edit's, with or without a record
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/image-edits/"+g.ID, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a generation through the image-edit route: %d", rec.Code)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/image-edits/"+e.ID, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete without a record: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(s.Workspace.ProjectDir(e.ID)); !os.IsNotExist(err) {
+		t.Errorf("the project is still on disk: %v", err)
+	}
+	if runs, _ := s.Workspace.RunsOf(e.ID); len(runs) != 0 {
+		t.Errorf("the run history is still there: %+v", runs)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/image-edits/"+e.ID, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a second delete: %d", rec.Code)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/image-edits/api-edit-20260101-000000-000000", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a name that is not a project: %d", rec.Code)
+	}
+}

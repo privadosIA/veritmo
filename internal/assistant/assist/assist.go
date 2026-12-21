@@ -318,7 +318,12 @@ func FromResolved(res llm.Resolved, modelFlag string) *Assistant {
 // ForContext builds the Assistant for the provider the assistant task is routed to,
 // or the one the context asks for. The built-in Ollama gives exactly FromEnv.
 func ForContext(ctx context.Context, modelFlag string) (*Assistant, error) {
-	res, err := llm.ForContext(ctx, settings.TaskAssistant)
+	return ForTask(ctx, settings.TaskAssistant, modelFlag)
+}
+
+// ForTask is ForContext for another task that writes with the assistant's lifecycle (the shot prompt writer has its own routing and model).
+func ForTask(ctx context.Context, task, modelFlag string) (*Assistant, error) {
+	res, err := llm.ForContext(ctx, task)
 	if err != nil {
 		return nil, err
 	}

@@ -235,6 +235,9 @@ func (h wsHost) BlenderStatus() workspace.BinaryStatus {
 // CompleteAnimation is what the real server does with the generation family; this stack has none, so a project is left as it is.
 func (h wsHost) CompleteAnimation(*config.Config) ([]string, error) { return nil, nil }
 
+// CompleteRetouch is the same: this stack has no editing model to give.
+func (h wsHost) CompleteRetouch(*config.Config) ([]string, error) { return nil, nil }
+
 type modelsHost struct{ s *Stack }
 
 func (h modelsHost) AssetsRoot() string                { return h.s.AssetsRoot }

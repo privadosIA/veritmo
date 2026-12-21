@@ -167,3 +167,19 @@ the expected slowdown and offer to reload it on the GPUs; it SHALL never unload 
 #### Scenario: Pinned on the CPU
 - **WHEN** Ollama keeps a 27B model on the CPU from an earlier load (`keep_alive -1`) and the director wants the GPU
 - **THEN** the job says the director is running on the CPU and offers "reload on the GPUs", which unloads it, waits for the lease and loads it again
+
+### Requirement: Writing a timed shot prompt is a job of its own, with its own model
+
+The routing SHALL have the task `shot_prompt` (writing a timed shot prompt from an idea: a text model, so an OpenAI-compatible provider needs its text model), listed by `GET`/`PUT /api/routing` and `GET /api/models/availability`, with the consent, the memory rule and the usage tag (`shot_prompt`) of any task. The settings SHALL accept `shot_prompt_model` (a model name checked as `motion_model` is; empty removes it), shown by `GET /api/settings` as `{saved, default, preferred}` and, as `model`, by the task in `GET /api/routing`. The model that writes SHALL be, in order: the `model` of the request, the saved one, `gemma4:26b` when the provider is an Ollama that has it installed, else the provider's text model for the task, else the assistant's default model with a warning in the answer that says the preferred one is not installed.
+
+#### Scenario: The preferred model is installed
+- **WHEN** the Ollama has `gemma4:26b` and no model is saved
+- **THEN** `POST /api/assist/shot-prompt` writes with `gemma4:26b`, says so in `model` and has no warning
+
+#### Scenario: It is not installed
+- **WHEN** the Ollama does not have `gemma4:26b` and no model is saved
+- **THEN** the assistant's default model writes it and `warnings` says that `gemma4:26b` is not installed, which model wrote the text and how to install it
+
+#### Scenario: The model is chosen
+- **WHEN** a model is saved with `PUT /api/settings {shot_prompt_model}`, or the request names one
+- **THEN** that model writes it (the request's over the saved one) with no warning

@@ -742,6 +742,38 @@ tracks:
 - Una canción se lee tal como la hizo el motor (su síntesis en caché, que no cambia entre ejecuciones); una mezcla se renderiza antes a un WAV; un fichero se lee tal cual. Si la fuente cambia, la parte se rehace; si no, una segunda ejecución no hace nada.
 - El motor regenera cada fotograma, así que el resultado **no** contiene la fuente literalmente, y que sea solo la parte nueva o la canción con la parte dentro depende del modelo: **escúchalo antes de ponerlo encima de la canción** en una mezcla. Se añade a una mezcla como un clip más; se pueden comparar varias tomas y quedarse con la mejor (sección anterior).
 
+## Partes de una canción: un reproductor de pistas
+
+Una canción de un proyecto de música se puede mostrar como **partes** (batería, bajo, voz...), cada una con su audio, su volumen, su silencio y su solo, como un reproductor de pistas. El servidor es el dueño de las pistas, la mezcla y las fuentes: el cliente solo pide. Todo se escribe en la definición del proyecto, así que lo que hacen las rutas es un `scenes.yaml` normal:
+
+- una parte es una pista (`task: extract`, `source: song:<canción>/<toma>`, `stem: drums`, `part_of: <canción>`) llamada `<canción>-<parte>`; una toma nueva de la parte es `<canción>-<parte>-2`, `-3`... (el número no cambia cuando se borran otras tomas); la salida con la canción entera que hace un `add` es `<canción>-<parte>-<n>-raw` (`part_raw: true`), se guarda como fichero intermedio y nunca se lista como parte ni como toma;
+- la mezcla de las partes es `<canción>-parts` (`parts_of: <canción>`), un clip por parte con su volumen (`gain`), `mute` y `solo`; la canción lleva `song_parts: [drums, bass]`, los nombres de sus partes. Una canción nueva puede pedirlas en su definición: **el run que hace la canción hace entonces sus partes, después de ella, en el mismo run**.
+
+| Necesidad | Ruta |
+|---|---|
+| Dividir una canción | `POST /api/projects/{id}/songs/{track}/parts` `{parts, variant?}`: un run hace las partes y renderiza la mezcla (`202`; `200` si ya estaba todo) |
+| Leer | `GET .../songs/{track}/parts`: estado (`pending`, `running`, `ready`, `failed` con su motivo, `stale`), URL del audio, tomas, volumen, mute, solo, y la mezcla con la URL del zip de sus pistas |
+| Cambiar una parte con un prompt | `POST .../parts/{part}/change` `{prompt, seed?}`: una toma nueva, que pasa a ser la actual; las anteriores se quedan |
+| Añadir partes | `POST .../parts` `{part \| parts, prompt, seed?}` |
+| Quitar una parte | `DELETE .../parts/{part}` (su audio queda como toma) |
+| Mezclarlas | `PATCH .../parts/mix` `{drums: {volume, mute, solo}, ...}`: se escribe en los clips y la mezcla se renderiza de nuevo |
+| Tomas | `PUT .../parts/{part}/current` `{take}`, `POST .../parts/{part}/takes/{take}/keep` `{confirm: true}` |
+| El tiempo antes de empezar | `GET .../parts/estimate?action=split\|change\|add&parts=a,b` (la misma `estimate` va en cada `202`) |
+| Descargar todo | `GET /api/projects/{id}/mixes/{canción}-parts/stems`: un WAV por parte que no esté en silencio, sea cual sea el solo |
+
+**Qué es una parte, con honestidad.** Lee estas cuatro notas antes de enseñar las partes a una persona:
+
+1. **Las partes se regeneran, no se cortan de la canción.** El motor hace cada parte de nuevo tomando la canción como fuente; no resta nada. No es el instrumento de la canción.
+2. **La suma de las partes no es la canción.** Juntas suenan como una versión de ella, no como ella.
+3. **No hay parte residual («otros»).** No se ofrece nada para lo que las partes dejan fuera, porque no se deja nada fuera: cada parte es una interpretación nueva.
+4. **Cambiar y añadir usan siempre ACE-Step** (el modelo SFT: con el turbo las rutas responden `422` diciéndolo), sea cual sea el motor que hizo la canción. La canción puede venir de cualquier motor o ser una que trajo la persona.
+
+Si se le pide a un motor una parte que la canción no tiene, no responde con silencio: la inventa. Pide solo partes que estén en la canción, o añádelas sabiéndolo.
+
+**Cómo se hace un cambio.** La fuente la construye el servidor: las demás partes mezcladas con los volúmenes y silencios de la mezcla de partes (la propia canción si no hay otras). La parte la hace un `add` (lego) sobre ella con el prompt. La salida del `add` es **la canción entera con la parte nueva dentro** (escuchado, 2026-12-19), así que la toma es un `extract` de la parte sobre esa salida, en el mismo run: las dos fases salen en los eventos del run (`<canción>-<parte>-<n>-raw` y `<canción>-<parte>-<n>`). El mismo `prompt` con la misma `seed` es la misma toma y no se rehace. Varias partes nuevas a la vez son un `complete` y un `extract` por parte. **Una pulsación es un run**: dividir, una canción que pide sus partes, un cambio y un añadido son cada uno un solo run que acaba con la mezcla renderizada.
+
+**Cuánto tarda.** Una llamada al motor son los 50 pasos del modelo: unos 12,7 s para una canción de 2 minutos en una RTX 4070 (5 s para 30 s de canción); una parte es una llamada (`extract`), un cambio o un añadido de una parte son dos (`add` y `extract`). Las llamadas no van más rápido con el modelo cargado (medido: el mismo tiempo, y sin memoria en una tarjeta de 12 GB con la tesela por defecto del decodificador), así que cada run arranca el programa en cada llamada. Dos tarjetas hacen dos partes a la vez; una parte espera a su canción. `GET .../parts/estimate` dice los segundos antes de escribir nada, con el historial de esta máquina cuando tiene tres runs de la misma llamada (`source: history`) o con una tabla medida en otra (`table`; `measured: false` significa «más o menos»): en **una tarjeta de menos de 10 GB** el modelo se carga por trozos y va más lento (`device: gpu-small`), en **una máquina sin tarjeta que sirva** va en el procesador (unos 4 s de trabajo por cada segundo de canción, o sea 8 minutos por parte para 2 minutos de canción, `device: cpu`). `notices` trae un aviso claro para esos dos casos; **nada se rechaza por ser lento**: vuelve a pedir con menos partes y el tiempo baja.
+
 ## Música de fondo en un vídeo
 
 Un proyecto de **vídeo** (no de imágenes ni de música) puede llevar una banda sonora

@@ -13,7 +13,9 @@
   Done 2026-12-18, and run for real with the SFT model (`add` with 2 takes and `complete`, 3 runs: the third makes nothing again). The real run found two
   things the fake engine could not: the exported song changes its bytes at every run (so the take reads the cached synthesis, D1), and a measured tempo can be
   wrong with a confidence that looks fine (so the tempo is only given when known, D1). Samples in `deploy/music-arranger/e2e/`.
-- [ ] 1.3 **(owner)** Add drums and bass to one of your songs, and complete a voice-and-guitar sketch; listen.
+- [x] 1.3 **(owner)** Add drums and bass to one of your songs, and complete a voice-and-guitar sketch; listen.
+  Done 2026-12-19: the owner listened to `deploy/music-arranger/spike-lego-sft` and `spike-complete-sft`. The `lego` (`add`) output is **the whole song with the new part in it**, not the part
+  alone; he prefers `lego` to `complete` (little difference). Written in design D1; `add-song-parts` builds on it (change and add use `lego`, then an `extract` of the part on its output).
 
 Commit: `Arreglista: añadir una parte a una canción o completar un boceto con las tareas de ACE-Step`
 
@@ -39,5 +41,5 @@ Commit: `Mezclas: efectos por clip (ecualizador, compresor, reverb, panorama, fi
 
 - [x] 4.1 Docs ES and EN (MUSIC_MODE), CHANGELOG; request to `dashboards-lab` (D5) with real samples.
 - [ ] 4.2 **(owner)** Choose the best of three takes, add effects to a voice, export the stems and open them in another program. Also judge the reverb of 3.1 by ear (`effects/` in the deploy folder): a room, or rename it `echo`. (2026-12-18: the owner listened to `fx-4` and `fx-5` and it sounds like a room: it stays `reverb`.)
-- [ ] 4.3 `go build ./...`, `go vet ./...`, the full `go test ./...` in both editions with exit codes checked; `openspec validate
+- [x] 4.3 `go build ./...`, `go vet ./...`, the full `go test ./...` in both editions with exit codes checked; `openspec validate
   add-music-arranger-and-takes`. Archive in its own commit after 1.3 and 4.2.

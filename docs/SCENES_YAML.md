@@ -321,6 +321,28 @@ defaults:
 - `model_audio: true` (only with `minimax-h3` and `ltx-2.3`; off by default) keeps that audio as **ambience**: the animate phase writes its forward part (the model's own length, never the reversed half) with a 0.3 s fade out to `cache/scene_<id>.anim.ambient.wav`, and the clip phase mixes it at a fixed −18 dB under the scene's narration (ducked by it when the scene has voice), from the scene's start and **once**: when it ends, the narration (or silence) goes on alone. The project's `bgm` is mixed over the result as usual. Scenes with their own `clip:`, a trimmed animation or a `motion_graphic` get no ambience. With `ltx-2.3`, `model_audio_speech: true` (needs `model_audio`) says that audio carries a **voice** (a line the movement prompt asks the model to say, e.g. `The person says clearly: "Hola a todos"`) and mixes it at full level instead of −18 dB; the frames must be long enough for the line (about 2.5 words a second, 73 frames ≈ 3 s). Measured with a 3 s clip: Whisper reads the line back word for word in Spanish and almost so in English. Turning it on re-runs `animate` and `clip` of the animated scenes; the other scenes stay cached.
 - In the editor, choose it in Animation > Animation engine > LTX 2.3: it fills the five files and the recommended settings with an Undo button, and Easy mode can plan with it.
 
+### An off-screen voice over the model's speech: `offscreen_lines`
+
+A scene whose clip the model speaks (`model_audio` and `model_audio_speech`) can also carry **off-screen lines**: a voice that is not on screen (a casting director over a radio, a telephone, a loudspeaker), said by a **Chatbox voice** and mixed over the clip's own audio at a time inside the scene, without replacing it. They are for the lines that the model should not say (a voice with another timbre, or one that must sound the same in every clip); by default the model says them too, in its prompt.
+
+```yaml
+scenes:
+  - id: s01
+    image: subject.png
+    animate: true
+    silence_seconds: 4
+    animation: { frames: 97 }
+    motion_prompt: >-
+      Static close-up of a woman. She shows pride, then says clearly, in English: "It was you."
+    offscreen_lines:
+      - { text: "First emotion: pride.", voice: "chatbox:director", at: 0.0, effect: radio }
+```
+
+- `text`, `voice` and `at` are required. `voice` is a Chatbox voice (`chatbox:<id>`, see [CHATBOX_VOICES.md](CHATBOX_VOICES.md)); Piper never speaks an off-screen line. `at` is in seconds from the start of the scene, inside it, and the lines are in order. At most 40 lines to a scene (as many as `lines`).
+- `effect` (optional) gives the voice the sound of a device: `radio` (300 to 3400 Hz, light compression and a static bed at −38 dB), `phone` (300 to 3000 Hz, nothing else) or `megaphone` (500 to 4000 Hz with a light distortion). Without it the voice is kept as it is. Each effect is run through ffmpeg.
+- The scene must be animated and `defaults.animate.model_audio` must be on: the lines are mixed over the model's own audio. A line that would end after the scene is refused, naming the scene and the line. Each line is spoken once and kept (the same text, voice and effect are not spoken again).
+- The lines, their times and their effects are part of the key of the scene's clip, so changing one makes that clip again.
+
 ### Lighter alternative: AnimateDiff (SD 1.5)
 
 `defaults.animate.engine: animatediff` animates the scene's picture with AnimateDiff instead of Wan: lighter and faster, with a **subtle** movement (waves, wind, a portrait that breathes) that keeps the picture and the faces. Use Wan when people or the camera must really move. It needs an SD 1.5 checkpoint and the `mm_sd15_v3` motion module (about 836 MB, Models > Video > "AnimateDiff v3"; the SD 1.5 checkpoint is the one from Models > Imagen, it is not downloaded twice):

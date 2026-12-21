@@ -110,6 +110,10 @@ func (h workspaceHost) CompleteAnimation(cfg *config.Config) ([]string, error) {
 	return h.s.generation.CompleteAnimation(cfg)
 }
 
+func (h workspaceHost) CompleteRetouch(cfg *config.Config) ([]string, error) {
+	return h.s.generation.CompleteRetouch(cfg)
+}
+
 // modelsHost is what the models family (assets, downloads, Civitai, the vision service) sees of the server.
 type modelsHost struct{ s *Server }
 

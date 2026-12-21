@@ -38,8 +38,10 @@ func (h *Handler) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 		OutputMode config.OutputMode `json:"output_mode"`
 		// Descriptions are the files of the 3D scenes the entries name with a Blender line, by name.
 		Descriptions map[string]json.RawMessage `json:"descriptions"`
+		// Pictures are the files the entries name with Image, Edit from or Refresh lines, by name, in base64.
+		Pictures map[string]string `json:"pictures"`
 	}
-	if !api.DecodeJSONLimited(w, r, &req, api.MaxImportBody) {
+	if !api.DecodeJSONLimited(w, r, &req, api.MaxImportBody+maxImportPicturesBody) {
 		return
 	}
 	if strings.TrimSpace(req.Content) == "" {
@@ -59,6 +61,11 @@ func (h *Handler) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 		descriptions[name] = raw
 	}
 	if err := checkImportShape(descriptions); err != nil {
+		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, err.Error())
+		return
+	}
+	pictures, err := decodeImportPictures(req.Pictures)
+	if err != nil {
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, err.Error())
 		return
 	}
@@ -87,6 +94,7 @@ func (h *Handler) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 		Project:        req.Project,
 		SilenceSeconds: req.SilenceSeconds,
 		Parts:          h.Parts(),
+		Animate:        h.importEngine(req.Mode, req.Content),
 	})
 	if err != nil {
 		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
@@ -106,11 +114,25 @@ func (h *Handler) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	warnings := []string{}
+	if req.Mode == "" || req.Mode == "video" { // the scenes that edit a picture (a take) need the editing model of this machine
+		notes, err := h.host.CompleteRetouch(res.Config)
+		if err != nil {
+			warnings = append(warnings, err.Error())
+		}
+		warnings = append(warnings, notes...)
+		missing, unused := importPictureProblems(res.Config, pictures)
+		for _, name := range missing {
+			warnings = append(warnings, fmt.Sprintf("a scene starts from the picture %s, which is not in pictures: the confirmation refuses it", name))
+		}
+		for _, name := range unused {
+			warnings = append(warnings, fmt.Sprintf("the picture %s is not named by any scene (Image, Edit from or Refresh line): it is kept in the sources", name))
+		}
+	}
 	out := h.fillImportPlaceholders(res.EmitYAML())
 	if req.OutputMode == config.ModeImages {
 		out = bytes.Replace(out, []byte("\n  mode: video\n"), []byte("\n  mode: images\n"), 1)
 	}
-	warnings := []string{}
 	if req.Mode != "music" && req.Mode != "models3d" {
 		var notes []string
 		out, notes, err = h.completeImportAnimation(res.Config, out)
@@ -150,6 +172,19 @@ func (h *Handler) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 		"instrumental": res.Instrumental,
 		"rejected":     res.Rejected,
 	})
+}
+
+// importEngine is the animation engine of this machine, for the entries of a video dataset that say how long their clip lasts (`Duration:`) and name no engine
+// of their own: a clip is whole frames of its engine. nil when the dataset has no such line or no engine fits (the mapping then measures with the default one).
+func (h *Handler) importEngine(mode, content string) *config.Animate {
+	if (mode != "" && mode != "video") || !strings.Contains(strings.ToLower(content), "duration") {
+		return nil
+	}
+	probe := &config.Config{Scenes: []config.Scene{{ID: "probe", Animate: true}}}
+	if _, err := h.host.CompleteAnimation(probe); err != nil || probe.Defaults.Animate == nil {
+		return nil
+	}
+	return probe.Defaults.Animate
 }
 
 // fillImportPlaceholders turns the generator's commented placeholders
@@ -228,8 +263,16 @@ func (h *Handler) handleImportConfirm(w http.ResponseWriter, r *http.Request) {
 		Descriptions map[string]json.RawMessage `json:"descriptions"`
 		// Client is who makes the project (config.ValidClient), written as its `client:`; nothing when absent.
 		Client *string `json:"client"`
+		// Pictures are the files the scenes start from (image, retouch, refresh), by name, in base64; they are written to the project's sources before it is
+		// validated.
+		Pictures map[string]string `json:"pictures"`
 	}
-	if !api.DecodeJSONLimited(w, r, &req, api.MaxConfigBody+maxImportDescriptionBytes) {
+	if !api.DecodeJSONLimited(w, r, &req, api.MaxConfigBody+maxImportDescriptionBytes+maxImportPicturesBody) {
+		return
+	}
+	pictures, err := decodeImportPictures(req.Pictures)
+	if err != nil {
+		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, err.Error())
 		return
 	}
 	if req.Client != nil && !config.ValidClient(*req.Client) {
@@ -311,6 +354,11 @@ func (h *Handler) handleImportConfirm(w http.ResponseWriter, r *http.Request) {
 			api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, fmt.Sprintf("cannot save the description %s: %v", name, err))
 			return
 		}
+	}
+	if err := h.storeImportPictures(req.ID, pictures); err != nil {
+		_ = h.removeProjectFiles(req.ID)
+		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+		return
 	}
 	if err := h.validateInDir(cfg, h.ProjectDir(req.ID)); err != nil {
 		_ = h.removeProjectFiles(req.ID)

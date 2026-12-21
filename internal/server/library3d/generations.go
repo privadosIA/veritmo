@@ -33,6 +33,8 @@ type Workspace interface {
 	RunEvents(id string) ([]string, error)
 	CancelRun(id string) (workspace.Run, *workspace.LaunchError)
 	RemoveManaged(id string) *workspace.LaunchError
+	// OrphanManaged says whether id is a project of a family that lost its record: it is deleted all the same.
+	OrphanManaged(id, prefix string, kind workspace.ManagedKind) bool
 	RelabelManaged(id string, client *string) *workspace.LaunchError
 	// UsesModels3D says whether a queued or running run makes 3D models.
 	UsesModels3D() bool
@@ -419,16 +421,22 @@ func (h *Handler) handleGenerationPatch(w http.ResponseWriter, r *http.Request) 
 	api.WriteJSON(w, http.StatusOK, v)
 }
 
-// DELETE /api/models3d/generations/{id}: removes the generation and its project, not the model it made.
+// DELETE /api/models3d/generations/{id}: removes the generation and its project, not the model it made. A project with the name of a generation that has
+// no record is removed too (it cannot be read as a generation, and `DELETE /api/projects/{id}` sends it here).
 func (h *Handler) handleGenerationDelete(w http.ResponseWriter, r *http.Request) {
 	if !h.needWorkspace(w) {
 		return
 	}
-	v, ok := h.visibleGeneration(w, r)
-	if !ok {
+	id := r.PathValue("id")
+	if _, known := h.generationOf(id); !known {
+		if !h.ws.OrphanManaged(id, workspace.ModelGenPrefix, workspace.KindModelGeneration) || !h.host.ProjectVisible(id) {
+			api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("generation %q not found", id))
+			return
+		}
+	} else if _, ok := h.visibleGeneration(w, r); !ok {
 		return
 	}
-	if lerr := h.ws.RemoveManaged(v.ID); lerr != nil {
+	if lerr := h.ws.RemoveManaged(id); lerr != nil {
 		api.WriteError(w, lerr.Status, lerr.Code, lerr.Msg)
 		return
 	}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -398,5 +399,46 @@ func TestPrompts_TheKindModel3DIsOneMoreKind(t *testing.T) {
 	rec = call(t, m, http.MethodGet, "/api/prompts?kind=audio", nil)
 	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "model3d") {
 		t.Errorf("an unknown kind: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestPrompts_TheKindShotKeepsAWholeTimedShotPrompt(t *testing.T) {
+	raw, err := os.ReadFile("../../project/importer/shotprompt/testdata/owner.es.txt")
+	if err != nil || len([]rune(string(raw))) < 2000 {
+		t.Fatalf("the owner's prompt is the fixture (%d characters): %v", len([]rune(string(raw))), err)
+	}
+	m := mux(New(newHost(t)))
+	rec := call(t, m, http.MethodPost, "/api/prompts", map[string]any{"kind": "shot", "title": "Casting de cuatro emociones", "prompt": string(raw), "tags": []string{"casting"}})
+	var p Preset
+	_ = json.Unmarshal(rec.Body.Bytes(), &p)
+	if rec.Code != http.StatusCreated || p.Kind != "shot" || p.Prompt != strings.TrimSpace(string(raw)) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if a := list(t, m, "?kind=shot"); a.Total != 1 || a.Items[0].Prompt != p.Prompt {
+		t.Errorf("listed whole with kind=shot: %+v", a)
+	}
+	if a := list(t, m, "?kind=shot&q=casting"); a.Total != 1 {
+		t.Errorf("searched like the others: %+v", a)
+	}
+	if a := list(t, m, "?kind=video"); a.Total != 0 {
+		t.Errorf("not in another kind: %+v", a)
+	}
+	// 6000 is the most for this kind, and only for this kind
+	if rec := call(t, m, http.MethodPut, "/api/prompts/"+p.ID, map[string]any{"prompt": strings.Repeat("a", 6001)}); rec.Code != http.StatusBadRequest {
+		t.Errorf("6001 characters: %d", rec.Code)
+	}
+	if rec := call(t, m, http.MethodPut, "/api/prompts/"+p.ID, map[string]any{"prompt": strings.Repeat("a", 6000)}); rec.Code != http.StatusOK {
+		t.Errorf("6000 characters: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(t, m, http.MethodPost, "/api/prompts", map[string]any{"kind": "video", "prompt": string(raw) + strings.Repeat("a", 1000)}); rec.Code != http.StatusBadRequest {
+		t.Errorf("a video preset is still limited to 2000 characters: %d", rec.Code)
+	}
+	// a bundle may carry them too
+	rec = call(t, m, http.MethodPost, "/api/prompts/import", bundle(map[string]any{"kind": "shot", "title": "Otra", "prompt": strings.Repeat("a", 5000), "source": "mine", "source_id": "1", "licence": "CC0"}))
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"added":1`) {
+		t.Errorf("bundle: %d %s", rec.Code, rec.Body)
+	}
+	if rec := call(t, m, http.MethodGet, "/api/prompts?kind=audio", nil); !strings.Contains(rec.Body.String(), "shot") {
+		t.Errorf("the accepted kinds name it: %s", rec.Body)
 	}
 }

@@ -111,7 +111,7 @@ func mixSource(ctx context.Context, r runner.CommandRunner, cfg *config.Config, 
 	if mix == nil {
 		return "", fmt.Errorf("the source mix %q does not exist in the project", id)
 	}
-	clips, err := resolveMixInputs(cfg, base, *mix)
+	clips, err := resolveMixInputs(cfg, base, mix.WithSolo())
 	if err != nil {
 		return "", fmt.Errorf("the source mix %q cannot be read: %w", id, err)
 	}

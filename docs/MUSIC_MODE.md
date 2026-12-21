@@ -739,7 +739,39 @@ tracks:
 - **The length is the source's.** The tempo and key given to the engine are the ones the track names, else the ones the source song is known to have (its track's `bpm` and `keyscale`, or what its last run recorded for that very audio). A key is measured only when the measure is sure of it; **a tempo is never measured**, because a wrong one misleads the engine.
 - **The source has to exist before the track runs** (a run does not reorder tracks by what they read): put the song first. A source that needs this track's own song, directly or through a mix, is refused when the project is checked.
 - A song is read as the engine made it (its cached synthesis, which does not change between runs); a mix is rendered first to a WAV; a file is read as it is. If the source changes the part is made again; if not, a second run makes nothing.
-- The engine regenerates every frame, so the result does **not** contain the source verbatim, and whether it is the new part alone or the song with the part in it depends on the model: **listen to it before laying it over the song** in a mix. Add it to a mix as one more clip; several takes can be compared and the best kept (previous section).
+- The engine regenerates every frame, so the result does **not** contain the source verbatim, and the output of `add` is **the whole song with the new part in it** (listened to, 2026-12-19), not the part alone: **listen to it before laying it over the song** in a mix, or use the [parts of a song](#parts-of-a-song-a-stem-player), which take the part out of that output for you. Add it to a mix as one more clip; several takes can be compared and the best kept (previous section).
+
+## Parts of a song: a stem player
+
+A song of a music project can be shown as **parts** (drums, bass, vocals...), each with its own audio, volume, mute and solo, like a stem player. The server owns the tracks, the mix and the sources: a client only asks. Everything is written to the project's definition, so what the routes make is plain `scenes.yaml`:
+
+- a part is a track (`task: extract`, `source: song:<song>/<take>`, `stem: drums`, `part_of: <song>`) named `<song>-<part>`; a new take of the part is `<song>-<part>-2`, `-3`... (the number never changes when other takes are deleted); the whole-song output an `add` makes is `<song>-<part>-<n>-raw` (`part_raw: true`), kept as an intermediate file and never listed as a part or a take;
+- the parts mix is `<song>-parts` (`parts_of: <song>`), one clip per part with its volume (`gain`), `mute` and `solo`; the song carries `song_parts: [drums, bass]`, the names of its parts. A new song can ask for them in its definition: **the run that makes the song then makes its parts, after it, in the same run**.
+
+| Need | Route |
+|---|---|
+| Split a song | `POST /api/projects/{id}/songs/{track}/parts` `{parts, variant?}`: one run makes the parts and renders the mix (`202`; `200` when everything was already there) |
+| Read | `GET .../songs/{track}/parts`: state (`pending`, `running`, `ready`, `failed` with its reason, `stale`), audio URL, takes, volume, mute, solo, and the mix with the URL of its stems zip |
+| Change a part with a prompt | `POST .../parts/{part}/change` `{prompt, seed?}`: a new take, the current one; the old takes stay |
+| Add parts | `POST .../parts` `{part \| parts, prompt, seed?}` |
+| Remove a part | `DELETE .../parts/{part}` (its audio stays as a take) |
+| Mix them | `PATCH .../parts/mix` `{drums: {volume, mute, solo}, ...}`: written to the clips and the mix is rendered again |
+| Takes | `PUT .../parts/{part}/current` `{take}`, `POST .../parts/{part}/takes/{take}/keep` `{confirm: true}` |
+| Time before you start | `GET .../parts/estimate?action=split\|change\|add&parts=a,b` (the same `estimate` rides on every `202`) |
+| Download all | `GET /api/projects/{id}/mixes/{song}-parts/stems`: one WAV per part that is not muted, whatever the solo |
+
+**What a part is, honestly.** Read these four notes before showing the parts to a person:
+
+1. **The parts are regenerated, not cut from the song.** The engine makes each part again from the song as its source; it does not subtract anything. It is not the song's own instrument.
+2. **The sum of the parts is not the song.** Played together they sound like a version of it, not like it.
+3. **There is no residual part ("other").** Nothing is offered for what the parts leave out, because nothing is left out: every part is a new rendering.
+4. **Change and add always use ACE-Step** (the SFT model: with the turbo one the routes answer `422` naming it), whatever engine made the song. The song itself can come from any engine, or be a song the person brought.
+
+An engine asked for a part the song does not have does not answer silence: it makes one. So only ask for parts that are in the song, or add them knowingly.
+
+**How a change is made.** The source is built by the server: the other parts mixed with the volumes and mutes of the parts mix (the song itself when there are no other parts). The part is made by an `add` (lego) on it with the prompt. The `add` output holds the **whole song with the new part in it** (listened to, 2026-12-19), so the take is an `extract` of the part from that output, in the same run: both phases show in the run events (`<song>-<part>-<n>-raw` and `<song>-<part>-<n>`). The same `prompt` with the same `seed` is the same take and is not made again. Several new parts at once are one `complete` and an `extract` for each. **One press is one run**: a split, a song that asks for its parts, a change and an add are each a single run that ends with the mix rendered.
+
+**How long it takes.** A call of the engine takes the 50 steps of the model, about 12.7 s for a 2-minute song on an RTX 4070 (5 s for 30 s of song); a part is one call (`extract`), a change or an add of one part two (`add` and `extract`). The calls are not faster with the model kept loaded (measured: the same time, and out of memory on a 12 GB card with the default decoder tile), so each run starts the program for each call. Two cards take two parts at once; a part waits for its song. `GET .../parts/estimate` says the seconds before anything is written, from this machine's own history once it has three runs of the same call (`source: history`) or from a table measured elsewhere (`table`; `measured: false` means "about"): on **a card under 10 GB** the model is loaded in pieces and is slower (`device: gpu-small`), on **a machine with no usable card** it runs on the processor (about 4 s of work for each second of song, so 8 minutes a part for 2 minutes of song, `device: cpu`). `notices` carries a plain warning for those two; **nothing is refused for being slow**: ask again with fewer parts and the time falls.
 
 ## Background music in a video
 

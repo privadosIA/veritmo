@@ -59,6 +59,11 @@ type MusicEntry struct {
 	// Part is what an add track played and Parts what a complete track added round its sketch.
 	Part  string   `json:"part,omitempty"`
 	Parts []string `json:"parts,omitempty"`
+	// Stem is the part an extract took out of its source. PartOf names the song a track is a part of and PartRaw marks an intermediate output that is never a take
+	// (change add-song-parts).
+	Stem    string `json:"stem,omitempty"`
+	PartOf  string `json:"part_of,omitempty"`
+	PartRaw bool   `json:"part_raw,omitempty"`
 	// Reference is the timbre reference of a new song.
 	Reference string `json:"reference,omitempty"`
 	// Score is the ABC score the yue2 generator planned the song with, exported beside it (absent for the other generators).

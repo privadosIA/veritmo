@@ -163,6 +163,7 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("GET /api/music-motion/catalog", h.handleMusicMotionCatalog)
 	handle("POST /api/assist/plan", h.handleAssistPlan)
 	handle("POST /api/assist/dataset", h.handleAssistDataset)
+	handle("POST /api/assist/shot-prompt", h.handleAssistShotPrompt)
 	handle("GET /api/music-motion/parts", h.handleMusicMotionPartsList)
 	handle("POST /api/music-motion/parts", h.handleMusicMotionPartPost)
 	handle("GET /api/music-motion/parts/{name}", h.handleMusicMotionPartGet)
@@ -233,12 +234,25 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("GET /api/music/recognizers", h.handleRecognizers)
 	handle("POST /api/projects/{id}/recognize", h.handleRecognize)
 	handle("POST /api/projects/{id}/measure", h.handleMeasure)
+	handle("POST /api/projects/{id}/shot-check", h.handleShotCheck)
 	handle("GET /api/projects/{id}/loudness", h.handleLoudness)
 	handle("POST /api/projects/{id}/songs/own", h.handleSongOwn)
 	handle("POST /api/projects/{id}/songs/own-video", h.handleSongOwnVideo)
 	handle("DELETE /api/projects/{id}/songs/{track}/{variant}", h.handleSongDelete)
 	handle("PUT /api/projects/{id}/songs/{track}/best", h.handleSongBest)
 	handle("GET /api/projects/{id}/mixes/{mix}/stems", h.handleMixStems)
+	// song-parts: the parts of a song as a stem player shows them
+	handle("POST /api/projects/{id}/songs/{track}/parts", h.handlePartsPost)
+	handle("GET /api/projects/{id}/songs/{track}/parts", h.handlePartsGet)
+	handle("PATCH /api/projects/{id}/songs/{track}/parts/mix", h.handlePartsMixPatch)
+	handle("GET /api/projects/{id}/songs/{track}/parts/estimate", h.handlePartsEstimate)
+	handle("POST /api/projects/{id}/songs/{track}/parts/{part}/change", h.handlePartChange)
+	// one pattern for each part the engine takes: a {part} wildcard would also match "chop" and conflict with DELETE .../{variant}/chop
+	for _, stem := range config.MusicStems {
+		handle("DELETE /api/projects/{id}/songs/{track}/parts/"+stem, h.handlePartDelete(stem))
+	}
+	handle("PUT /api/projects/{id}/songs/{track}/parts/{part}/current", h.handlePartCurrent)
+	handle("POST /api/projects/{id}/songs/{track}/parts/{part}/takes/{take}/keep", h.handlePartTakeKeep)
 	handle("POST /api/projects/{id}/songs/{track}/{variant}/keep", h.handleSongKeep)
 	handle("POST /api/projects/{id}/songs/{track}/{variant}/chop", h.handleSongChop)
 	handle("DELETE /api/projects/{id}/songs/{track}/{variant}/chop", h.handleSongChopDelete)

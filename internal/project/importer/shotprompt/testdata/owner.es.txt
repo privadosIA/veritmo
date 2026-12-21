@@ -1,0 +1,28 @@
+DURACIÓN: 30 segundos, una sola toma continua, sin cortes.
+SUJETO:
+ENCUADRE Y CÁMARA: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre.
+ILUMINACIÓN Y ASPECTO: Fondo de estudio gris oscuro neutro, ligeramente desenfocado. Una sola luz principal grande y suave desde la izquierda de cámara, relleno tenue desde la derecha y una leve luz de contorno que separa el cabello del fondo. Textura natural de la piel con poros visibles, sin retoques. Gradación de color naturalista y sobria, con saturación de baja a moderada.
+AUDIO: Una voz masculina de director de casting, fuera de cámara, da cada instrucción. La voz tiene una textura de radio de baja fidelidad: frecuencias medias limitadas, estática leve y compresión ligera, como la de un altavoz de comunicación en un estudio. La voz de la actriz es limpia, cercana al micrófono, con sonido ambiente natural. Sin música.
+SECUENCIA:
+[0–7.5s]
+00:00 — Voz de radio fuera de cámara: «Primera emoción: orgullo».
+00:01 — Ella reacciona a la instrucción y expresa orgullo.
+00:04 — Ella dice: «Fuiste tú».
+00:05 — Vuelve a una expresión neutral, de escucha.
+[7.5–15s]
+00:07.5 — Voz de radio fuera de cámara: «Culpa».
+00:08.5 — Ella expresa culpa.
+00:11 — Ella dice: «Fuiste tú».
+00:12 — Vuelve a una expresión neutral, de escucha.
+[15–22.5s]
+00:15 — Voz de radio fuera de cámara: «Alivio».
+00:16 — Ella expresa alivio.
+00:18.5 — Ella dice: «Fuiste tú».
+00:19.5 — Vuelve a una expresión neutral, de escucha.
+[22.5–30s]
+00:22.5 — Voz de radio fuera de cámara: «Sospecha».
+00:23.5 — Ella expresa sospecha.
+00:26 — Ella dice: «Fuiste tú».
+00:27 — Vuelve a una expresión neutral, de escucha, hasta el final de la toma.
+REGLAS DE ACTUACIÓN: Su frase siempre es exactamente «It was you.», en inglés, con sincronización labial precisa.
+RESTRICCIONES: NO mover la cámara ni hacer cortes; NO usar expresiones exageradas o teatrales; NO llorar con lágrimas que caen; NO cambiar el cabello, el maquillaje, los aretes ni la ropa entre emociones; NO transformar el rostro ni alterar la identidad; NO cambiar la iluminación; NO incluir texto en pantalla ni subtítulos; NO incluir música de fondo; NO agregar diálogos aparte de «It was you.»

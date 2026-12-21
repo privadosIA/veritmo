@@ -1,0 +1,122 @@
+{
+  "duration": 30,
+  "subject": "Una mujer de unos 30 años, pelo castaño recogido, mirada tranquila, jersey gris. Primer plano, mira a cámara.",
+  "framing": "Plano fijo cerrado a la altura de los ojos. Sin cortes, cámara quieta.",
+  "lighting": "Luz suave de ventana a la izquierda, tonos fríos, grano fino de película.",
+  "audio": "Voz masculina fuera de cámara con textura de radio, baja fidelidad. La voz de ella, limpia y cercana. Sin música.",
+  "blocks": [
+    {
+      "start": 0,
+      "end": 7.5,
+      "events": [
+        {
+          "at": 0,
+          "kind": "offscreen",
+          "text": "Orgullo.",
+          "description": "Voz masculina fuera de cámara"
+        },
+        {
+          "at": 1,
+          "kind": "action",
+          "text": "Ella muestra orgullo, la barbilla alta."
+        },
+        {
+          "at": 4,
+          "kind": "subject",
+          "text": "Fuiste tú.",
+          "description": "Ella dice"
+        },
+        {
+          "at": 5,
+          "kind": "action",
+          "text": "Vuelve a la expresión neutra."
+        }
+      ]
+    },
+    {
+      "start": 7.5,
+      "end": 15,
+      "events": [
+        {
+          "at": 7.5,
+          "kind": "offscreen",
+          "text": "Culpa.",
+          "description": "Voz masculina fuera de cámara"
+        },
+        {
+          "at": 8.5,
+          "kind": "action",
+          "text": "Ella muestra culpa, baja la mirada."
+        },
+        {
+          "at": 11,
+          "kind": "subject",
+          "text": "Lo siento.",
+          "description": "Ella dice"
+        },
+        {
+          "at": 12,
+          "kind": "action",
+          "text": "Vuelve a la expresión neutra."
+        }
+      ]
+    },
+    {
+      "start": 15,
+      "end": 22.5,
+      "events": [
+        {
+          "at": 15,
+          "kind": "offscreen",
+          "text": "Miedo.",
+          "description": "Voz masculina fuera de cámara"
+        },
+        {
+          "at": 16,
+          "kind": "action",
+          "text": "Ella muestra miedo, los ojos muy abiertos."
+        },
+        {
+          "at": 19,
+          "kind": "subject",
+          "text": "No me dejes.",
+          "description": "Ella dice"
+        }
+      ]
+    },
+    {
+      "start": 22.5,
+      "end": 30,
+      "events": [
+        {
+          "at": 22.5,
+          "kind": "offscreen",
+          "text": "Alivio.",
+          "description": "Voz masculina fuera de cámara"
+        },
+        {
+          "at": 23.5,
+          "kind": "action",
+          "text": "Ella suspira y sonríe."
+        },
+        {
+          "at": 26,
+          "kind": "subject",
+          "text": "Gracias.",
+          "description": "Ella dice"
+        },
+        {
+          "at": 27,
+          "kind": "action",
+          "text": "Vuelve a la expresión neutra."
+        }
+      ]
+    }
+  ],
+  "acting_rules": "Cada emoción se muestra solo en el rostro, sin gestos de las manos. La frase de ella es siempre la indicada.",
+  "restrictions": [
+    "NO música",
+    "NO cortes de plano",
+    "NO texto en pantalla"
+  ]
+}

@@ -13,6 +13,7 @@ import (
 	"veritmo/internal/music/motionref"
 	"veritmo/internal/music/musicmotion"
 	"veritmo/internal/platform/runner"
+	"veritmo/internal/project/importer/shotprompt"
 	"veritmo/internal/server/assistant"
 	"veritmo/internal/server/modelcat"
 	"veritmo/internal/server/models"
@@ -56,6 +57,9 @@ type Handler struct {
 	ws        *workspace.Handler
 	models    *models.Handler
 	assistant *assistant.Handler
+
+	// ShotPromptWriter replaces the assistant that puts a free-text shot prompt in its JSON form (a test seam); nil uses the real one.
+	ShotPromptWriter shotprompt.Writer
 
 	// GenCatalog and GenMachine replace the installed catalog and the machine the generation API plans with (test
 	// seams); nil reads the disk and the cards.
@@ -107,6 +111,9 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("PATCH /api/motions/{id}", h.handleLibraryMotionPatch)
 	handle("DELETE /api/motions/{id}", h.handleLibraryMotionDelete)
 	handle("GET /api/motions/{id}/preview", h.handleLibraryMotionPreview)
+
+	// shot-prompt-as-dataset (import-timed-shot-prompt made its own endpoints; the prompt is now one more dataset of the import)
+	handle("POST /api/import/shot-prompt", h.handleShotPrompt)
 
 	// music-motion: the saved styles
 	handle("POST /api/music-motion/presets", h.handlePresetCreate)

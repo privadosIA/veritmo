@@ -17,10 +17,12 @@ const (
 	TaskQuality = "quality"
 	// TaskMotionGraphics is writing the HTML page of a motion-graphics scene or overlay (a text model).
 	TaskMotionGraphics = "motion_graphics"
+	// TaskShotPrompt is writing a timed shot prompt from an idea (a text model).
+	TaskShotPrompt = "shot_prompt"
 )
 
 // Tasks lists every routable task, in the order the screen shows them.
-var Tasks = []string{TaskAssistant, TaskDescribeImage, TaskDescribeVideo, TaskQuality, TaskMotionGraphics}
+var Tasks = []string{TaskAssistant, TaskDescribeImage, TaskDescribeVideo, TaskQuality, TaskMotionGraphics, TaskShotPrompt}
 
 // DefaultMaxCalls is the most calls one job may make to a remote provider unless the user changes it.
 const DefaultMaxCalls = 60
@@ -35,12 +37,14 @@ func ValidTask(name string) bool {
 	return false
 }
 
-// NeedsVision says whether a task uses the provider's vision model (the assistant and the motion-graphics
-// writer use its text model).
-func NeedsVision(task string) bool { return task != TaskAssistant && task != TaskMotionGraphics }
+// NeedsVision says whether a task uses the provider's vision model (the assistant, the motion-graphics
+// writer and the shot prompt writer use its text model).
+func NeedsVision(task string) bool {
+	return task != TaskAssistant && task != TaskMotionGraphics && task != TaskShotPrompt
+}
 
 // ModelFor is the model a provider declares for a task: its text model for the
-// assistant and the motion-graphics writer, its vision model otherwise.
+// assistant and the motion-graphics and shot prompt writers, its vision model otherwise.
 func ModelFor(p Provider, task string) string {
 	if NeedsVision(task) {
 		return p.VisionModel

@@ -176,3 +176,12 @@ The music `manifest.json` SHALL carry, when the project has mixes, a `mixes` lis
 #### Scenario: A mix file name clashes with a track
 - **WHEN** a mix would be exported to the same path as a track variant
 - **THEN** the run is rejected with the collision named
+
+### Requirement: The dataset export carries a take
+
+The dataset export SHALL write the take lines of a scene that has them (clip length, own or edited picture, the clip it ends on or goes on from, the
+model speaking, lines at a time, off-screen lines), so that importing the exported dataset gives the same scenes.
+
+#### Scenario: Round trip
+- **WHEN** a project made from a shot prompt is exported as a dataset and imported again
+- **THEN** the new project has the same scenes
