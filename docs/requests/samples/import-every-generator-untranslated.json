@@ -1,0 +1,20 @@
+{
+  "entries": {
+    "approximated": 1,
+    "untranslated": 2
+  },
+  "source": "a1111",
+  "unknown": [
+    {
+      "count": 1,
+      "kind": "extension",
+      "name": "ADetailer"
+    },
+    {
+      "count": 1,
+      "kind": "setting",
+      "name": "Hires fix"
+    }
+  ],
+  "version": 1
+}

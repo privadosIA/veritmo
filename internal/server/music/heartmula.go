@@ -107,7 +107,7 @@ func (h *Handler) enginesAnswer(ctx context.Context) *enginesAnswer {
 // computeEngines asks each generator for its availability and puts on it what the server knows of its container.
 func (h *Handler) computeEngines(ctx context.Context, stats bool) *enginesAnswer {
 	out := &enginesAnswer{Engines: map[string]heartmula.Availability{}}
-	for _, name := range []string{engineHeartMuLa, engineDiffRhythm2, engineCLAP, engineVideoVision, engineLipsync} {
+	for _, name := range []string{engineHeartMuLa, engineDiffRhythm2, engineCLAP, engineVideoVision, engineLipsync, engineChatbox} {
 		core, _ := h.engineOf(name, stats)
 		a := core.Availability(ctx)
 		a.Backends = core.Backends(ctx)

@@ -512,9 +512,12 @@ func (h *Handler) handleGenerationPatch(w http.ResponseWriter, r *http.Request) 
 }
 
 // DELETE /api/generations/{id}
+//
+// A project with the name of a generation that has no record is deleted too (its files and its run history): it cannot be read as a generation, and the
+// project route refuses it because of its name.
 func (h *Handler) handleGenerationDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, ok := h.generationOf(id); !ok || !h.host.ProjectVisible(id) {
+	if _, ok := h.generationOf(id); (!ok && !h.ws.OrphanManaged(id, genPrefix, kindGeneration)) || !h.host.ProjectVisible(id) {
 		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("generation %q not found", id))
 		return
 	}

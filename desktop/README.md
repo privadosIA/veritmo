@@ -57,7 +57,7 @@ page does what it always did. The dashboard (`dashboards-labs`) would need the s
 ## Installers
 
 `desktop/build.sh <macos|linux|windows> <arch> --web <dir> --out <dir>` builds `veritmo` (no CGO), `veritmo-desktop` and the installer of the system it runs on;
-the workflows run it (`.github/workflows/release-desktop.yml` on a `v*` tag, `.gitea/workflows/desktop-windows.yml` for the Windows trial on the owner's VM).
+the workflows run it (`.github/workflows/release-desktop.yml` on a `desktop-v*` tag, `.gitea/workflows/desktop-windows.yml` for the Windows trial on the owner's VM).
 They hold the app, the program, the dashboard and `components.lock`, never the engines.
 
 - **macOS** `Veritmo-<version>-macos-arm64.dmg`: `Veritmo.app` with everything in `Contents/MacOS` (the app looks for the program next to itself) and a link to

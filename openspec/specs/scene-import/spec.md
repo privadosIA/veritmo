@@ -317,3 +317,49 @@ Exporting a project in the dataset format SHALL write `Blender: <name>` for ever
 #### Scenario: A scene from a .blend file
 - **WHEN** a scene has `blender.file: set.blend`
 - **THEN** the dataset has no entry for it and `X-Export-Notes` says why
+
+### Requirement: A dataset with animated scenes brings the animation engine of this machine
+
+When the preview of a dataset has scenes with `animate: true` and names no animation engine, `defaults.animate` SHALL be written with the animation engine installed on this machine that fits it (the choice the generation API calls `auto`) and with that engine's files, so that the project passes the validation as it is. The fields filled SHALL be listed in `warnings` as `defaults.animate.<field> was not set: <path>`. When no engine is installed the preview SHALL still answer, leave the example block commented, say in `warnings` which engine to install, and the confirmation SHALL refuse in words that name that engine and not only the missing field. A dataset that names its own engine (a `defaults.animate` in the YAML sent to the confirmation) SHALL be left as it is.
+
+#### Scenario: The story dataset on a machine with LTX 2.3
+- **WHEN** a dataset whose entries have `Motion:` is previewed and LTX 2.3 is installed
+- **THEN** the YAML has `defaults.animate` with the LTX 2.3 files and the confirmation creates the project
+
+#### Scenario: No animation engine installed
+- **WHEN** the same dataset is previewed on a machine with no animation engine
+- **THEN** `warnings` names the engine to install and the confirmation is refused with a message that says it
+
+#### Scenario: A dataset without Motion
+- **WHEN** no entry has `Motion:`
+- **THEN** the YAML has no `defaults.animate`, as before
+
+### Requirement: An imported dataset can say who made it
+
+`POST /api/import/confirm` SHALL accept an optional `client`, a name of one to 32 lowercase letters, digits or hyphens (the rule of `POST /api/projects`), and SHALL write it as `client:` in the new project's `scenes.yaml`, so the project is listed with that client and not as `embedded`. A `client` that is not a name SHALL be `422` and create nothing. Without it the behaviour SHALL be what it was. `POST /api/import/preview` SHALL NOT take it (it creates nothing).
+
+#### Scenario: A dataset imported by a dashboard
+- **WHEN** `POST /api/import/confirm` is sent with a previewed YAML and `client: "dashboard-full"`
+- **THEN** the project is created and listed with `client: "dashboard-full"`, and `GET /api/projects?client=dashboard-full` includes it
+
+#### Scenario: No client
+- **WHEN** it is sent without `client`
+- **THEN** the project is listed as `embedded`, as before
+
+#### Scenario: A bad client
+- **WHEN** it is sent with `client: "Dashboard Full"`
+- **THEN** the answer is `422` naming the rule and no project is created
+
+### Requirement: Scene entries can carry a take
+
+A video dataset entry SHALL be able to carry the length of its clip (`Duration:`), its own picture (`Image:`), a first picture edited from another
+(`Edit from:`), the clip it ends on (`Ends on:`), the clip it goes on from (`After:`, `Refresh:`), the video model speaking (`Speech: model`) and lines
+at a time (`Dialogue (<who>) at <s>:`, `Offscreen at <s> (<effect>):`), each mapped onto the scene fields that exist, with the same checks.
+
+#### Scenario: Keyframes
+- **WHEN** entry `s02` has `Edit from: subject.png` and `Ends on: s03`
+- **THEN** its scene starts from the subject picture edited with its text and its clip ends on the first picture of `s03`
+
+#### Scenario: Mixed speech
+- **WHEN** one entry has `Speech: model` and another does not
+- **THEN** the dataset is refused naming the entries

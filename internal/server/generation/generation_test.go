@@ -446,6 +446,50 @@ func TestGenerations_ADeletedOneIsGoneWithItsFilesAndHistory(t *testing.T) {
 	}
 }
 
+// A generation that lost its record (the project is on disk with the reserved name) could not be deleted by either route: the project route sends
+// it to the generation one, and that one did not know it.
+func TestGenerations_OneThatLostItsRecordCanStillBeDeleted(t *testing.T) {
+	s := genServer(t, fullCatalog())
+	g := decodeGeneration(t, postGeneration(t, s, map[string]any{"prompt": "p", "option": "ltx"}))
+	waitGeneration(t, s, g.ID, GenDone)
+	if err := s.Workspace.Store().DB.Exec("DELETE FROM managed_records WHERE id = ?", g.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	// without its record it is not a generation any more: neither read nor listed, and the project route refuses it by its name
+	if rec := doJSON(t, s.Handler(), http.MethodGet, "/api/generations/"+g.ID, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("get without a record: %d", rec.Code)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/projects/"+g.ID, nil); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "DELETE /api/generations/{id}") {
+		t.Fatalf("the project route: %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/generations/"+g.ID, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete without a record: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(s.Workspace.ProjectDir(g.ID)); !os.IsNotExist(err) {
+		t.Errorf("the project is still on disk: %v", err)
+	}
+	if runs, _ := s.Workspace.RunsOf(g.ID); len(runs) != 0 {
+		t.Errorf("the run history is still there: %+v", runs)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/generations/"+g.ID, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a second delete: %d", rec.Code)
+	}
+}
+
+// What is not a generation stays not found: a name that is not a project, a user's project, and the project of another family.
+func TestGenerations_DeleteStillRefusesWhatIsNotAGeneration(t *testing.T) {
+	s := genServer(t, fullCatalog())
+	createProject(t, s, "mine")
+	for _, id := range []string{"api-gen-20260101-000000-000000", "mine", "api-edit-20260101-000000-000000"} {
+		if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/generations/"+id, nil); rec.Code != http.StatusNotFound {
+			t.Errorf("delete %s: %d, want 404", id, rec.Code)
+		}
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodGet, "/api/projects/mine", nil); rec.Code != http.StatusOK {
+		t.Errorf("a user's project was touched: %d", rec.Code)
+	}
+}
+
 func TestGenerations_ARunningOneIsCancelledAndRemoved(t *testing.T) {
 	s := genServer(t, fullCatalog())
 	started := make(chan struct{}, 1)

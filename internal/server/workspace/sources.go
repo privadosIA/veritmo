@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"veritmo/internal/platform/runner"
 
 	"veritmo/internal/assets3d"
 	"veritmo/internal/assets3d/generate"
@@ -554,6 +555,12 @@ func (h *Handler) SetModelService(svc generate.Opener) { h.rm.models3d.Service =
 // SetLipsync gives the runs the experimental lip-sync service that the scenes with `lipsync: true` use: without it such a scene keeps its clip and the run
 // says that the service is not set up.
 func (h *Handler) SetLipsync(l pipeline.Lipsyncer) { h.rm.lipsync = l }
+
+// SetSpeech gives the runs the way to speak the voices that Piper does not (the Chatbox ones): speech wraps the runner of a run, which speaks them and
+// leaves everything else to it. Without it a run speaks Piper voices only.
+func (h *Handler) SetSpeech(speech func(base runner.CommandRunner) runner.CommandRunner) {
+	h.rm.speech = speech
+}
 
 // POST /api/projects/{id}/sources/model  {"from": "<pack>/<model>", "name"?}
 //

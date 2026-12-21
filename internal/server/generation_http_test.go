@@ -22,7 +22,7 @@ func TestImageEdits_ATokenIsNeeded(t *testing.T) {
 	s := editServer(t)
 	s.auth = newAuthenticator(testToken)
 	for _, tc := range []struct{ method, path string }{
-		{http.MethodPost, "/api/image-edits"}, {http.MethodGet, "/api/image-edits/x"}, {http.MethodDelete, "/api/image-edits/x"},
+		{http.MethodPost, "/api/image-edits"}, {http.MethodPost, "/api/pictures"}, {http.MethodGet, "/api/image-edits/x"}, {http.MethodDelete, "/api/image-edits/x"},
 	} {
 		rec := httptest.NewRecorder()
 		s.Handler().ServeHTTP(rec, httptest.NewRequest(tc.method, tc.path, strings.NewReader("{}")))
@@ -42,6 +42,19 @@ func TestContract_AnImageEditFitsItsDescription(t *testing.T) {
 	if len(done.Results) == 0 || !strings.Contains(body, `"results"`) {
 		t.Errorf("the case must carry the results: %.300s", body)
 	}
+}
+
+func TestContract_APictureFromATextFitsItsDescription(t *testing.T) {
+	c := newContractChecker(t)
+	s := editServer(t)
+	rec := doJSON(t, s.Handler(), http.MethodPost, "/api/pictures", map[string]any{"model": "into", "prompt": "p", "seed": 3, "width": 512, "height": 320, "negative_prompt": "x"})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	expectFits(t, c, "/api/image-edits/{id}", rec.Body.String()) // the answer of the POST has the shape of an edit
+	e := decodeEdit(t, rec)
+	waitEdit(t, s, e.ID, generation.GenDone)
+	expectFits(t, c, "/api/image-edits/{id}", get(t, s, "/api/image-edits/"+e.ID))
 }
 
 func TestGenerationOptions_AskForTheTokenAndListTheOptions(t *testing.T) {

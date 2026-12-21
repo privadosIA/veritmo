@@ -41,6 +41,7 @@ import (
 	"veritmo/internal/server/prompts"
 	"veritmo/internal/server/workspace"
 	"veritmo/internal/setup"
+	"veritmo/internal/speech/tts"
 	"veritmo/internal/video/motion"
 )
 
@@ -277,6 +278,11 @@ func New(cfg Config) (*Server, error) {
 	s.models.SweepPartials()
 	s.generation = generation.New(generationHost{s})
 	s.music = music.New(musicHost{s})
+	// the voices cloned from a reference clip (Chatbox): what speaks through the media runner (previews, the story) starts the service when it is stopped;
+	// a run speaks them through a wrapper that does not (the launch refuses it before)
+	s.mediaRunner = s.music.SpeechRunner(s.mediaRunner)
+	s.workspace.SetSpeech(func(base runner.CommandRunner) runner.CommandRunner { return s.music.SpeechRunner(base) })
+	tts.Revision = s.music.ChatboxRevision
 	s.models3d = library3d.New(assets3d.New(assets3d.ResolveDir(os.Getenv), assets3d.DefaultPacks()))
 	s.models3d.Library().Preview = func(ctx context.Context, sources string, description []byte, width int) ([]byte, error) {
 		// a square frame of the model on its own: the settings of a scene of no project

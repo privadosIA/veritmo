@@ -301,6 +301,7 @@ func OverlayKey(cfg *config.Config, scene config.Scene, base string) string {
 func SceneClipHash(cfg *config.Config, scene config.Scene, base string) string {
 	p := SceneClipParams(cfg, scene, base)
 	p.Overlay = OverlayKey(cfg, scene, base)
+	p.Offscreen = OffscreenKey(cfg, scene)
 	return cache.ClipHash(p)
 }
 

@@ -83,6 +83,9 @@ func routingView() routingAnswer {
 			if task == settings.TaskMotionGraphics {
 				rt.Model = settings.MotionModel()
 			}
+			if task == settings.TaskShotPrompt {
+				rt.Model = settings.ShotPromptModel()
+			}
 			out.Routing[task] = rt
 			continue
 		}
@@ -94,6 +97,9 @@ func routingView() routingAnswer {
 		remote := settings.Remote(p.BaseURL)
 		model := settings.ModelFor(p, task)
 		if m := settings.MotionModel(); task == settings.TaskMotionGraphics && m != "" {
+			model = m
+		}
+		if m := settings.ShotPromptModel(); task == settings.TaskShotPrompt && m != "" {
 			model = m
 		}
 		out.Routing[task] = routedTask{

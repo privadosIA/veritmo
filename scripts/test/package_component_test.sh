@@ -15,12 +15,15 @@ f() { mkdir -p "$(dirname "$1")"; printf '%s' "${2:-x}" >"$1"; }
 # the builds' outputs
 f "$B/sd"; f "$B/sd.exe"; f "$B/acestep/ace-lm"; f "$B/acestep/ace-synth"; f "$B/acestep/ace-server"; f "$B/acestep/libggml.so.1"
 f "$B/ace-lm"; f "$B/ace-synth"; f "$B/ace-server"; f "$B/whisper-cli"; f "$B/demucs"
+f "$B/audiocpp/audiocpp_cli"; f "$B/audiocpp/audiocpp_server"; f "$B/audiocpp_cli"; f "$B/audiocpp_server"
 # the sources' licence files
 f "$S/stable-diffusion.cpp/LICENSE" MIT; f "$S/stable-diffusion.cpp/ggml/LICENSE" MIT; f "$S/stable-diffusion.cpp/thirdparty/libwebp/COPYING" BSD
 f "$S/stable-diffusion.cpp/thirdparty/libwebm/LICENSE.TXT" BSD; f "$S/acestep.cpp/LICENSE" MIT; f "$S/acestep.cpp/ggml/LICENSE" MIT
+for l in LICENSE external/ggml/LICENSE external/cJSON/LICENSE external/cpp-httplib/LICENSE external/libyaml/License external/lz4/LICENSE external/sentencepiece/LICENSE \
+         external/utf8proc/LICENSE.md external/audio.cpp-server-frontends/LICENSE docs/model_licenses.md; do f "$S/audio.cpp/$l" Apache; done
 f "$S/whisper.cpp/LICENSE" MIT; f "$S/demucs.cpp/LICENSE" MIT; f "$S/demucs.cpp/vendor/eigen/COPYING.MPL2" MPL; f "$S/demucs.cpp/vendor/libnyquist/LICENSE" BSD
 # a CUDA toolkit
-for l in lib64/libcudart.so.12.8.90 lib64/libcublas.so.12.8.4 lib64/libcublasLt.so.12.8.4 bin/cudart64_12.dll bin/cublas64_12.dll bin/cublasLt64_12.dll; do f "$C/$l"; done
+for l in lib64/libcudart.so.12.8.90 lib64/libcublas.so.12.8.4 lib64/libcublasLt.so.12.8.4 lib64/libcufft.so.11.3.3.83 lib64/libcufftw.so.11.3.3.83 bin/cudart64_12.dll bin/cublas64_12.dll bin/cublasLt64_12.dll bin/cufft64_11.dll; do f "$C/$l"; done
 # the published services
 for s in heartmula diffrhythm2 lionclap videovision triposr; do f "$SV/$s/$s-service.dll"; done
 
@@ -36,6 +39,7 @@ m="$(members sd-linux-x64-cuda)"
 assert_contains "the program" "$m" "sd "
 assert_contains "the CUDA runtime beside it" "$m" "libcudart.so.12.8.90"
 assert_contains "cuBLAS" "$m" "libcublasLt.so.12.8.4"
+assert_not_contains "no cuFFT: sd does not use it (it is about 280 MB)" "$m" "libcufft"
 assert_contains "the EULA" "$m" "LICENSES/NVIDIA-CUDA-EULA.txt"
 assert_contains "the notice of the engine" "$m" "LICENSES/stable-diffusion.cpp.txt"
 assert_contains "and of its libraries" "$m" "LICENSES/libwebp.txt"
@@ -66,6 +70,18 @@ assert_contains "its programs and libraries" "$m" "acestep/ace-lm"
 assert_contains "the CUDA runtime beside them" "$m" "acestep/libcudart.so.12.8.90"
 assert_contains "its notice" "$m" "LICENSES/acestep.cpp.txt"
 note acestep-linux-x64-cuda
+
+pack audiocpp --system linux --arch x64 --variant cuda
+assert_status "audiocpp" 0 "$st"
+m="$(members audiocpp-linux-x64-cuda)"
+assert_contains "its programs" "$m" "audiocpp/audiocpp_cli"
+assert_contains "the server too" "$m" "audiocpp/audiocpp_server"
+assert_contains "the CUDA runtime beside them" "$m" "audiocpp/libcudart.so.12.8.90"
+assert_contains "and cuFFT, which audio.cpp links" "$m" "audiocpp/libcufft.so.11.3.3.83"
+assert_not_contains "but not the cuFFT of the C++ interface it does not use" "$m" "libcufftw"
+assert_contains "its notice" "$m" "LICENSES/audio.cpp.txt"
+assert_contains "and the notices of what it vendors" "$m" "LICENSES/cpp-httplib.txt"
+note audiocpp-linux-x64-cuda
 
 pack whisper-cli --system macos --arch arm64 --variant cpu
 assert_status "whisper" 0 "$st"

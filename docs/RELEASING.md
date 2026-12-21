@@ -53,6 +53,34 @@ major version is 0, a new feature raises the minor number and a fix raises the p
 9. **Try it on a machine that never built them:** follow only the public README (`bash scripts/compose-init.sh`, then
    `docker compose up -d`), and check `GET /api/health`. What got stuck is fixed before the release is announced.
 10. **Push the private repository** (`git push origin main public-release github-main --tags`; the release tag goes to Gitea too, on the public commit) and update the site's requirements and its link to the release.
+11. **The desktop app is released with it** (see *The desktop app* below): step 5 runs `scripts/release-desktop.sh` by itself once the tag is pushed. If it
+    stopped (a merge with conflicts), finish it with `bash scripts/release-desktop.sh X.Y.Z`, and push its branches too (`git push origin desktop public-desktop
+    github-desktop --tags`).
+
+## The desktop app
+
+The app lives on its own branch, `desktop`, which is the main branch plus the app (`desktop/` and what the program needs for it). There are two branches in
+each place: `main` and `desktop` here and on the Gitea of the house (the private edition), and `main` and `desktop` on GitHub (the public edition of each).
+`desktop` is never merged into `main`; `main` is merged into `desktop` at every release, so the app always carries the released program.
+
+Work is always done on `main`. The release of the main branch does the app too: when `publish-github.sh --tag vX.Y.Z` has pushed the tag, it runs
+`scripts/release-desktop.sh X.Y.Z` (not with `--no-desktop`). The same by hand, from any branch (the branches `desktop` and `public-desktop` have their own
+worktrees, `../veritmo-desktop` and `../veritmo-public-desktop`, made the first time):
+
+```bash
+bash scripts/release-desktop.sh --dry-run X.Y.Z   # says what the merge would do and checks what would be published
+bash scripts/release-desktop.sh X.Y.Z
+```
+
+It merges `main` into `desktop` (and stops if there are conflicts: resolve them in `../veritmo-desktop`, commit there, run it again; the two changelogs are the usual ones, the entry of
+the app stays under `[Unreleased]` of `desktop`), makes the public edition of `desktop` on `public-desktop` with the checks of `sync-public.sh`, puts it on the
+branch `desktop` of GitHub as one commit and tags it `desktop-vX.Y.Z`. That tag starts `release-desktop.yml`, which builds the installers (Windows, macOS,
+Linux) and adds them to the release `vX.Y.Z` that `release-binaries.yml` made. The tag does not start with `v` on purpose: the workflows of the `v*` tags are
+in the tree of `desktop` too and must not run again from it.
+
+Then push the house's copy: `git push origin desktop public-desktop github-desktop --tags`.
+
+Between releases, `bash scripts/release-desktop.sh --no-tag X.Y.Z` brings the branch `desktop` of GitHub up to date without a release.
 
 ## The archives people download
 
@@ -75,7 +103,9 @@ against the SHA-256 the manifest pins. The page of setup, when the person choose
 Each archive has a `.sha256` and the release has a `SHA256SUMS` with all of them. The program is not signed: SmartScreen and Gatekeeper warn the first time
 (signing is a later change). **A tag needs a components release in `components.lock`**: the workflow stops, saying so, when it holds none (the normal archive
 would have nothing to install). Make the components release first (*Components releases*, below) and record it, then tag. A release asset cannot exceed
-2 GiB: the workflow stops if an archive does (the Windows one, with CUDA, is the one to watch).
+2 GiB: the workflow stops if an archive does (the Windows one, with CUDA, is the one to watch). That is why the audio.cpp engines (`audiocpp`, 1.1 GB for CUDA alone) are not
+inside the normal archive (`NOT_INSIDE` in `scripts/package-release.sh`): `veritmo setup` downloads them from their address when the person chooses them. With them the Linux and
+Windows archives were 3.1 GB; without them, about 1.8 GiB. If another engine grows past the limit, add it to that list (or split the archive) before tagging.
 
 **Try it before tagging.** On GitHub (Actions → *Release binaries* → *Run workflow*) it builds and packs everything with a name that cannot be
 mistaken for a release (`v0.0.0-run<N>`), publishes nothing and leaves the artifact `release-archives`; with no release in the lock it makes only the `-build`

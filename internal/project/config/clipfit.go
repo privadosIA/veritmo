@@ -78,3 +78,20 @@ func (a Animate) FitClip(seconds, maxSeconds float64) (ClipFit, error) {
 	}
 	return ClipFit{Parts: parts, PartSeconds: per, Frames: frames, FPS: r.FPS}, nil
 }
+
+// LTXSpeechClipFrames is the longest clip of LTX 2.3 that says a line whole on a 12 GB card: 121 frames (5.04 s at 24 fps), measured 2026-12-20 (a clip of 153
+// frames does not fit; a line in a clip shorter than itself comes out without its end).
+const LTXSpeechClipFrames = 121
+
+// MeasuredClipSeconds is the longest clip an entry of a dataset may last with this engine: what was measured for LTX 2.3 (LTXSpeechClipFrames) and the frames of
+// the settings for the others.
+func (a Animate) MeasuredClipSeconds() float64 {
+	r := a.Resolved()
+	if r.FPS <= 0 {
+		return 0
+	}
+	if a.IsLTX() {
+		return float64(LTXSpeechClipFrames) / float64(r.FPS)
+	}
+	return a.ClipSeconds()
+}

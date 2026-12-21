@@ -1,0 +1,152 @@
+{
+  "input": {
+    "language": "es",
+    "mode": "narrative",
+    "text": "Luna finds a letter under the door and goes to the pier with Teo."
+  },
+  "next": "approve-beats",
+  "plan": {
+    "approved": false,
+    "beats": [
+      {
+        "action": "Luna finds the letter and Teo reads over her shoulder.",
+        "lines": [
+          {
+            "text": "¿Quién ha dejado esto aquí en la puerta?",
+            "who": "Luna"
+          },
+          {
+            "text": "No lo sé, ábrelo.",
+            "who": "Teo"
+          }
+        ],
+        "place": 0,
+        "who": [
+          "Luna",
+          "Teo"
+        ]
+      },
+      {
+        "action": "Luna on the pier.",
+        "lines": [
+          {
+            "text": "No ha venido nadie.",
+            "who": "Luna"
+          }
+        ],
+        "place": 1,
+        "who": [
+          "Luna"
+        ]
+      },
+      {
+        "action": "The rain on the empty pier.",
+        "place": 1,
+        "seconds": 5,
+        "who": [
+          "Luna"
+        ]
+      }
+    ],
+    "by": "director"
+  },
+  "seconds": 12.753846153846153,
+  "shots": [
+    {
+      "action": "Luna finds the letter and Teo reads over her shoulder.",
+      "beat": 0,
+      "lines": [
+        {
+          "text": "¿Quién ha dejado esto aquí en la puerta?",
+          "who": "Luna"
+        },
+        {
+          "text": "No lo sé, ábrelo.",
+          "who": "Teo"
+        }
+      ],
+      "part": 0,
+      "place": 0,
+      "place_name": "a hallway at night",
+      "scene": "b01",
+      "seconds": 5.615384615384615,
+      "who": [
+        "Luna",
+        "Teo"
+      ]
+    },
+    {
+      "action": "Luna on the pier.",
+      "beat": 1,
+      "lines": [
+        {
+          "text": "No ha venido nadie.",
+          "who": "Luna"
+        }
+      ],
+      "part": 0,
+      "place": 1,
+      "place_name": "the pier in the rain",
+      "scene": "b02",
+      "seconds": 2.1384615384615384,
+      "who": [
+        "Luna"
+      ]
+    },
+    {
+      "action": "The rain on the empty pier.",
+      "beat": 2,
+      "part": 0,
+      "place": 1,
+      "place_name": "the pier in the rain",
+      "scene": "b03",
+      "seconds": 5,
+      "who": [
+        "Luna"
+      ]
+    }
+  ],
+  "treatment": {
+    "approved": true,
+    "arc": "From doubt to relief.",
+    "by": "director",
+    "cast": [
+      {
+        "description": "a girl of ten with a yellow raincoat",
+        "name": "Luna"
+      },
+      {
+        "description": "her older brother in a grey hoodie",
+        "name": "Teo"
+      }
+    ],
+    "costumes": [
+      {
+        "look": "a yellow raincoat",
+        "member": "Luna",
+        "place": "the pier in the rain"
+      }
+    ],
+    "genders": {
+      "Luna": "female",
+      "Teo": "male"
+    },
+    "logline": "Two siblings find a letter and walk to the pier.",
+    "look": {
+      "era": "today",
+      "grain": "film grain",
+      "lens": "35 mm",
+      "palette": "warm greys"
+    },
+    "sets": [
+      "a hallway at night",
+      "the pier in the rain"
+    ]
+  },
+  "working": {
+    "done": 0,
+    "of": 0,
+    "seconds": 0.000187961,
+    "task": "beats"
+  }
+}

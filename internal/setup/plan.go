@@ -539,7 +539,7 @@ func destOf(e components.Entry) string {
 		return "bin/services/" + e.ID
 	case e.ID == "libtorch":
 		return "bin/services" // each service it serves gets a copy: see Run
-	case e.ID == "piper", e.ID == "yt-dlp", e.ID == "ffmpeg", e.ID == "ffprobe", e.ID == "sd", e.ID == "acestep", e.ID == "whisper-cli", e.ID == "demucs":
+	case e.ID == "piper", e.ID == "yt-dlp", e.ID == "ffmpeg", e.ID == "ffprobe", e.ID == "sd", e.ID == "acestep", e.ID == "audiocpp", e.ID == "whisper-cli", e.ID == "demucs":
 		return "bin"
 	case e.ID == "chrome":
 		return "bin/chrome-for-testing"
@@ -614,6 +614,7 @@ func buildCommands(features []string, rows map[string]capability.Row, verdicts m
 	for _, c := range []struct{ engine, cmd string }{
 		{"sd", ggml("sd", "scripts/build-sd.sh")},
 		{"acestep", ggml("acestep", "scripts/build-acestep.sh")},
+		{"audiocpp", ggml("audiocpp", "scripts/build-audiocpp.sh")},
 		{"whisper", "bash scripts/get-whisper.sh --build"},
 		{"demucs", "bash scripts/get-demucs.sh --build"},
 		{"dotnet-torch", "bash scripts/get-services.sh"},

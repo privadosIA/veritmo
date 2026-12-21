@@ -34,6 +34,11 @@ type imageEditRequest struct {
 	NegativePrompt string   `json:"negative_prompt,omitempty"`
 	Strength       *float64 `json:"strength,omitempty"`
 	Variants       int      `json:"variants,omitempty"`
+	// Seed, Width and Height are those of a picture drawn from a text (POST /api/pictures); an edit has none of them. Width and Height hold the size
+	// really used, which is the one asked for brought to what the model takes.
+	Seed   *int `json:"seed,omitempty"`
+	Width  int  `json:"width,omitempty"`
+	Height int  `json:"height,omitempty"`
 	// Adult is the label the client puts on the edit (see generationRequest).
 	Adult *bool `json:"adult,omitempty"`
 	// Client is the dashboard that asks (see generationRequest).
@@ -174,48 +179,8 @@ func (h *Handler) handleImageEditCreate(w http.ResponseWriter, r *http.Request) 
 	m := h.machineNow()
 	models := buildImageModels(cat, m)
 	adultRequest := req.Adult != nil && *req.Adult
-	if req.Model == "" {
-		for _, mv := range models {
-			if mv.Default {
-				req.Model = mv.ID
-			}
-		}
-		if adultRequest && noAdultModel(cat, req.Model) {
-			// the usage policy of Ideogram 4.6 and of Krea 2 does not allow lewd content: a picture labelled for adults takes the best of the other engines
-			req.Model = ""
-			for _, mv := range models {
-				if mv.Kind == editKindInstruction && mv.Available && !noAdultModel(cat, mv.ID) && !awaitsAcceptanceOf(cat, mv.ID) {
-					req.Model = mv.ID
-					break
-				}
-			}
-		}
-		if req.Model == "" {
-			api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, "this machine cannot edit a picture now: no model is available")
-			return
-		}
-	}
-	var model *imageModelView
-	for i := range models {
-		if models[i].ID == req.Model {
-			model = &models[i]
-		}
-	}
-	if model == nil {
-		api.Refuse(w, "model %q is unknown: use one of the identifiers of GET /api/generation/options", req.Model)
-		return
-	}
-	if adultRequest && noAdultModel(cat, model.ID) {
-		api.Refuse(w, "model %s is not for pictures labelled for adults: its usage policy does not allow lewd content; use another model", model.ID)
-		return
-	}
-	if !model.Available {
-		if model.ModelMissing {
-			api.WriteJSON(w, http.StatusServiceUnavailable, api.APIError{Error: api.APIErrorBody{Code: api.CodeUnavailable,
-				Message: fmt.Sprintf("model %s cannot run now: %s. %s", model.ID, model.Reason, api.AddModelHint), Reason: api.ReasonModelMissing}})
-			return
-		}
-		api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, fmt.Sprintf("model %s cannot run now: %s", model.ID, model.Reason))
+	model, ok := pickImageModel(w, &req.Model, adultRequest, cat, models)
+	if !ok {
 		return
 	}
 	if req.Strength != nil && !model.Strength {
@@ -369,9 +334,11 @@ func (h *Handler) handleImageEditPatch(w http.ResponseWriter, r *http.Request) {
 }
 
 // DELETE /api/image-edits/{id}
+//
+// A project with the name of an image edit that has no record is deleted too, as for a generation.
 func (h *Handler) handleImageEditDelete(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
-	if _, ok := h.imageEditOf(id); !ok || !h.host.ProjectVisible(id) {
+	if _, ok := h.imageEditOf(id); (!ok && !h.ws.OrphanManaged(id, editPrefix, kindImageEdit)) || !h.host.ProjectVisible(id) {
 		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("image edit %q not found", id))
 		return
 	}
@@ -380,4 +347,55 @@ func (h *Handler) handleImageEditDelete(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// pickImageModel chooses the model an image edit or a picture is made with and answers the refusal itself when there is none: the one asked for, else the
+// default (for a picture labelled for adults, the best of the models that suit them), and a model that is unknown, not for adults, not installed, with its
+// licence not accepted or that does not fit the machine is refused with the reason. requested is set to the identifier chosen.
+func pickImageModel(w http.ResponseWriter, requested *string, adultRequest bool, cat []catalogEntry, models []imageModelView) (*imageModelView, bool) {
+	if *requested == "" {
+		for _, mv := range models {
+			if mv.Default {
+				*requested = mv.ID
+			}
+		}
+		if adultRequest && noAdultModel(cat, *requested) {
+			// the usage policy of Ideogram 4.6 and of Krea 2 does not allow lewd content: a picture labelled for adults takes the best of the other engines
+			*requested = ""
+			for _, mv := range models {
+				if mv.Kind == editKindInstruction && mv.Available && !noAdultModel(cat, mv.ID) && !awaitsAcceptanceOf(cat, mv.ID) {
+					*requested = mv.ID
+					break
+				}
+			}
+		}
+		if *requested == "" {
+			api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, "this machine cannot edit a picture now: no model is available")
+			return nil, false
+		}
+	}
+	var model *imageModelView
+	for i := range models {
+		if models[i].ID == *requested {
+			model = &models[i]
+		}
+	}
+	if model == nil {
+		api.Refuse(w, "model %q is unknown: use one of the identifiers of GET /api/generation/options", *requested)
+		return nil, false
+	}
+	if adultRequest && noAdultModel(cat, model.ID) {
+		api.Refuse(w, "model %s is not for pictures labelled for adults: its usage policy does not allow lewd content; use another model", model.ID)
+		return nil, false
+	}
+	if !model.Available {
+		if model.ModelMissing {
+			api.WriteJSON(w, http.StatusServiceUnavailable, api.APIError{Error: api.APIErrorBody{Code: api.CodeUnavailable,
+				Message: fmt.Sprintf("model %s cannot run now: %s. %s", model.ID, model.Reason, api.AddModelHint), Reason: api.ReasonModelMissing}})
+			return nil, false
+		}
+		api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, fmt.Sprintf("model %s cannot run now: %s", model.ID, model.Reason))
+		return nil, false
+	}
+	return model, true
 }

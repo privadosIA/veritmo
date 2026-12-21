@@ -63,9 +63,9 @@ func (h *Handler) handleLibrarySongs(w http.ResponseWriter, r *http.Request) {
 	}
 	generator := q.Get("generator")
 	switch generator {
-	case "", config.GeneratorACEStep, config.GeneratorHeartMuLa, config.GeneratorDiffRhythm2:
+	case "", config.GeneratorACEStep, config.GeneratorHeartMuLa, config.GeneratorDiffRhythm2, config.GeneratorACEMusic, config.GeneratorYuE2, config.GeneratorStableAudio:
 	default:
-		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, fmt.Sprintf("generator must be %s, %s or %s", config.GeneratorACEStep, config.GeneratorHeartMuLa, config.GeneratorDiffRhythm2))
+		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, fmt.Sprintf("generator must be %s, %s, %s, %s, %s or %s", config.GeneratorACEStep, config.GeneratorHeartMuLa, config.GeneratorDiffRhythm2, config.GeneratorACEMusic, config.GeneratorYuE2, config.GeneratorStableAudio))
 		return
 	}
 	playlist := q.Get("playlist")

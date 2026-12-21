@@ -1,0 +1,73 @@
+{
+  "again": "project: comfy-again\noutput_file: \"\"\noutput:\n    mode: images\n    file: \"\"\n    contact_sheet: false\ndefaults:\n    model: model.safetensors\n    voice: \"\"\n    resolution: 512x512\n    sampler: euler\n    steps: 20\n    fps: 0\n    subject_prompt: \"\"\n    negative_prompt: \"\"\n    lora_model_dir: \"\"\nscenes:\n    - id: scene-1\n      prompt: a lighthouse at dusk\n      negative_prompt: blurry\n      seed: 1234\n      tts_text: \"\"\n      speed: 0\n      variants: null\n      lora: \"\"\n      silence_seconds: null\n      motion: null\n      look: null\n      animate: false\n      motion_prompt: \"\"\n      render:\n        resolution: 512x512\n        steps: 20\n        cfg_scale: 7\n",
+  "dataset": "[[\"scene-1\",\"scene-1\",\"\",\"a lighthouse at dusk\\nNegative: blurry\\nSeed: 1234\"]]",
+  "differs": false,
+  "entries": [
+    {
+      "effect": "Veritmo has no scheduler setting",
+      "kind": "untranslated",
+      "part": "scheduler \"normal\" is not applied"
+    }
+  ],
+  "install": {
+    "disk_bytes": 10200000000,
+    "fits": true,
+    "install": [
+      {
+        "action": "install",
+        "files": [
+          {
+            "name": "config.json",
+            "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/main/config.json"
+          },
+          {
+            "name": "model.safetensors",
+            "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/main/model.safetensors"
+          },
+          {
+            "name": "decoder.bin",
+            "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/main/decoder.bin"
+          },
+          {
+            "name": "decoder.json",
+            "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/main/decoder.json"
+          }
+        ],
+        "for": [
+          "model.safetensors"
+        ],
+        "id": "music-diffrhythm2",
+        "kind": "model",
+        "name": "DiffRhythm2 (motor opcional, canciones en inglés en medio minuto)",
+        "size": 10200000000
+      }
+    ],
+    "present": [
+      "diffrhythm2",
+      "sd"
+    ]
+  },
+  "install_id": "plan-15f8fb86882c5f98",
+  "kind": "picture",
+  "models": [
+    {
+      "catalog_id": "music-diffrhythm2",
+      "file": "model.safetensors",
+      "name": "DiffRhythm2 (motor opcional, canciones en inglés en medio minuto)",
+      "role": "checkpoint",
+      "state": "missing"
+    }
+  ],
+  "report": [
+    "scheduler \"normal\" is not applied: Veritmo has no scheduler setting"
+  ],
+  "source": "comfyui",
+  "untranslated": {
+    "entries": {
+      "untranslated": 1
+    },
+    "source": "comfyui",
+    "unknown": [],
+    "version": 1
+  }
+}

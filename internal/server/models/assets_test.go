@@ -216,15 +216,15 @@ func TestCatalog_PurposeAndVRAM(t *testing.T) {
 			if e.VRAMMB <= 0 {
 				t.Errorf("%s: models need an approximate vram_mb", e.ID)
 			}
-		case "video":
-			// optional: only when it was measured
+		case "video", "ace-music", "yue2", "stable-audio":
+			// optional: only when it was measured (the music engines of audio.cpp carry the peak measured on the cards)
 		case "music":
 			if e.VRAMMB <= 0 {
 				t.Errorf("%s: music bundles need an approximate vram_mb", e.ID)
 			}
 		default:
 			if e.VRAMMB != 0 {
-				t.Errorf("%s: only models (and measured video bundles) carry vram_mb", e.ID)
+				t.Errorf("%s: only models (and measured video and music-engine bundles) carry vram_mb", e.ID)
 			}
 		}
 	}

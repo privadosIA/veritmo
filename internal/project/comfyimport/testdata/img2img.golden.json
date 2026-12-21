@@ -42,5 +42,12 @@
     "scheduler \"normal\" is not applied: Veritmo has no scheduler setting",
     "the size follows the input picture: the graph does not give one"
   ],
+  "entries": [
+    {
+      "part": "scheduler \"normal\" is not applied",
+      "effect": "Veritmo has no scheduler setting",
+      "kind": "untranslated"
+    }
+  ],
   "differs": false
 }

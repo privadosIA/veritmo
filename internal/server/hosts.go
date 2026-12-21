@@ -106,6 +106,14 @@ func (h workspaceHost) BlenderStatus() workspace.BinaryStatus {
 	return h.s.generation.BlenderStatus()
 }
 
+func (h workspaceHost) CompleteAnimation(cfg *config.Config) ([]string, error) {
+	return h.s.generation.CompleteAnimation(cfg)
+}
+
+func (h workspaceHost) CompleteRetouch(cfg *config.Config) ([]string, error) {
+	return h.s.generation.CompleteRetouch(cfg)
+}
+
 // modelsHost is what the models family (assets, downloads, Civitai, the vision service) sees of the server.
 type modelsHost struct{ s *Server }
 
@@ -158,6 +166,7 @@ func (h musicHost) Generation() *generation.Handler { return h.s.generation }
 func (h musicHost) Assistant() *assistant.Handler   { return h.s.assistant }
 func (h musicHost) ShowsAdult() bool                { return h.s.content == ContentAll }
 
+func (h musicHost) AssetsRoot() string                 { return h.s.assetsRoot }
 func (h musicHost) ProjectsDir() string                { return h.s.cfg.ProjectsDir }
 func (h musicHost) MotionCatalog() musicmotion.Catalog { return h.s.motionCat }
 func (h musicHost) LookPath(n string) (string, error)  { return h.s.look(n) }

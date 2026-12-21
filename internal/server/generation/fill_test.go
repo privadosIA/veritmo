@@ -187,3 +187,39 @@ func TestFillEngineWith_TheModelTheRequestChoseReplacesTheOneTheProjectNamed(t *
 		t.Errorf("a refused id changed the project: %+v", cfg.Defaults)
 	}
 }
+
+func TestUseAnimationEngine_SwitchesTheBlockAndKeepsTheSameEngine(t *testing.T) {
+	h3 := catalogEntryByID(t, idMiniMax)
+	h3.Installed = true
+	s := genServer(t, []catalogEntry{h3})
+
+	// a project that animates with LTX 2.3 and its own LoRA is given MiniMax H3 alone, with its files filled in
+	cfg := ltxBase()
+	cfg.Defaults.Animate.LoRAs = []config.LoRA{{File: "models/lora/mine.safetensors"}}
+	UseAnimationEngine(cfg, config.EngineMiniMaxH3)
+	if _, err := s.FillEngine(cfg, "x"); err != nil {
+		t.Fatal(err)
+	}
+	a := cfg.Defaults.Animate
+	if a.Engine != config.EngineMiniMaxH3 || len(a.LoRAs) != 0 || a.DiffusionModel == "" || a.AudioVAE == "" {
+		t.Fatalf("%+v", a)
+	}
+
+	// the same engine keeps what the project wrote
+	cfg = ltxBase()
+	cfg.Defaults.Animate.VAE = "models/mine/vae.safetensors"
+	UseAnimationEngine(cfg, config.EngineLTX)
+	if cfg.Defaults.Animate.VAE != "models/mine/vae.safetensors" {
+		t.Fatalf("%+v", cfg.Defaults.Animate)
+	}
+
+	// a project with no animation gets it, and an engine that is not installed is said by its name
+	none := &config.Config{Output: config.Output{Mode: config.ModeVideo}, Defaults: config.Defaults{Model: "models/mine.safetensors"}}
+	UseAnimationEngine(none, config.EngineLTX)
+	if none.Defaults.Animate == nil || none.Defaults.Animate.Engine != config.EngineLTX {
+		t.Fatalf("%+v", none.Defaults.Animate)
+	}
+	if _, err := s.FillEngine(none, "x"); err == nil || !strings.Contains(err.Error(), "ltx-2.3") {
+		t.Fatalf("%v", err)
+	}
+}

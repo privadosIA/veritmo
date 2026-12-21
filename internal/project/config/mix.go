@@ -15,6 +15,8 @@ type Mix struct {
 	// (NormalizeLUFS), whatever the gains of the clips added up to.
 	Gain      *float64 `yaml:"gain,omitempty" json:"gain,omitempty"`
 	Normalize bool     `yaml:"normalize,omitempty" json:"normalize,omitempty"`
+	// PartsOf names the song this mix is the parts of (the parts mix, or the helper mix a change reads): see songparts.go.
+	PartsOf string `yaml:"parts_of,omitempty" json:"parts_of,omitempty"`
 }
 
 // NormalizeLUFS is the integrated loudness a normalized mix is brought to,
@@ -42,6 +44,8 @@ type Clip struct {
 	// Gain scales the volume, 0 to MaxClipGain (default 1).
 	Gain *float64 `yaml:"gain,omitempty" json:"gain,omitempty"`
 	Mute bool     `yaml:"mute,omitempty" json:"mute,omitempty"`
+	// Solo leaves out of the mix's sound the clips of that mix that do not have it, when any clip has it (a listening aid: the stems export ignores it).
+	Solo bool `yaml:"solo,omitempty" json:"solo,omitempty"`
 	// FadeIn and FadeOut are in seconds, inside the used part.
 	FadeIn  *float64 `yaml:"fade_in,omitempty" json:"fade_in,omitempty"`
 	FadeOut *float64 `yaml:"fade_out,omitempty" json:"fade_out,omitempty"`
@@ -49,6 +53,14 @@ type Clip struct {
 	// seconds from its start; absent means the whole file.
 	TrimStart *float64 `yaml:"trim_start,omitempty" json:"trim_start,omitempty"`
 	TrimEnd   *float64 `yaml:"trim_end,omitempty" json:"trim_end,omitempty"`
+	// The effects, in the order they are rendered (before the gain and the fades): see mix_effects.go. All optional.
+	Highpass   *float64        `yaml:"highpass,omitempty" json:"highpass,omitempty"`
+	Lowpass    *float64        `yaml:"lowpass,omitempty" json:"lowpass,omitempty"`
+	EQ         *ClipEQ         `yaml:"eq,omitempty" json:"eq,omitempty"`
+	Compressor *ClipCompressor `yaml:"compressor,omitempty" json:"compressor,omitempty"`
+	Reverb     *ClipReverb     `yaml:"reverb,omitempty" json:"reverb,omitempty"`
+	// Pan is -1 (all left) to 1 (all right); 0 is the centre.
+	Pan *float64 `yaml:"pan,omitempty" json:"pan,omitempty"`
 }
 
 // MaxClipGain is the largest volume factor a clip accepts.
@@ -78,7 +90,20 @@ func (c Clip) ResolvedFadeIn() float64 { return orZero(c.FadeIn) }
 // ResolvedFadeOut is the fade-out of the clip in seconds (default 0).
 func (c Clip) ResolvedFadeOut() float64 { return orZero(c.FadeOut) }
 
-// ResolvedVariant returns the 1-based variant of a track clip (default 1).
+// ClipVariant is the 1-based variant a track clip plays: the one it names, else the best take of its track (the first when none is marked).
+func (c *Config) ClipVariant(cl Clip) int {
+	if cl.Variant != nil {
+		return *cl.Variant
+	}
+	for _, t := range c.Tracks {
+		if t.ID == cl.Track {
+			return t.BestVariant()
+		}
+	}
+	return 1
+}
+
+// ResolvedVariant returns the 1-based variant of a track clip (default 1: use Config.ClipVariant to follow the best take).
 func (c Clip) ResolvedVariant() int {
 	if c.Variant == nil {
 		return 1
@@ -154,13 +179,16 @@ func (c *Config) validateClip(mixID string, n int, cl Clip, trackIDs map[string]
 	case cl.Track != "":
 		if !trackIDs[cl.Track] {
 			bad("track %q is not a track of this project", cl.Track)
-		} else if _, ok := c.TrackFile(cl.Track, cl.ResolvedVariant()); !ok {
-			bad("track %q has no variant %d", cl.Track, cl.ResolvedVariant())
+		} else if _, ok := c.TrackFile(cl.Track, c.ClipVariant(cl)); !ok {
+			bad("track %q has no variant %d", cl.Track, c.ClipVariant(cl))
 		}
 	default:
 		if !ValidSourceName(cl.File) {
 			bad("file %q must be the name of an .mp3 or .wav in the sources folder, not a path", cl.File)
 		}
+	}
+	for _, msg := range validateEffects(cl) {
+		bad("%s", msg)
 	}
 	if cl.Variant != nil && cl.Track == "" {
 		bad("variant only applies to a clip with a track")

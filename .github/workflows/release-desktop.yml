@@ -1,6 +1,6 @@
 name: Release desktop installers
 
-# A tag like v0.1.0 builds the desktop app of Veritmo (openspec add-desktop-app) and its installer for each system, and attaches them to the GitHub release next to
+# A tag like desktop-v0.1.0 builds the desktop app of Veritmo (openspec add-desktop-app) and its installer for each system, and attaches them to the GitHub release next to
 # the archives of release-binaries.yml:
 #
 #   Veritmo-<version>-windows-x64-setup.exe   NSIS, per user (no administrator); its Uninstall (Settings > Apps) takes away what the setup installed
@@ -13,6 +13,9 @@ name: Release desktop installers
 # checking every SHA-256. Each system builds its own installer (desktop/build.sh), because the window needs the toolchain of that system: the system's WebKit with
 # CGO on macOS and Linux (ubuntu-22.04, for the glibc of the AppImage), WebView2 on Windows. They are not signed (the archives are not either).
 #
+# The app lives on the branch `desktop`, which is the main branch plus the app: the tag v0.1.0 is on the main branch (no app in it) and the tag desktop-v0.1.0
+# on the branch `desktop`, after the main branch was merged into it. The name starts with `desktop-` so that the workflows of the `v*` tags do not run again.
+#
 # Run by hand ("Run workflow") it builds the three and publishes nothing: they are left as the artifacts `desktop-<system>`, to try them before tagging.
 # Runs only in the public repository on GitHub; in the Gitea of the house this file does nothing (the trial there is .gitea/workflows/desktop-windows.yml).
 #
@@ -20,7 +23,7 @@ name: Release desktop installers
 
 on:
   push:
-    tags: ['v*']
+    tags: ['desktop-v*']
   workflow_dispatch:
 
 permissions:
@@ -76,7 +79,7 @@ jobs:
           - { system: windows, arch: x64,   runner: windows-2022 }
     env:
       # a tag is the version; by hand it is a name that cannot be mistaken for a release
-      VERITMO_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.0.0-run{0}', github.run_number) }}
+      VERITMO_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('v0.0.0-run{0}', github.run_number) }}   # the build step takes `desktop-` off
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -110,7 +113,7 @@ jobs:
           echo "WEBVIEW2_SETUP=$PWD/MicrosoftEdgeWebview2Setup.exe" >> "$GITHUB_ENV"
 
       - name: Build the installer
-        run: bash desktop/build.sh ${{ matrix.system }} ${{ matrix.arch }} --web dist/bundle/web --out dist/desktop --version "$VERITMO_VERSION"
+        run: bash desktop/build.sh ${{ matrix.system }} ${{ matrix.arch }} --web dist/bundle/web --out dist/desktop --version "${VERITMO_VERSION#desktop-}"
 
       - name: What came out
         run: ls -l dist/desktop
@@ -121,7 +124,8 @@ jobs:
           path: dist/desktop
           if-no-files-found: error
 
-  # Only a tag publishes. The release may already exist (release-binaries.yml makes it from the same tag): then the installers are added to it.
+  # Only a tag publishes. The installers go to the release of the version: the tag desktop-v0.1.0 adds them to the release v0.1.0, which release-binaries.yml
+  # made from the tag v0.1.0 of the main branch.
   publish:
     if: github.ref_type == 'tag'
     needs: installers
@@ -139,13 +143,13 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag="$GITHUB_REF_NAME"
+          tag="${GITHUB_REF_NAME#desktop-}"   # desktop-v0.1.0 -> the release v0.1.0
           ls -l dist/desktop
           # a release asset cannot be larger than 2 GiB
           find dist/desktop -type f -size +2000M -print | grep . && { echo "an installer is larger than the 2 GiB GitHub allows" >&2; exit 1; } || true
           for try in 1 2 3 4 5 6; do
             if gh release view "$tag" >/dev/null 2>&1; then break; fi
-            # release-binaries.yml makes it from the same tag; if it has not yet, make it (it adds its archives to it later with the same name rule)
+            # release-binaries.yml makes it from the tag of the main branch; if it has not yet, make it (it adds its archives to it later with the same name rule)
             gh release create "$tag" --title "Veritmo ${tag#v}" --generate-notes >/dev/null 2>&1 && break
             sleep 20
           done

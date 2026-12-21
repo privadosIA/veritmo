@@ -218,9 +218,20 @@ func TestImportFile_AComfyUIWorkflowInJSON(t *testing.T) {
 		t.Errorf("the same shape as for a picture: %v", got)
 	}
 
-	editor := []byte(`{"nodes": [{"id": 1, "type": "KSampler", "widgets_values": [1, "fixed", 20]}], "links": []}`)
-	if out := postFile(t, s, editor, "application/json"); out.Code != http.StatusUnprocessableEntity || !strings.Contains(out.Body.String(), "Save (API format)") {
-		t.Errorf("the editor format: %d %s", out.Code, out.Body)
+	editorFile, err := os.ReadFile(filepath.Join("..", "..", "project", "comfyimport", "testdata", "editor", "flat.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	out = postFile(t, s, editorFile, "application/json")
+	if out.Code != http.StatusOK {
+		t.Fatalf("the editor format opens like its API export: %d %s", out.Code, out.Body)
+	}
+	var fromEditor map[string]any
+	if err := json.Unmarshal(out.Body.Bytes(), &fromEditor); err != nil {
+		t.Fatal(err)
+	}
+	if fromEditor["source"] != "comfyui" || fromEditor["again"] == "" || !strings.Contains(fromEditor["again"].(string), "a lighthouse at dusk") {
+		t.Errorf("the editor format makes the scene: %v", fromEditor)
 	}
 	for name, body := range map[string]string{"a dataset": `{"scenes": [{"id": "a"}]}`, "a list": `[1, 2]`} {
 		if out := postFile(t, s, []byte(body), "application/json"); out.Code != http.StatusUnsupportedMediaType || !strings.Contains(out.Body.String(), "not a ComfyUI workflow") {

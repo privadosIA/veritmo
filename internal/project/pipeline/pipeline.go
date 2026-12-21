@@ -287,18 +287,24 @@ func musicBinaries(cfg *config.Config, only string, bins []string, server bool) 
 	case mixOnly:
 	case !tracksNeedEngine(cfg, only):
 		out = []string{export.FFmpegBinary, "ffprobe"} // songs the person brought are copied and measured: no engine program
+	case cfg.Defaults.Music.UsesAudioCpp():
+		out = append(slices.DeleteFunc(slices.Clone(bins), func(b string) bool { return b == music.BinarySynth }), music.BinaryAudioCpp) // audiocpp_cli replaces ace-synth; there is no language model
 	case server:
 		out = []string{music.BinaryServer} // one program replaces ace-lm and ace-synth
 	default:
 		out = bins
 		for _, t := range cfg.Tracks {
-			if (only == "" || t.ID == only) && !t.IsOwn() && t.EffectiveUseLM() {
+			if cache.NewOnlyFilter(only).ShouldProcess(t.ID) && !t.IsOwn() && t.EffectiveUseLM() {
 				out = append(slices.Clone(bins), music.BinaryLM)
 				break
 			}
 		}
 	}
-	if len(cfg.Mixes) > 0 && (only == "" || mixOnly) {
+	mixNamed := false // a list that names a mix renders it, so it needs ffmpeg as a run of the whole project does
+	for _, id := range cache.OnlyIDs(only) {
+		mixNamed = mixNamed || IsMixID(cfg, id)
+	}
+	if len(cfg.Mixes) > 0 && (only == "" || mixOnly || mixNamed) {
 		out = append(out, export.FFmpegBinary, "ffprobe")
 	}
 	return out
@@ -312,7 +318,7 @@ func OnlyOwnSongs(cfg *config.Config, only string) bool {
 	}
 	n := 0
 	for _, t := range cfg.Tracks {
-		if only != "" && t.ID != only {
+		if !cache.NewOnlyFilter(only).ShouldProcess(t.ID) {
 			continue
 		}
 		if !t.IsOwn() {
@@ -326,7 +332,7 @@ func OnlyOwnSongs(cfg *config.Config, only string) bool {
 // tracksNeedEngine reports whether a run limited to only ("" for all) makes any song: a track that is not one the person brought.
 func tracksNeedEngine(cfg *config.Config, only string) bool {
 	for _, t := range cfg.Tracks {
-		if (only == "" || t.ID == only) && !t.IsOwn() {
+		if cache.NewOnlyFilter(only).ShouldProcess(t.ID) && !t.IsOwn() {
 			return true
 		}
 	}
@@ -361,18 +367,20 @@ func CheckOnlyScene(cfg *config.Config, onlyID string) error {
 		return nil
 	}
 	if cfg.Output.Mode == config.ModeMusic {
-		for _, t := range cfg.Tracks {
-			if t.ID == onlyID {
-				return nil
+		for _, id := range cache.OnlyIDs(onlyID) {
+			known := IsMixID(cfg, id)
+			for _, t := range cfg.Tracks {
+				known = known || t.ID == id
+			}
+			switch {
+			case known:
+			case len(cfg.Mixes) > 0:
+				return fmt.Errorf("track or mix %q not found in config", id)
+			default:
+				return fmt.Errorf("track %q not found in config", id)
 			}
 		}
-		if IsMixID(cfg, onlyID) {
-			return nil
-		}
-		if len(cfg.Mixes) > 0 {
-			return fmt.Errorf("track or mix %q not found in config", onlyID)
-		}
-		return fmt.Errorf("track %q not found in config", onlyID)
+		return nil
 	}
 	if cfg.Output.Mode == config.ModeModels3D {
 		for _, e := range cfg.Models {
@@ -589,12 +597,7 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 	// animate: the card) and finish (the clip, ffmpeg on the CPU, and the manifest). One after another they are the
 	// sequential pipeline; with the overlap option the CPU stages of other scenes run while the card works.
 	prepare := func(ctx context.Context, idx int, scene config.Scene) (*videoJob, error) {
-		audioHash := cache.AudioHash(cache.AudioParams{
-			Text:    scene.TTSText,
-			Speed:   scene.Speed,
-			Voice:   cfg.VoiceFor(scene),
-			Speaker: cfg.SpeakerFor(scene),
-		})
+		audioHash := SceneAudioHash(cfg, scene)
 		// The pages of a motion graphic or an overlay are written first (the model is asked only for
 		// the ones the project does not have yet): their content is part of the cache keys.
 		if _, err := mo.ensureMotionPages(ctx, cfg, scene, base, width, height, emitter); err != nil {
@@ -660,7 +663,12 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 				// Synthesize creates the output file itself (a Go-side
 				// write), so it gets the project-resolved path; the event
 				// artifact and manifest keep the project-relative one.
-				if err := tts.SynthesizeSpeaker(ctx, synthRunner, scene.TTSText, scene.Speed, cfg.VoiceFor(scene), cfg.SpeakerFor(scene), joinDir(base, wavPath)); err != nil {
+				if scene.HasLines() {
+					// a scene spoken by lines of dialogue: each line with its voice, laid one after another (see lines.go)
+					if _, _, err := synthesizeLines(ctx, cfg, scene, synthRunner, execRunner, ffmpegRunner, store, emitter, base, tmpDir, wavPath, force); err != nil {
+						return nil, st.fail(scene.ID, fmt.Sprintf("tts failed: %v", err))
+					}
+				} else if err := tts.SynthesizeSpeaker(ctx, synthRunner, scene.TTSText, scene.Speed, cfg.VoiceFor(scene), cfg.SpeakerFor(scene), joinDir(base, wavPath)); err != nil {
 					return nil, st.fail(scene.ID, fmt.Sprintf("tts failed: %v", err))
 				}
 				emitter.PhaseEnd(scene.ID, "tts", wavPath)
@@ -873,6 +881,14 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 				if cfg.Defaults.Animate.ModelAudio && scene.Clip == "" && !scene.IsMotionGraphic() && !scene.ClipTrimmed() {
 					clipScene.AmbientPath = animate.AmbientPath(animRawPath)
 					clipScene.AmbientSpeech = cfg.Defaults.Animate.ModelAudioSpeech
+					if scene.HasOffscreenLines() {
+						// a voice that is not on screen goes over the model's audio (see offscreen.go)
+						mixed, err := mixOffscreen(ctx, scene, clipScene.AmbientPath, durationSeconds, synthRunner, execRunner, ffmpegRunner, store, emitter, base, tmpDir, force)
+						if err != nil {
+							return st.fail(scene.ID, fmt.Sprintf("clip failed: %v", err))
+						}
+						clipScene.AmbientPath = mixed
+					}
 				}
 			}
 			if scene.Clip != "" {

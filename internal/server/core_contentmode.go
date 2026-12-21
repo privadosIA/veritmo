@@ -212,6 +212,7 @@ var listRoutes = map[string]bool{
 	"DELETE /api/library/playlists/{id}":                              true,
 	"POST /api/import/preview":                                        true,
 	"POST /api/import/confirm":                                        true,
+	"POST /api/import/shot-prompt":                                    true,
 	"POST /api/import/package/preview":                                true,
 	"POST /api/import/package/confirm":                                true,
 	"POST /api/reviews/delete":                                        true,
@@ -236,8 +237,8 @@ func routeClass(pattern string) string {
 		return classOpen // the library of 3D models is not about a project
 	case listRoutes[pattern]:
 		return classList
-	case strings.HasPrefix(path, "/api/providers/{id}"), strings.HasPrefix(path, "/api/downloads/{id}"), strings.HasPrefix(path, "/api/music/installs/{id}"), strings.HasPrefix(path, "/api/motions/{id}"), strings.HasPrefix(path, "/api/prompts/{id}"), strings.HasPrefix(path, "/api/licences/{id}"):
-		return classOpen // providers, downloads, the licences, the motions of the library and the prompt presets are not about a project
+	case strings.HasPrefix(path, "/api/providers/{id}"), strings.HasPrefix(path, "/api/downloads/{id}"), strings.HasPrefix(path, "/api/music/installs/{id}"), strings.HasPrefix(path, "/api/motions/{id}"), strings.HasPrefix(path, "/api/prompts/{id}"), strings.HasPrefix(path, "/api/licences/{id}"), strings.HasPrefix(path, "/api/templates/{id}"), strings.HasPrefix(path, "/api/voices/chatbox/{id}"):
+		return classOpen // providers, downloads, the licences, the motions of the library, the prompt presets, the templates and the library of reference voices are not about a project
 	case strings.Contains(path, "{id}") || strings.Contains(path, "{rid}"):
 		// a project, run or review value that no class above knows: unclassified
 		return ""

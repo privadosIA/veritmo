@@ -44,6 +44,11 @@ type Need struct {
 	Base string `json:"base,omitempty"`
 	// Version is the minimum version of a component.
 	Version string `json:"version,omitempty"`
+	// AutoV2 (the first 10 hex characters of the SHA-256), ShortHash (another prefix, 8 or more) and CivitaiVersionID are what a picture from another generator
+	// says of the model: they find it among the installed files and, when it is not there, name it.
+	AutoV2           string `json:"autov2,omitempty"`
+	ShortHash        string `json:"short_hash,omitempty"`
+	CivitaiVersionID int64  `json:"civitai_version_id,omitempty"`
 }
 
 // CatalogFile is one file of a catalog entry.
@@ -82,8 +87,12 @@ type Env struct {
 	Entries []Entry
 	// Installed says a file of the catalog (by the name it has there) is on this machine.
 	Installed func(name string) bool
-	// ByHash finds an installed file by its content hash, whatever it is called (nil: no index of hashes).
+	// ByHash finds an installed file by its content hash, whatever it is called (nil: no index of hashes). A hash shorter than 64 characters (8 or more) is a
+	// prefix of the SHA-256: A1111's AutoV2 is its first 10.
 	ByHash func(sha string) (name string, ok bool)
+	// CivitaiDownloads says this edition downloads from Civitai (the private one): a model that is not found and whose file gave its Civitai version id is then
+	// offered from there, under its licence. Without it the plan names the model, its hash and its id, says so, and nothing is fetched.
+	CivitaiDownloads bool
 	// Component says what the machine has of a component (nil: every component is taken to be there).
 	Component func(id string) ComponentState
 	// AllowedHosts are the hosts an address outside the catalog may point to (huggingface.co, civitai.com, github.com): a host matches itself and its subdomains.
@@ -154,12 +163,28 @@ type Item struct {
 
 // Unresolved is a need that cannot be met by an install, with what to do.
 type Unresolved struct {
-	File   string `json:"file"`
-	Role   string `json:"role,omitempty"`
-	SHA256 string `json:"sha256,omitempty"`
-	Reason string `json:"reason"`
+	File             string `json:"file"`
+	Role             string `json:"role,omitempty"`
+	SHA256           string `json:"sha256,omitempty"`
+	AutoV2           string `json:"autov2,omitempty"`
+	ShortHash        string `json:"short_hash,omitempty"`
+	CivitaiVersionID int64  `json:"civitai_version_id,omitempty"`
+	Reason           string `json:"reason"`
 	// Action is "drop" (give the file: any file with that hash is accepted under its name) or "none".
 	Action string `json:"action"`
+	// Alternatives are installed files of the same family that could stand for it; a client offers them, nothing applies one by itself.
+	Alternatives []Alternative `json:"alternatives,omitempty"`
+}
+
+// Alternative is an installed catalog entry that can stand for a file the plan cannot get. It is never the same file: Differs is always true and Note says what
+// changes.
+type Alternative struct {
+	CatalogID string `json:"catalog_id"`
+	Name      string `json:"name"`
+	// File is the installed file that takes its place, relative to the models folder.
+	File    string `json:"file"`
+	Differs bool   `json:"differs"`
+	Note    string `json:"note"`
 }
 
 // LicenceNeed is a licence the person has to accept for the plan to go through.
@@ -271,13 +296,18 @@ func (r *resolver) model(n Need) {
 		r.entry(e, n.File, false)
 		return
 	}
-	if n.SHA256 != "" && r.env.ByHash != nil {
-		if name, ok := r.env.ByHash(n.SHA256); ok {
-			r.present[n.File] = true
-			if name != "" && name != n.File {
-				r.notes = append(r.notes, fmt.Sprintf("%s is already installed as %s (same content)", n.File, name))
+	if r.env.ByHash != nil {
+		for _, h := range []string{n.SHA256, n.AutoV2, n.ShortHash} {
+			if h == "" {
+				continue
 			}
-			return
+			if name, ok := r.env.ByHash(h); ok {
+				r.present[n.File] = true
+				if name != "" && name != n.File {
+					r.notes = append(r.notes, fmt.Sprintf("%s is already installed as %s (same content)", n.File, name))
+				}
+				return
+			}
 		}
 	}
 	if found {
@@ -300,6 +330,18 @@ func (r *resolver) find(n Need) (Entry, CatalogFile, bool) {
 		for _, e := range r.env.Entries {
 			for _, f := range e.Files {
 				if f.SHA256 != "" && strings.EqualFold(f.SHA256, n.SHA256) {
+					return e, f, true
+				}
+			}
+		}
+	}
+	for _, h := range []string{n.AutoV2, n.ShortHash} {
+		if len(h) < 8 {
+			continue
+		}
+		for _, e := range r.env.Entries {
+			for _, f := range e.Files {
+				if f.SHA256 != "" && strings.HasPrefix(strings.ToLower(f.SHA256), strings.ToLower(h)) {
 					return e, f, true
 				}
 			}
@@ -387,7 +429,18 @@ func (r *resolver) component(n Need) {
 
 // outside handles a file the catalog does not have: its recorded address when it is allowed and safe, otherwise it is left for the person to give.
 func (r *resolver) outside(n Need) {
-	un := Unresolved{File: n.File, Role: n.Role, SHA256: n.SHA256, Action: "drop"}
+	un := Unresolved{File: n.File, Role: n.Role, SHA256: n.SHA256, AutoV2: n.AutoV2, ShortHash: n.ShortHash, CivitaiVersionID: n.CivitaiVersionID, Action: "drop"}
+	civitai := false
+	if n.URL == "" && n.CivitaiVersionID > 0 {
+		if !r.env.CivitaiDownloads {
+			un.Reason = fmt.Sprintf("it is a Civitai model (version %d%s) that is not installed and this edition does not download from Civitai: drop the file here%s",
+				n.CivitaiVersionID, hashText(n), " (any file with the same content is accepted under this name)")
+			r.unres = append(r.unres, un)
+			return
+		}
+		n.URL = "https://civitai.com/api/download/models/" + strconv.FormatInt(n.CivitaiVersionID, 10)
+		civitai = true
+	}
 	if UnsafeFormat(n.File) || (n.URL != "" && UnsafeFormat(urlFile(n.URL))) {
 		un.Reason, un.Action = "its format (pickle) can run code when it is loaded: Veritmo only installs .safetensors and .gguf; get a safetensors version of it", "none"
 		r.unres = append(r.unres, un)
@@ -435,6 +488,13 @@ func (r *resolver) outside(n Need) {
 			}
 		}
 	}
+	if civitai {
+		it.Token = "civitai"
+		r.notes = append(r.notes, fmt.Sprintf("%s comes from Civitai (version %d): its licence is the one on its Civitai page, read it before confirming", n.File, n.CivitaiVersionID))
+	}
+	if HostAllowed(u.Hostname(), []string{"civitai.com"}) {
+		it.Token = "civitai" // whatever way the address came: Civitai wants the person's key to download
+	}
 	it.HashFromHost = n.SHA256 == "" && isHuggingFace(u.Hostname())
 	if it.HashFromHost {
 		it.Unverified = false
@@ -445,6 +505,16 @@ func (r *resolver) outside(n Need) {
 	key := "outside:" + n.File
 	r.items[key] = it
 	r.order = append(r.order, key)
+}
+
+// hashText is how a need's hashes are named in a reason: " , hash abcdef1234".
+func hashText(n Need) string {
+	for _, h := range []string{n.SHA256, n.AutoV2, n.ShortHash} {
+		if h != "" {
+			return ", hash " + h
+		}
+	}
+	return ""
 }
 
 func isHuggingFace(host string) bool { return HostAllowed(host, []string{"huggingface.co", "hf.co"}) }

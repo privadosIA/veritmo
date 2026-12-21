@@ -254,3 +254,25 @@ func TestStoreDir(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+func TestClean_AShotPromptMayHaveSixThousandCharactersAndTheOthersTwoThousand(t *testing.T) {
+	for _, tc := range []struct {
+		kind string
+		n    int
+		want bool
+	}{
+		{"shot", 6000, true}, {"shot", 6001, false}, {"image", 2000, true}, {"video", 2001, false}, {"music", 3000, false},
+	} {
+		p := &Preset{Kind: tc.kind, Prompt: strings.Repeat("a", tc.n)}
+		if got := Clean(p) == ""; got != tc.want {
+			t.Errorf("kind %s with %d characters: accepted %v, want %v", tc.kind, tc.n, got, tc.want)
+		}
+	}
+	// the negative prompt keeps its limit in every kind
+	if Clean(&Preset{Kind: "shot", Prompt: "x", Negative: strings.Repeat("a", 2001)}) == "" {
+		t.Error("a negative of 2001 characters is refused")
+	}
+	if MaxPromptLen("shot") != 6000 || MaxPromptLen("image") != 2000 || !ValidKind("shot") {
+		t.Error("the limits and the kind")
+	}
+}

@@ -67,3 +67,36 @@ func TestOpenAPI_DescribesMusicMode(t *testing.T) {
 		}
 	}
 }
+
+// The parts of a song: every route is described and the notes that keep the contract honest are in it (change add-song-parts).
+func TestOpenAPI_DescribesSongParts(t *testing.T) {
+	base := "/api/projects/{id}/songs/{track}/parts"
+	for _, c := range []struct {
+		what string
+		keys []string
+		want string
+	}{
+		{"split regenerated", []string{"paths", base, "post", "description"}, "regenerated"},
+		{"split not a cut", []string{"paths", base, "post", "description"}, "not a cut of it"},
+		{"split sum", []string{"paths", base, "post", "description"}, "sum of the parts is not the song"},
+		{"split residual", []string{"paths", base, "post", "description"}, "no residual part"},
+		{"split engine", []string{"paths", base, "post", "description"}, "always use ACE-Step"},
+		{"split turbo", []string{"paths", base, "post", "description"}, "turbo"},
+		{"read states", []string{"paths", base, "get", "description"}, "stale"},
+		{"estimate notices", []string{"paths", base + "/estimate", "get", "description"}, "cpu_slow"},
+		{"estimate nothing refused", []string{"paths", base + "/estimate", "get", "description"}, "Nothing is refused"},
+		{"mixer solo", []string{"paths", base + "/mix", "patch", "description"}, "solo"},
+		{"mixer volume", []string{"paths", base + "/mix", "patch", "requestBody"}, "maximum"},
+		{"remove", []string{"paths", base + "/{part}", "delete", "description"}, "parts mix"},
+		{"change chain", []string{"paths", base + "/{part}/change", "post", "description"}, "extract"},
+		{"change engine", []string{"paths", base + "/{part}/change", "post", "description"}, "ACE-Step"},
+		{"current", []string{"paths", base + "/{part}/current", "put", "description"}, "take"},
+		{"keep", []string{"paths", base + "/{part}/takes/{take}/keep", "post", "description"}, "confirm"},
+		{"started estimate", []string{"components", "schemas", "SongPartsStarted", "properties"}, "estimate"},
+		{"view mix stems", []string{"components", "schemas", "SongPartsView", "properties", "mix", "properties"}, "stems"},
+	} {
+		if got := subtree(t, c.keys...); !strings.Contains(got, c.want) {
+			t.Errorf("%s: the API description must mention %q: %s", c.what, c.want, got)
+		}
+	}
+}

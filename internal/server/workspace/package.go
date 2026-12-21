@@ -69,6 +69,7 @@ const (
 	maxPackageYAML   = api.MaxConfigBody // scenes.yaml
 	maxPackageRecipe = 4 << 20           // recipe.json
 	maxPackageMotion = 8 << 20           // all the pages of motion graphics together
+	maxPackageStory  = 8 << 20           // story/story.json
 )
 
 // packageContent is what a package holds. The small files (scenes.yaml, the recipe, the motion pages) are read into
@@ -79,6 +80,9 @@ type packageContent struct {
 	// motion holds the pages of motion graphics and overlays, and their details, by file name.
 	motion map[string][]byte
 	recipe *recipe
+	// story is story/story.json (nil when the package has no story) and storyPics the pictures of the cast and of the costumes, by "<folder>/<file>".
+	story     []byte
+	storyPics map[string]*zip.File
 }
 
 // readLimited reads an entry of the zip, refusing one that unpacks to more than limit bytes.
@@ -101,7 +105,11 @@ func readLimited(f *zip.File, limit int64) ([]byte, error) {
 // copySource writes the source name of the package to dst (through a temporary file next to it, so a failure leaves
 // nothing half written), never more than the size the entry declares.
 func (pc *packageContent) copySource(name, dst string) error {
-	f := pc.sources[name]
+	return copyEntry(pc.sources[name], name, dst)
+}
+
+// copyEntry is copySource for any entry of the zip.
+func copyEntry(f *zip.File, name, dst string) error {
 	rc, err := f.Open()
 	if err != nil {
 		return err
@@ -140,7 +148,7 @@ func readPackage(ra io.ReaderAt, size int64) (*packageContent, error) {
 	if len(zr.File) > maxPackageEntries {
 		return nil, fmt.Errorf("the package has too many files (%d)", len(zr.File))
 	}
-	pc := &packageContent{sources: map[string]*zip.File{}, motion: map[string][]byte{}}
+	pc := &packageContent{sources: map[string]*zip.File{}, motion: map[string][]byte{}, storyPics: map[string]*zip.File{}}
 	var total, motionTotal int64
 	for _, f := range zr.File {
 		name := path.Clean(strings.ReplaceAll(f.Name, "\\", "/"))
@@ -152,7 +160,8 @@ func readPackage(ra io.ReaderAt, size int64) (*packageContent, error) {
 		}
 		want := name == "scenes.yaml" || name == "recipe.json" ||
 			(strings.HasPrefix(name, config.SourcesSubdir+"/") && path.Dir(name) == config.SourcesSubdir) ||
-			(path.Dir(name) == motion.Dir && importer.IsMotionFile(path.Base(name)))
+			(path.Dir(name) == motion.Dir && importer.IsMotionFile(path.Base(name))) ||
+			name == importer.StoryDir+"/"+importer.StoryFile || storyPictureKey(name) != ""
 		if !want {
 			continue
 		}
@@ -174,6 +183,12 @@ func readPackage(ra io.ReaderAt, size int64) (*packageContent, error) {
 			if json.Unmarshal(b, &r) == nil && r.Format == recipeFormat {
 				pc.recipe = &r
 			}
+		case name == importer.StoryDir+"/"+importer.StoryFile:
+			if pc.story, err = readLimited(f, maxPackageStory); err != nil {
+				return nil, err
+			}
+		case storyPictureKey(name) != "":
+			pc.storyPics[storyPictureKey(name)] = f
 		case path.Dir(name) == motion.Dir:
 			motionTotal += int64(f.UncompressedSize64)
 			if motionTotal > maxPackageMotion {
@@ -195,6 +210,17 @@ func readPackage(ra io.ReaderAt, size int64) (*packageContent, error) {
 		return nil, fmt.Errorf("the package has no scenes.yaml")
 	}
 	return pc, nil
+}
+
+// storyPictureKey is "<folder>/<file>" for a picture of the story's cast or costumes (story/cast/<file>, story/costumes/<file>), and "" for any other name.
+func storyPictureKey(name string) string {
+	dir, base := path.Split(name)
+	for _, sub := range importer.StoryPictureDirs {
+		if dir == importer.StoryDir+"/"+sub+"/" && importer.IsStoryPicture(base) {
+			return sub + "/" + base
+		}
+	}
+	return ""
 }
 
 // --- the report of an import ---------------------------------------------------------------------
@@ -225,6 +251,8 @@ type packageReport struct {
 	// Problems are what the project's own validation says once its sources are in place (a clip or picture the
 	// package does not carry, an invalid value...), apart from the models and voices counted above.
 	Problems []string `json:"problems"`
+	// Story is what the package says of the story it brings (a film made from a story); absent when it brings none.
+	Story *storySummary `json:"story,omitempty"`
 	// Ready is true when nothing is missing: the project can be generated as soon as it is created.
 	Ready bool `json:"ready"`
 }
@@ -286,6 +314,9 @@ func (h *Handler) packageReport(pc *packageContent, lang string) (*packageReport
 			}
 		}
 	}
+	var storyProblems []string
+	_, rep.Story, storyProblems, _ = h.packageStory(pc, cfg)
+	rep.Problems = append(rep.Problems, storyProblems...)
 	rep.Ready = len(rep.Install) == 0 && len(rep.Unknown) == 0 && len(rep.Problems) == 0
 	return rep, cfg, nil
 }
@@ -376,6 +407,16 @@ func (h *Handler) handlePackageConfirm(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, http.StatusConflict, api.CodeConflict, fmt.Sprintf("project %q already exists", id))
 		return
 	}
+	// client, when named, is who makes the project: it replaces the one the package carries
+	var client *string
+	if r.URL.Query().Has("client") {
+		c := r.URL.Query().Get("client")
+		if !config.ValidClient(c) {
+			api.Refuse(w, "client %q is not a client name: use %s, one to 32 lowercase letters, digits or hyphens", c, config.ClientPatternText)
+			return
+		}
+		client = &c
+	}
 	zf, size, cleanup, ok := spoolBody(w, r)
 	if !ok {
 		return
@@ -386,10 +427,18 @@ func (h *Handler) handlePackageConfirm(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
 		return
 	}
+	if client != nil {
+		y, err := withClient(pc.yaml, *client)
+		if err != nil {
+			api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
+			return
+		}
+		pc.yaml = y
+	}
 	if pcfg, perr := config.LoadBytes(pc.yaml); perr == nil && h.host.RefuseAdultConfig(w, pcfg.Adult) {
 		return
 	}
-	rep, _, err := h.packageReport(pc, normLang(r.URL.Query().Get("lang")))
+	rep, cfg, err := h.packageReport(pc, normLang(r.URL.Query().Get("lang")))
 	if err != nil {
 		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
 		return
@@ -427,6 +476,15 @@ func (h *Handler) handlePackageConfirm(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
+	}
+	// the story goes with the project when it can be read whole; a story that cannot is left out (the problems say so) and the project is still made
+	if st, _, _, usable := h.packageStory(pc, cfg); usable {
+		if err := h.writePackageStory(id, pc, st); err != nil {
+			_ = h.removeProjectFiles(id)
+			api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+			return
+		}
+		h.SyncStory(id)
 	}
 	api.WriteJSON(w, http.StatusCreated, map[string]any{"id": id, "ready": rep.Ready, "install": rep.Install, "unknown": rep.Unknown, "problems": rep.Problems})
 }

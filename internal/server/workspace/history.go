@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"strings"
 	"time"
+	"veritmo/internal/project/modelindex"
 
 	"gorm.io/gorm"
 
@@ -136,10 +137,15 @@ func RegisterStore(r *store.Registry) {
 	r.AddMigration(managedLabelMigration())
 	r.AddMigration(projectCacheBytesMigration())
 	r.AddMigration(projectSongMigration())
+	r.AddMigration(projectHasStoryMigration())
 	r.AddMigration(runPreviewMigration())
 	r.AddMigration(runMemoryMigration())
 	r.AddModels(&SongRow{}, &PlaylistRow{}, &PlaylistSong{})
 	r.AddMigration(songsMigration())
+	r.AddModels(&modelindex.Row{})
+	r.AddMigration(modelHashesMigration())
+	r.AddModels(&TemplateRow{})
+	r.AddMigration(templatesMigration())
 }
 
 // openHistoryOn builds the history on a database the caller has opened and migrated, as the server called server (see Run.Server),

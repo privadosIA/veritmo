@@ -13,6 +13,8 @@
 #   --out      where the installer and its .sha256 go
 #   --version  what the program says it is (default: scripts/version.sh)
 #
+# Environment: VERITMO_TAGS, the Go build tags of the `veritmo` program (default: none).
+#
 # Needs on macOS: Xcode's command line tools (hdiutil comes with the system). On Linux: libgtk-3-dev and libwebkit2gtk-4.1-dev to build, dpkg-deb for the .deb and
 # `appimagetool` on the PATH (or in APPIMAGETOOL) for the AppImage. On Windows: Go, makensis (NSIS 3) and, to bundle WebView2's installer,
 # MicrosoftEdgeWebview2Setup.exe in WEBVIEW2_SETUP (downloaded by the workflow from https://go.microsoft.com/fwlink/p/?LinkId=2124703).
@@ -59,7 +61,7 @@ mkdir -p "$OUT"; OUT="$(cd "$OUT" && pwd)"
 APP="$STAGE/app"; mkdir -p "$APP/web"
 
 echo "[desktop] building veritmo and veritmo-desktop $VERSION for $SYSTEM/$ARCH"
-(cd "$HERE" && CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath \
+(cd "$HERE" && CGO_ENABLED=0 GOOS="$GOOS" GOARCH="$GOARCH" go build -trimpath -tags "${VERITMO_TAGS:-}" \
     -ldflags "-s -w -X veritmo/internal/platform/edition.Version=$VERSION" -o "$APP/veritmo$EXE" ./cmd/veritmo)
 case "$SYSTEM" in
     macos)   (cd "$HERE/desktop" && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.0 CGO_CFLAGS="-mmacosx-version-min=11.0" CGO_LDFLAGS="-mmacosx-version-min=11.0" \

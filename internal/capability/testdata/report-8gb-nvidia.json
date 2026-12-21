@@ -314,6 +314,45 @@
           }
         },
         {
+          "id": "music.ace-music",
+          "area": "music",
+          "title": {
+            "es": "Música: ACE Music V1 Flash",
+            "en": "Music: ACE Music V1 Flash"
+          },
+          "verdict": "no",
+          "reason": {
+            "es": "necesita 8.1 GB de memoria de vídeo y la tarjeta ofrece 7.6 GB",
+            "en": "needs 8.1 GB of video memory and the card offers 7.6 GB"
+          }
+        },
+        {
+          "id": "music.yue2",
+          "area": "music",
+          "title": {
+            "es": "Música: YuE2-3B",
+            "en": "Music: YuE2-3B"
+          },
+          "verdict": "yes",
+          "reason": {
+            "es": "necesita 4.9 GB de memoria de vídeo; la tarjeta ofrece 8 GB (7.6 GB con el escritorio) y sobran 2.7 GB",
+            "en": "needs 4.9 GB of video memory; the card has 8 GB (7.6 GB with the desktop) and 2.7 GB are left"
+          }
+        },
+        {
+          "id": "music.stable-audio",
+          "area": "music",
+          "title": {
+            "es": "Música y sonidos: Stable Audio 3 small",
+            "en": "Music and sounds: Stable Audio 3 small"
+          },
+          "verdict": "yes",
+          "reason": {
+            "es": "necesita 1.7 GB de memoria de vídeo; la tarjeta ofrece 8 GB (7.6 GB con el escritorio) y sobran 5.9 GB",
+            "en": "needs 1.7 GB of video memory; the card has 8 GB (7.6 GB with the desktop) and 5.9 GB are left"
+          }
+        },
+        {
           "id": "music.heartmula-3b",
           "area": "music",
           "title": {

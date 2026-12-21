@@ -69,6 +69,8 @@ func songEngine(m *config.Music) string {
 		return "heartmula"
 	case m.UsesDiffRhythm2():
 		return "diffrhythm2"
+	case m.UsesAudioCpp():
+		return m.ResolvedGenerator()
 	}
 	return "ace-step"
 }

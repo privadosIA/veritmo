@@ -1,0 +1,42 @@
+DURATION: 30 s
+
+SUBJECT
+A woman in her early thirties, brown hair tied back, calm eyes, grey sweater. Close-up, looking at the camera.
+
+FRAMING AND CAMERA
+Fixed tight shot at eye level. No cuts, camera still.
+
+LIGHTING AND LOOK
+Soft window light from the left, cool tones, fine film grain.
+
+AUDIO
+Off-screen male voice with a radio texture, low fidelity. Her voice, clean and close. No music.
+
+SEQUENCE
+[0–7.5s]
+00:00 — Off-screen male voice: "Pride."
+00:01 — She shows pride, chin raised.
+00:04 — She says: "It was you."
+00:05 — Back to a neutral expression.
+[7.5–15s]
+00:07.5 — Off-screen male voice: "Guilt."
+00:08.5 — She shows guilt, looks down.
+00:11 — She says: "I'm sorry."
+00:12 — Back to a neutral expression.
+[15–22.5s]
+00:15 — Off-screen male voice: "Fear."
+00:16 — She shows fear, eyes wide.
+00:19 — She says: "Don't leave me."
+[22.5–30s]
+00:22.5 — Off-screen male voice: "Relief."
+00:23.5 — She sighs and smiles.
+00:26 — She says: "Thank you."
+00:27 — Back to a neutral expression.
+
+ACTING RULES
+Each emotion shows only in the face, no hand gestures. Her line is always the one given.
+
+RESTRICTIONS
+- NO music
+- NO cuts
+- NO on-screen text

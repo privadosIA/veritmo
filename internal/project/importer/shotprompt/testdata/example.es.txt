@@ -1,0 +1,42 @@
+DURACIÓN: 30 s
+
+SUJETO
+Una mujer de unos 30 años, pelo castaño recogido, mirada tranquila, jersey gris. Primer plano, mira a cámara.
+
+ENCUADRE Y CÁMARA
+Plano fijo cerrado a la altura de los ojos. Sin cortes, cámara quieta.
+
+ILUMINACIÓN Y ASPECTO
+Luz suave de ventana a la izquierda, tonos fríos, grano fino de película.
+
+AUDIO
+Voz masculina fuera de cámara con textura de radio, baja fidelidad. La voz de ella, limpia y cercana. Sin música.
+
+SECUENCIA
+[0–7.5s]
+00:00 — Voz masculina fuera de cámara: "Orgullo."
+00:01 — Ella muestra orgullo, la barbilla alta.
+00:04 — Ella dice: "Fuiste tú."
+00:05 — Vuelve a la expresión neutra.
+[7.5–15s]
+00:07.5 — Voz masculina fuera de cámara: "Culpa."
+00:08.5 — Ella muestra culpa, baja la mirada.
+00:11 — Ella dice: "Lo siento."
+00:12 — Vuelve a la expresión neutra.
+[15–22.5s]
+00:15 — Voz masculina fuera de cámara: "Miedo."
+00:16 — Ella muestra miedo, los ojos muy abiertos.
+00:19 — Ella dice: "No me dejes."
+[22.5–30s]
+00:22.5 — Voz masculina fuera de cámara: "Alivio."
+00:23.5 — Ella suspira y sonríe.
+00:26 — Ella dice: "Gracias."
+00:27 — Vuelve a la expresión neutra.
+
+REGLAS DE ACTUACIÓN
+Cada emoción se muestra solo en el rostro, sin gestos de las manos. La frase de ella es siempre la indicada.
+
+RESTRICCIONES
+- NO música
+- NO cortes de plano
+- NO texto en pantalla

@@ -22,18 +22,39 @@ comfyui`, `kind`, `models`, `report`, `differs`, `inputs`, `again`, `dataset` an
 
 ### Requirement: A workflow in the editor format asks to be saved again in API format
 
-A JSON with `nodes` and `links` lists (what the Save button of ComfyUI writes) cannot be made again, because its widgets are by position and not by name. When it names
-models with an address (`properties.models` of its nodes or of the nodes of its subgraphs) `POST /api/import/file` SHALL answer `200` with `source: comfyui`,
-`kind: workflow`, the `models` it names, the `install` plan to download them, no `again` or `dataset`, and `refused` saying why. When it names none it SHALL be refused
-with `422` and a message that says to save it again with «Save (API format)».
+A JSON with `nodes` and `links` lists (what the Save button of ComfyUI writes) SHALL be converted to the API graph and opened like an API workflow.
+Widget values SHALL be named from the widget table of their node class. Links SHALL be rebuilt. Reroute, Primitive, muted, bypassed,
+converted-widget, group and subgraph nodes SHALL be resolved. A node class with no widget table SHALL keep its links. When the translation needs its
+values, that node SHALL be reported. A node whose widget count does not match its table SHALL be reported as unreadable and never read by guess. Only
+a JSON that is neither format SHALL be refused.
+
+#### Scenario: An editor workflow opens
+- **WHEN** a `.json` with `nodes` and `links` of a text-to-image workflow that Veritmo translates is sent
+- **THEN** the answer has `source: comfyui`, `again` with the scene, and the same prompt, seed, steps, cfg, sampler, size and models as its API export
+
+#### Scenario: Twins give the same scene
+- **WHEN** each API golden and its editor-format twin are translated
+- **THEN** both give the identical scene
+
+#### Scenario: Plumbing
+- **WHEN** an editor workflow has Reroutes, a Primitive feeding two seeds, a muted preview node and a bypassed LoRA loader
+- **THEN** the Reroutes are followed, both seeds take the Primitive's value, the muted node is dropped, the LoRA is not applied, and the scene is made
+
+#### Scenario: A subgraph
+- **WHEN** the sampler and its encoders are inside a subgraph
+- **THEN** the subgraph is expanded and the scene is the same as without it
 
 #### Scenario: An editor workflow that names models
 - **WHEN** a `.json` with `nodes`, `links` and models with an address inside a subgraph is sent
-- **THEN** the answer is 200 with `kind: workflow`, a non-empty `refused`, no `again`, and an `install` plan with each model and its address
+- **THEN** the subgraph is expanded, the scene is in `again`, and the `install` plan has each model and its address
 
 #### Scenario: The editor format
 - **WHEN** a `.json` with `nodes` and `links` and no model with an address is sent
-- **THEN** the answer is 422 and its message names «Save (API format)»
+- **THEN** it is converted and opened like its API export, not refused
+
+#### Scenario: A table that does not match
+- **WHEN** a node has more widget values than its table names
+- **THEN** that node's settings are reported as unreadable, its links are kept, and nothing is read by position
 
 ### Requirement: Any other JSON is refused in words
 
@@ -71,3 +92,43 @@ it with `origin: comfyui`, its `licence` and `licence_url`. A model installed an
 #### Scenario: Label and delete
 - **WHEN** a model is downloaded from a workflow, listed, and then deleted
 - **THEN** the listing shows `origin: comfyui` and its licence, and after the delete neither the model nor its record is left
+
+### Requirement: The files of the engine a workflow leaves out are completed from the installed one
+
+When a ComfyUI workflow is made into a scene whose animation is LTX 2.3 or MiniMax H3, the files of that engine that the workflow does not name (the VAEs, the text encoder, the connectors) SHALL be completed from the installed entry of the catalog, as the project of a story does, and what the workflow names SHALL stay as it names it. A checkpoint or LoRA that the workflow names and that is not installed SHALL NOT be replaced: it SHALL remain a need of the install plan. With the engine not installed the preview SHALL say so.
+
+#### Scenario: An LTX workflow that names two files
+- **WHEN** a workflow names `ltx-2.3-22b-distilled-fp8.safetensors` and a LoRA, and LTX 2.3 is installed
+- **THEN** the scene has the engine's VAE, audio VAE, text encoder and connectors filled, the two named files are needs of the plan, and nothing says the VAE is missing
+
+#### Scenario: The engine is not installed
+- **WHEN** the same workflow is opened and LTX 2.3 is not installed
+- **THEN** the report names the engine to install
+
+### Requirement: The model files a workflow names get their path on this machine
+
+The scene that a ComfyUI workflow becomes (`again`) SHALL give the model files the graph names by their bare names the path they have on this machine (a file of the catalog where the catalog puts it, any other under `models/`, LoRAs under `models/loras/`), so that the project passes the validation of the confirmation once the files are installed. A name that already has a folder SHALL stay as it is. The answer SHALL list what it wrote in `notes`.
+
+#### Scenario: A checkpoint that is installed
+- **WHEN** a workflow names a checkpoint that the catalog knows and that is installed
+- **THEN** `again` has its path under `models/` and the confirmation creates the project
+
+### Requirement: ComfyUI coverage is measured on a corpus
+
+A test SHALL translate a corpus of real workflows in both formats and write a coverage document that lists, per workflow, whether it was translated
+whole or in part and which nodes were missing, and every node class with how many workflows use it and whether Veritmo knows it. The workflows kept in
+the repository SHALL be only those whose licence allows it.
+
+#### Scenario: The report
+- **WHEN** the corpus test runs
+- **THEN** `docs/COMFYUI_COVERAGE.md` lists each workflow with its result and the node classes ordered by use
+
+### Requirement: The common custom nodes are translated
+
+The translator SHALL know the loaders and savers of Video Helper Suite, the frequent KJNodes, IPAdapter (as a reference picture where the engine
+takes one) and the ControlNet preprocessors that map to Veritmo's control inputs. Each one SHALL have a widget table and a golden test. A node with no
+Veritmo function SHALL be reported with its effect.
+
+#### Scenario: A video workflow with Video Helper Suite
+- **WHEN** a workflow loads a video with `VHS_LoadVideo` and saves with `VHS_VideoCombine`
+- **THEN** the video is asked for as the input, the frame rate and format of the combine are kept, and the scene is made

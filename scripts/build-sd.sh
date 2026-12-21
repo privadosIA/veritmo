@@ -130,7 +130,7 @@ fi
 
 if [[ -d "${REPO_DIR}/.git" ]]; then
     echo "[build-sd] Repo already present at ${REPO_DIR} — fetching."
-    git -C "${REPO_DIR}" fetch --tags origin
+    git -C "${REPO_DIR}" fetch --tags --force origin
 else
     echo "[build-sd] Cloning ${REPO_URL} (recursive) …"
     mkdir -p "$(dirname "${REPO_DIR}")"

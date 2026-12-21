@@ -16,6 +16,7 @@ import (
 	"veritmo/internal/platform/events"
 	"veritmo/internal/platform/machine"
 	"veritmo/internal/platform/musicsvc"
+	"veritmo/internal/project/modelindex"
 
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/music/heartmula"
@@ -103,6 +104,12 @@ type Host interface {
 	WhisperDir() string
 	WhisperInstalled() bool
 	BlenderStatus() BinaryStatus
+	// CompleteAnimation gives a project with animated scenes the animation engine of this machine, or completes the files of the one it names; it
+	// answers a note for each field it wrote and an error naming the engines to install when none fits (generation.CompleteAnimation).
+	CompleteAnimation(cfg *config.Config) ([]string, error)
+	// CompleteRetouch gives a project whose scenes edit a picture (`retouch`, `refresh`) the editing model of this machine as defaults.retouch, when it names none;
+	// it answers a note for the field it wrote and an error that says what to install when there is no editing model (generation.CompleteRetouch).
+	CompleteRetouch(cfg *config.Config) ([]string, error)
 }
 
 // Overrides are the test seams of the family that live in the server: nil uses the real thing. They are the hook of a
@@ -151,6 +158,9 @@ type Handler struct {
 	avail availabilityCache
 	// plans are the install plans answered to opened files, kept for an hour.
 	plans planStore
+	// idx is the index of the hashes of the installed models, started on first use (see modelIdx).
+	idx     *modelindex.Index
+	idxOnce sync.Once
 	// songs are the songs, stars and playlists of the library, in the database.
 	songs *songStore
 	// busy reports the run id occupying a project (active or queued); nil means nothing is ever busy. A test seam.
@@ -232,6 +242,7 @@ func New(cfg Config, host Host) (*Handler, error) {
 	h.busy = h.rm.projectBusy
 	h.rv = newReviewManager(h.rm.rootCtx)
 	h.rv.idSuffix = suffix
+	h.syncStories()
 	return h, nil
 }
 
@@ -324,7 +335,13 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("POST /api/import/preview", h.handleImportPreview)
 	handle("POST /api/import/file", h.handleImportFile)
 	handle("POST /api/import/plan", h.handleImportPlan)
+	handle("POST /api/import/find", h.handleImportFind)
 	handle("POST /api/import/install", h.handleImportInstall)
+	// import-every-generator: an opened file kept as a template, and a scene made from one
+	handle("POST /api/templates", h.handleTemplateCreate)
+	handle("GET /api/templates", h.handleTemplateList)
+	handle("DELETE /api/templates/{id}", h.handleTemplateDelete)
+	handle("POST /api/projects/{id}/scenes/from-template", h.handleSceneFromTemplate)
 	handle("POST /api/import/drop", h.handleImportDrop)
 	handle("POST /api/import/confirm", h.handleImportConfirm)
 	handle("POST /api/import/package/preview", h.handlePackagePreview)

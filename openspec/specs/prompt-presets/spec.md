@@ -80,3 +80,11 @@ The kinds of prompt presets SHALL include `model3d`: `POST /api/prompts`, `GET /
 #### Scenario: Fetch has no source
 - **WHEN** `veritmo prompts fetch` is asked for the kind `model3d`
 - **THEN** it says there is no public source for it and fetches nothing
+
+### Requirement: Shot prompts can be kept as presets
+
+The presets SHALL have a kind `shot` for timed shot prompts, whose prompt may be up to 6000 characters, listed and searched like the other kinds.
+
+#### Scenario: Save the owner's prompt
+- **WHEN** the owner's casting prompt (about 3000 characters) is saved as a preset of kind `shot`
+- **THEN** it is kept whole and listed with `kind=shot`

@@ -444,6 +444,37 @@ tracks:
 
 **Cache.** The key of a song includes the generator, the lyrics, the tags, the seed, the maximum duration, the guidance and the steps; ACE-Step and HeartMuLa projects keep theirs.
 
+## audio.cpp generators: ACE Music, YuE2 and Stable Audio 3 (optional)
+
+Three more generators run on [audio.cpp](https://github.com/0xShug0/audio.cpp) (Apache 2.0), one `audiocpp_cli` process per song, on the card of the run, with no service and no container. They are chosen with `defaults.music.generator` and each has its own weights in a folder of `models/music` (so ACE-Step's programs never see them):
+
+| `generator` | What it makes | Weights (Models screen, Music tab) | Measured (RTX 4070 / RTX 5060 Ti) |
+|---|---|---|---|
+| `ace-music` | Songs with lyrics, in many languages, or instrumentals, up to 10 minutes: **ACE Music V1 Flash** | `models/music/ace-music/` (6.8 GB Q8, recommended; 4.9 GB Q4 loses some of the lyrics) | 60 s song in 25 / 30 s, 8 GB of VRAM |
+| `yue2` | Songs with lyrics in sections (`[Verse]`, `[Chorus]`), with the **ABC score** the model writes before the audio: **YuE2-3B** | `models/music/yue2/` (4.5 GB: model, VAE and four configuration files) | a song in 12 / 19 s, 4.6 GB of VRAM |
+| `stable-audio` | Instrumentals, loops, textures and sound effects up to 120 s (380 s with the medium model): **Stable Audio 3** | `models/music/stable-audio/` (1.7 GB small music, 1.7 GB small sound effects, 3.6 GB medium) | 60 s in 2 s, 1.1 to 1.5 GB of VRAM |
+
+```yaml
+defaults:
+  music:
+    generator: yue2        # ace-music, yue2 or stable-audio
+    # cot: full            # yue2 only: full (default, writes the score first), melody or off
+    # kind: music          # stable-audio only: music (default) or sfx (sound effects)
+tracks:
+  - id: song
+    prompt: indie pop
+    tags: english,indie pop,acoustic guitar,warm vocal   # what yue2 reads as the style
+    lyrics: "[Verse]\nSoft morning light is touching the window."
+    seed: 42
+```
+
+- **What each one reads.** `ace-music` reads `prompt` (the description), `lyrics` (empty or `instrumental: true` for an instrumental), `vocal_language` and `duration_seconds` (a ceiling: a song can end earlier). `yue2` reads `lyrics` (required: it makes no instrumentals) and `tags` or `prompt` as the style; the length is what the model decides to write. `stable-audio` reads `prompt` and `duration_seconds` (30 s when unset); the model is picked by `kind`, and a piece longer than 120 s goes to the medium model if it is installed.
+- **What they do not do.** None of them makes covers, continuations or a song from a reference (`task` and `reference` are errors that name the field), and `bpm`, `keyscale` and `timesignature` are ignored with a warning. Only `stable-audio` can repaint: `task: repaint`, a `source`, `repaint_start` and `repaint_end` fill that range of the source, and the result is as long as the source.
+- **The score of `yue2`.** With `cot: full` or `melody` the song's ABC score is exported beside it (`out/<project>/<track>.abc`) and named in the manifest entry (`score`).
+- **What the manifest records.** `synth_model` is the file that made the song, under its folder (`yue2/yue2-3b-q8_0.gguf`); `GET /api/library?generator=` filters by `ace-music`, `yue2` or `stable-audio`.
+- **Install.** `bash scripts/build-audiocpp.sh` (or `veritmo setup`, Music features) builds `bin/audiocpp_cli`; the environment report lists it and, in `music_engines`, the installed files of each generator.
+- **Licences, read before accepting.** Each model asks for an explicit acceptance (`accept_licence`) and none is preselected. **ACE Music V1 Flash**: free also for commercial use under US$500,000 of yearly revenue; offering it to others as a music generation service needs a written licence from ACE Music whatever the revenue (the environment report warns when it is installed and the server answers to other hosts); a product that uses it shows "ACE Music" linked to acemusic.ai. **YuE2**: CC BY-NC 4.0, **non-commercial only**. **Stable Audio 3**: Stability AI Community License (free under US$1M of revenue after registering). See [MODEL_LICENCES.md](MODEL_LICENCES.md).
+
 ## Seeds and variants
 
 - With an explicit `seed`, variant *i* (0-based) uses `seed + i`.
@@ -478,6 +509,19 @@ exists only warns on validation. No run reads the favourites.
 A track with any favourite carries a star next to its name; when there are favourites
 **Only with favorites** appears, which leaves in the list only those tracks; and the mixer's "Add
 pista" (Add track) menu puts the favourite songs first, with a star.
+
+## The best take of a track
+
+A track with `variants: 3` makes three takes side by side (`ballad_v1`, `ballad_v2`, `ballad_v3`). To say which one is the best:
+
+```yaml
+tracks:
+  - { id: ballad, prompt: ..., variants: 3, best: 2 }   # 1-based, like the variant of a mix clip
+```
+
+- **`PUT /api/projects/{id}/songs/{track}/best`** with `{"variant": 1}` writes `best` in the track's definition (the route counts from 0, like the other routes of a song; the YAML counts from 1). It deletes nothing.
+- A track with no `best` has the first take as its best. From then on **a mix clip with no `variant`** (`- track: ballad`), a task source `song:ballad` with none, and the lists (`GET /api/library` marks it with `best: true`) play that take. A clip that names a `variant` plays that one.
+- **`POST /api/projects/{id}/songs/{track}/{variant}/keep`** with `{"confirm": true}` keeps that take and **deletes the others** (their audio, their cover when no other song uses it and their manifest entry). The kept take **keeps its number and its file** (nothing is renumbered) and the definition gets `best` and `keep: true`, so a run makes only that take and the deleted ones do not come back. The mix clips that pointed at a deleted take are moved to the kept one; the answer lists the mixes touched (`mixes: [{id, clips}]`) and they are rendered again at their next run. Without `confirm: true` it is a `400`; `404` for a take that was never made; `409` while the project has an active or queued run.
 
 ## Tags and cover art
 
@@ -673,6 +717,61 @@ from your computer or use an already created song (it is copied to
 `sources/`, so the cover keeps working if you regenerate or delete the
 original). `.mp3` and `.wav` of up to 256 MB are accepted. Duplicating a
 project also copies its sources; a source that a track uses cannot be deleted.
+
+## Arranger: add a part, or complete a sketch
+
+Two more tasks of a track next to `cover`, `repaint` and `extract`, made by ACE-Step (they need the SFT model, as `extract` does: turbo is refused):
+
+```yaml
+tracks:
+  - { id: sketch, prompt: ..., lyrics: ... }                 # voice and guitar, say
+  - id: drumpart
+    task: add                    # one part over a song
+    source: song:sketch          # a song of the project (song:<track>[/<variant>]), a mix (mix:<id>) or a file of sources/
+    part: drums                  # drums, bass, guitar, keyboard, percussion, strings, synth, fx, brass, woodwinds, vocals, backing_vocals
+    variants: 2                  # two takes of the part
+  - id: arrangement
+    task: complete               # the whole arrangement round the sketch
+    source: sketch.wav
+    parts: [drums, bass]
+```
+
+- **The length is the source's.** The tempo and key given to the engine are the ones the track names, else the ones the source song is known to have (its track's `bpm` and `keyscale`, or what its last run recorded for that very audio). A key is measured only when the measure is sure of it; **a tempo is never measured**, because a wrong one misleads the engine.
+- **The source has to exist before the track runs** (a run does not reorder tracks by what they read): put the song first. A source that needs this track's own song, directly or through a mix, is refused when the project is checked.
+- A song is read as the engine made it (its cached synthesis, which does not change between runs); a mix is rendered first to a WAV; a file is read as it is. If the source changes the part is made again; if not, a second run makes nothing.
+- The engine regenerates every frame, so the result does **not** contain the source verbatim, and the output of `add` is **the whole song with the new part in it** (listened to, 2026-12-19), not the part alone: **listen to it before laying it over the song** in a mix, or use the [parts of a song](#parts-of-a-song-a-stem-player), which take the part out of that output for you. Add it to a mix as one more clip; several takes can be compared and the best kept (previous section).
+
+## Parts of a song: a stem player
+
+A song of a music project can be shown as **parts** (drums, bass, vocals...), each with its own audio, volume, mute and solo, like a stem player. The server owns the tracks, the mix and the sources: a client only asks. Everything is written to the project's definition, so what the routes make is plain `scenes.yaml`:
+
+- a part is a track (`task: extract`, `source: song:<song>/<take>`, `stem: drums`, `part_of: <song>`) named `<song>-<part>`; a new take of the part is `<song>-<part>-2`, `-3`... (the number never changes when other takes are deleted); the whole-song output an `add` makes is `<song>-<part>-<n>-raw` (`part_raw: true`), kept as an intermediate file and never listed as a part or a take;
+- the parts mix is `<song>-parts` (`parts_of: <song>`), one clip per part with its volume (`gain`), `mute` and `solo`; the song carries `song_parts: [drums, bass]`, the names of its parts. A new song can ask for them in its definition: **the run that makes the song then makes its parts, after it, in the same run**.
+
+| Need | Route |
+|---|---|
+| Split a song | `POST /api/projects/{id}/songs/{track}/parts` `{parts, variant?}`: one run makes the parts and renders the mix (`202`; `200` when everything was already there) |
+| Read | `GET .../songs/{track}/parts`: state (`pending`, `running`, `ready`, `failed` with its reason, `stale`), audio URL, takes, volume, mute, solo, and the mix with the URL of its stems zip |
+| Change a part with a prompt | `POST .../parts/{part}/change` `{prompt, seed?}`: a new take, the current one; the old takes stay |
+| Add parts | `POST .../parts` `{part \| parts, prompt, seed?}` |
+| Remove a part | `DELETE .../parts/{part}` (its audio stays as a take) |
+| Mix them | `PATCH .../parts/mix` `{drums: {volume, mute, solo}, ...}`: written to the clips and the mix is rendered again |
+| Takes | `PUT .../parts/{part}/current` `{take}`, `POST .../parts/{part}/takes/{take}/keep` `{confirm: true}` |
+| Time before you start | `GET .../parts/estimate?action=split\|change\|add&parts=a,b` (the same `estimate` rides on every `202`) |
+| Download all | `GET /api/projects/{id}/mixes/{song}-parts/stems`: one WAV per part that is not muted, whatever the solo |
+
+**What a part is, honestly.** Read these four notes before showing the parts to a person:
+
+1. **The parts are regenerated, not cut from the song.** The engine makes each part again from the song as its source; it does not subtract anything. It is not the song's own instrument.
+2. **The sum of the parts is not the song.** Played together they sound like a version of it, not like it.
+3. **There is no residual part ("other").** Nothing is offered for what the parts leave out, because nothing is left out: every part is a new rendering.
+4. **Change and add always use ACE-Step** (the SFT model: with the turbo one the routes answer `422` naming it), whatever engine made the song. The song itself can come from any engine, or be a song the person brought.
+
+An engine asked for a part the song does not have does not answer silence: it makes one. So only ask for parts that are in the song, or add them knowingly.
+
+**How a change is made.** The source is built by the server: the other parts mixed with the volumes and mutes of the parts mix (the song itself when there are no other parts). The part is made by an `add` (lego) on it with the prompt. The `add` output holds the **whole song with the new part in it** (listened to, 2026-12-19), so the take is an `extract` of the part from that output, in the same run: both phases show in the run events (`<song>-<part>-<n>-raw` and `<song>-<part>-<n>`). The same `prompt` with the same `seed` is the same take and is not made again. Several new parts at once are one `complete` and an `extract` for each. **One press is one run**: a split, a song that asks for its parts, a change and an add are each a single run that ends with the mix rendered.
+
+**How long it takes.** A call of the engine takes the 50 steps of the model, about 12.7 s for a 2-minute song on an RTX 4070 (5 s for 30 s of song); a part is one call (`extract`), a change or an add of one part two (`add` and `extract`). The calls are not faster with the model kept loaded (measured: the same time, and out of memory on a 12 GB card with the default decoder tile), so each run starts the program for each call. Two cards take two parts at once; a part waits for its song. `GET .../parts/estimate` says the seconds before anything is written, from this machine's own history once it has three runs of the same call (`source: history`) or from a table measured elsewhere (`table`; `measured: false` means "about"): on **a card under 10 GB** the model is loaded in pieces and is slower (`device: gpu-small`), on **a machine with no usable card** it runs on the processor (about 4 s of work for each second of song, so 8 minutes a part for 2 minutes of song, `device: cpu`). `notices` carries a plain warning for those two; **nothing is refused for being slow**: ask again with fewer parts and the time falls.
 
 ## Background music in a video
 
@@ -910,6 +1009,35 @@ starts on another beat), and adjust volume, fades, start, trim and mute in the p
   arrows move one second (ten with Shift). It works even if you have never mixed.
 - **Mix** saves and renders only that mix;
   the file's player appears when it matches what you see.
+
+### Effects per clip
+
+A clip of a mix can carry effects, rendered with ffmpeg in a **fixed order**: `highpass`, `lowpass`, `eq`, `compressor`, `reverb`, `pan`, and then the clip's own gain and fades. A mix with none renders byte for byte as before, with the same cache key.
+
+```yaml
+clips:
+  - track: voz
+    highpass: 90                 # Hz (20 to 20000); lowpass is the same
+    eq: { low: -2, mid: 3, high: 1.5, mid_freq: 2500 }       # dB, -24 to 24; mid_freq 100 to 8000 Hz (default 1000)
+    compressor: { threshold: -20, ratio: 3, attack: 15, release: 200, makeup: 2 }
+    reverb: { amount: 0.25, size: 0.4 }                      # 0 to 1 each (default 0.3 and 0.5)
+    pan: -0.3                    # -1 (left) to 1 (right); a balance, the loudness holds at the centre
+```
+
+- Each effect is optional and its fields have defaults (the compressor: -18 dB, 3:1, 20 ms, 250 ms, no makeup; the equaliser: 0 dB on every band, the shelves at 120 Hz and 6 kHz). A value out of range is a validation error that names the mix, the clip and the field.
+- The reverb is **a room**: a generated impulse response (decaying noise, the same on every run, no file shipped) applied with `afir`; `size` is how long it rings (about 0.3 s to 2.5 s) and `amount` how much of it is mixed in. The dry sound is always kept.
+- The effects are part of the mix's key: changing one renders the mix again, nothing else does.
+
+### Stems: the mix as one WAV per clip
+
+`GET /api/projects/{id}/mixes/{mix}/stems` downloads a zip to finish the song in another program (Audacity, Reaper...):
+
+- one WAV (44.1 kHz stereo, 16 bits) for each clip that is **not muted**, named `<nn>-<track or file>.wav` (`nn` is the number of the clip in the mix; a track with several takes adds `_v<take>`);
+- each one is the clip as it sounds in the mix, cut to the part it uses and with its effects, fades and gain, **padded with silence so that it starts at 0 and lasts as long as the whole mix**: open them together and they line up with nothing moved;
+- the master of the mix (its `gain`, the normalisation and the limiter) is not applied, because it belongs to the sum: the stems added together can peak a little higher than the mix;
+- a `README.txt` with the length, the muted clips left out and, when they are recorded, the tempo and key of each song.
+
+It is made when asked and kept in `cache/stems/` under the mix's key, so asking again for an unchanged mix gives the same file at once; a change makes a new one and removes the old. It is streamed and accepts ranges. `404` for an unknown mix, `409` while a run is active, `422` for a song not made yet, a missing source or a mix whose clips are all muted.
 
 ## Cache
 

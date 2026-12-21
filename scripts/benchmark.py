@@ -17,6 +17,7 @@ machine), forced (no cache) and measured from the phase events: seconds per phas
 the GPU in use and the lowest free RAM. A test that fails (out of memory on a modest card, say) is
 recorded as failed with the reason: that is a result too. The tests do not touch your projects; they
 write out/bench-* and tmp/, and remove them when done. Results go to benchmarks/<label>-<date>.json; the label is what --label says (default "machine"), never the host name.
+The three generators of audio.cpp (ace-music, yue2, stable-audio) need bin/audiocpp_cli (scripts/build-audiocpp.sh) and run like ACE-Step.
 The two song generators that run as .NET services (heartmula, diffrhythm2) need the server running
 (./serve.sh --local): the test starts the service through the server's API, so the model load lands in the
 measured VRAM, and stops it afterwards. The seconds it took to be ready are the phase "service_start".
@@ -78,6 +79,14 @@ def song_project(name, generator, seconds):
                         "lyrics": SONG_LYRICS, "duration_seconds": seconds, "seed": 5}]}
 
 
+def audiocpp_project(name, generator, track):
+    """A song of the generators that run on audio.cpp (one audiocpp_cli per song, no service): ACE Music, YuE2 and Stable Audio 3."""
+    return {"project": name, "output": {"mode": "music"}, "defaults": {"music": {"output_format": "mp3", "generator": generator}}, "tracks": [track]}
+
+
+ACE = "models/music/ace-music/"
+YUE = "models/music/yue2/"
+SA3 = "models/music/stable-audio/"
 HM = "models/music/heartmula/"
 DR = "models/music/diffrhythm2/"
 # id of the test -> the engine of the server that has to be running for it
@@ -108,6 +117,17 @@ TESTS = {
     "heartmula": ("HeartMuLa 3B, 60 s song with English lyrics (.NET service)", song_project("bench-heartmula", "heartmula", 60),
                   [HM + f for f in ("config.json", "gen_config.json", "tokenizer.json", "HeartMuLa-oss-3B/model-00004-of-00004.safetensors",
                                     "HeartCodec-oss/model-00002-of-00002.safetensors")]),
+    "ace-music": ("ACE Music V1 Flash Q8, 60 s song with English lyrics (audio.cpp)",
+                  audiocpp_project("bench-ace-music", "ace-music", {"id": "song", "prompt": "upbeat pop song, bright synths, steady drums, female voice",
+                                                                    "lyrics": SONG_LYRICS, "duration_seconds": 60, "seed": 5}),
+                  [ACE + "ace-music-v1-flash-q8_0.gguf"]),
+    "yue2": ("YuE2-3B Q8, song with English lyrics and its score (audio.cpp; its length is what the model writes)",
+             audiocpp_project("bench-yue2", "yue2", {"id": "song", "prompt": "upbeat pop song", "tags": "pop,upbeat,synth,female", "lyrics": SONG_LYRICS, "seed": 5}),
+             [YUE + f for f in ("yue2-3b-q8_0.gguf", "yue2-vae-f16.gguf", "sidecars/yue2-model-config.json")]),
+    "stable-audio": ("Stable Audio 3 small music Q8, 60 s instrumental (audio.cpp)",
+                     audiocpp_project("bench-stable-audio", "stable-audio", {"id": "song", "prompt": "upbeat pop song, bright synths, steady drums",
+                                                                             "duration_seconds": 60, "seed": 5}),
+                     [SA3 + "stable-audio-3-small-music-q8_0.gguf"]),
     "diffrhythm2": ("DiffRhythm2, 40 s song with English lyrics (.NET service)", song_project("bench-diffrhythm2", "diffrhythm2", 40),
                     [DR + f for f in ("config.json", "model.safetensors", "decoder.json", "decoder.safetensors", "mulan_text.safetensors",
                                       "mulan_text_tokenizer.json")]),

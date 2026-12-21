@@ -65,7 +65,7 @@ func TestIDsAreUnique(t *testing.T) {
 }
 
 // What the code does not show is not guessed: an engine lists a backend only when a script of this repository builds or runs it
-// with it. Vulkan: the build scripts of sd and acestep.cpp (BACKEND=vulkan) and the ncnn programs (scripts/get-upscalers.sh). Blender's
+// with it. Vulkan: the build scripts of sd, acestep.cpp and audio.cpp (BACKEND=vulkan) and the ncnn programs (scripts/get-upscalers.sh). Blender's
 // Cycles code only asks for OptiX or CUDA.
 func TestBackendsAreOnlyWhatTheCodeShows(t *testing.T) {
 	table, _ := capability.Load()
@@ -79,8 +79,10 @@ func TestBackendsAreOnlyWhatTheCodeShows(t *testing.T) {
 	flags := map[string]map[string]string{ // engine -> backend -> what its script must hold
 		"sd":      {"vulkan": "-DSD_VULKAN=ON", "metal": "-DSD_METAL=ON", "cuda": "-DSD_CUDA=ON"},
 		"acestep": {"vulkan": "-DGGML_VULKAN=ON", "metal": "-DGGML_METAL=ON", "cuda": "-DGGML_CUDA=ON"},
+		// audio.cpp has its own switches for the ggml backends
+		"audiocpp": {"vulkan": "-DENGINE_ENABLE_VULKAN=ON", "metal": "-DENGINE_ENABLE_METAL=ON", "cuda": "-DENGINE_ENABLE_CUDA=ON"},
 	}
-	scripts := map[string]string{"sd": read("../../scripts/build-sd.sh"), "acestep": read("../../scripts/build-acestep.sh")}
+	scripts := map[string]string{"sd": read("../../scripts/build-sd.sh"), "acestep": read("../../scripts/build-acestep.sh"), "audiocpp": read("../../scripts/build-audiocpp.sh")}
 	for _, r := range table {
 		for _, b := range r.Backends {
 			if want, ok := flags[r.Engine][b]; ok && !strings.Contains(scripts[r.Engine], want) {

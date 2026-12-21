@@ -3,6 +3,7 @@ package assistant
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -12,8 +13,10 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/server/api"
+	"veritmo/internal/speech/chatbox"
 	"veritmo/internal/speech/tts"
 )
 
@@ -54,6 +57,10 @@ func (h *Handler) HandleSpeechPreview(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Speed < 0.1 || req.Speed > 4 {
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, "speed must be between 0.1 and 4")
+		return
+	}
+	if tts.IsChatbox(req.Voice) {
+		h.chatboxPreview(w, r, req, text)
 		return
 	}
 	voice := path.Clean(strings.ReplaceAll(req.Voice, "\\", "/"))
@@ -111,4 +118,54 @@ func (a speechAdapter) Run(ctx context.Context, name string, args []string, stdi
 	}
 	_, err = stdout.Write(out)
 	return "", err
+}
+
+// chatboxPreview speaks the text with a voice cloned from a reference clip (chatbox:<id>[@engine]): the runner of the host speaks it through the Chatbox
+// service, which must be running (it is never started from here: `503` says to start it from the Environment screen).
+func (h *Handler) chatboxPreview(w http.ResponseWriter, r *http.Request, req speechRequest, text string) {
+	if _, err := tts.ParseChatbox(req.Voice); err != nil {
+		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, err.Error())
+		return
+	}
+	if req.Speaker != 0 {
+		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, "a voice cloned from a clip has one speaker: speaker must be 0")
+		return
+	}
+	out, err := os.CreateTemp("", "vt-speech-*.wav")
+	if err != nil {
+		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+		return
+	}
+	defer os.Remove(out.Name())
+	out.Close()
+	if err := tts.SynthesizeSpeaker(r.Context(), speechAdapter{h.host.Runner()}, text, req.Speed, req.Voice, 0, out.Name()); err != nil {
+		var ue *musicsvc.UnavailableError
+		var ve *chatbox.VoiceError
+		var ce *chatbox.Error
+		switch {
+		case errors.As(err, &ve) && ve.Missing:
+			api.WriteError(w, http.StatusNotFound, api.CodeNotFound, ve.Msg)
+		case errors.As(err, &ve):
+			api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, ve.Msg)
+		case errors.As(err, &ue):
+			msg := ue.Detail
+			if ue.Reason == musicsvc.ReasonNoWeights {
+				msg += ". " + chatbox.ModelsHint
+			}
+			api.WriteJSON(w, http.StatusServiceUnavailable, api.APIError{Error: api.APIErrorBody{Code: api.CodeUnavailable, Message: msg, Reason: ue.Reason}})
+		case errors.As(err, &ce) && ce.Status == http.StatusNotFound:
+			api.WriteError(w, http.StatusNotFound, api.CodeNotFound, ce.Message)
+		default:
+			api.WriteError(w, http.StatusBadGateway, api.CodeUnavailable, fmt.Sprintf("the voice could not speak: %v", err))
+		}
+		return
+	}
+	data, err := os.ReadFile(out.Name())
+	if err != nil {
+		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+		return
+	}
+	w.Header().Set("Content-Type", "audio/wav")
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
 }

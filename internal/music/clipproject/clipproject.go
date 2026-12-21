@@ -703,6 +703,10 @@ func memberSeed(name string) int {
 	return 2000 + h%7000
 }
 
+// MemberSeed is the seed of every redrawn picture of a cast member (see memberSeed): the story flow uses it for the costumes and the shots, so a member keeps
+// one face in all of them.
+func MemberSeed(name string) int { return memberSeed(name) }
+
 // MultiRetouchInstruction is what the Ideogram editing model is told to do with the references of several members in one shot: the shot's own prompt, said as an
 // edit that keeps every person, and naming each one by the position of their picture and by what they look like, because the model merges two people it is
 // not told apart (measured: with a plain "image 1 / image 2" the two came out as one woman; named by position and clothes, both kept their faces).

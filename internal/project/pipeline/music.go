@@ -43,6 +43,10 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 	encoder := music.FindSupport(ws, modelsDir, config.MusicTextEncoderGlob)
 	vae := music.FindSupport(ws, modelsDir, config.MusicVAEGlob)
 	heartMuLa := m.UsesService() // HeartMuLa or DiffRhythm2: a service in a container with its own weights
+	audioCpp := m.UsesAudioCpp() // ACE Music, YuE2 or Stable Audio 3: audiocpp_cli, one process per song, with weights of their own
+	if audioCpp {
+		synthModel, lmModel, encoder, vae = "", "", "", "" // the model file is picked per track, by its length
+	}
 	preferGPU := ""
 	if heartMuLa {
 		// The service has its own weights: none of ACE-Step's models are part of these songs.
@@ -78,10 +82,19 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 	entriesBy := make([][]export.MusicEntry, len(cfg.Tracks))
 	knownChecks := previousChecks(base, exportDir)
 
-	err := runItems(ctx, len(cfg.Tracks), gpus, env, func(ctx context.Context, idx int, env []string) error {
+	// A track that reads a song made in this run (a part of a song, change add-song-parts) waits for it.
+	gate := newSongGate(cfg, onlyFilter)
+	err := runItems(ctx, len(cfg.Tracks), gpus, env, func(ctx context.Context, idx int, env []string) (err error) {
 		track := cfg.Tracks[idx]
 		if !onlyFilter.ShouldProcess(track.ID) {
 			return nil
+		}
+		gate.begin(track.ID)
+		defer func() { gate.finish(track.ID, err == nil) }()
+		if dep := gate.wait(ctx, cfg, track, idx); dep != "" {
+			msg := fmt.Sprintf("the song %q did not finish, so %q cannot be made from it", dep, track.ID)
+			emitter.Error(track.ID, msg)
+			return fmt.Errorf("%s", msg)
 		}
 		if track.IsOwn() {
 			entry, err := exportOwnSong(ctx, execRunner, emitter, ws, cfg, track, knownChecks, func(msg string) error { return st.fail(track.ID, msg) })
@@ -92,7 +105,15 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 			return nil
 		}
 		n := track.EffectiveVariants()
-		useLM := track.EffectiveUseLM() && !heartMuLa
+		// The variants a run makes: all of them, or only the best take of a track that keeps just that one (the others were deleted on purpose).
+		var wanted []int
+		for i := 0; i < n; i++ {
+			if track.Wants(i) {
+				wanted = append(wanted, i)
+			}
+		}
+		last := wanted[len(wanted)-1]
+		useLM := track.EffectiveUseLM() && !heartMuLa && !audioCpp
 		if heartMuLa && track.Tags == "" {
 			return st.fail(track.ID, fmt.Sprintf("synth failed: the %s generator needs tags (style words such as piano,happy): write them in the track", m.ResolvedGenerator()))
 		}
@@ -107,9 +128,26 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 		composePaths := make([]string, n)
 		audioPaths := make([]string, n)
 		enriched := make([][]byte, n)
-		for i := 0; i < n; i++ {
+		trackModel, trackModelBytes := synthModel, synthModelBytes
+		if audioCpp {
+			var err error
+			if trackModel, trackModelBytes, err = audioCppModelOf(ws, base, m, track); err != nil {
+				return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
+			}
+		}
+		// A track with a task reads a song: a file, a song or a mix of the project (a mix is rendered first), whose tempo and key an
+		// add or a complete is played in.
+		prep, err := PrepareTask(ctx, execRunner, cfg, base, track, true)
+		if err != nil {
+			return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
+		}
+		for _, i := range wanted {
 			keys[i] = cache.VariantKey(track.ID, n, i)
 			reqs[i] = music.BuildRequest(cfg, track, seedsBy[idx][i])
+			prep.Apply(&reqs[i], track)
+			if audioCpp {
+				reqs[i].SynthModel = trackModel
+			}
 			composePaths[i], audioPaths[i] = cache.MusicPaths(keys[i], format)
 		}
 
@@ -118,7 +156,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 			hashes := make([]string, n)
 			miss := make([]bool, n)
 			anyMiss := false
-			for i := 0; i < n; i++ {
+			for _, i := range wanted {
 				hashes[i] = cache.ComposeHash(ComposeParamsOf(reqs[i], track))
 				st.mu.Lock()
 				miss[i] = !cache.DecideCompose(manifest, base, keys[i], hashes[i], force)
@@ -141,7 +179,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 					return err
 				}
 				emitter.PhaseStart(track.ID, "compose")
-				for i := 0; i < n; i++ {
+				for _, i := range wanted {
 					if !miss[i] {
 						continue
 					}
@@ -160,9 +198,9 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 					st.mu.Unlock()
 				}
 				release()
-				emitter.PhaseEnd(track.ID, "compose", composePaths[n-1])
+				emitter.PhaseEnd(track.ID, "compose", composePaths[last])
 			}
-			for i := 0; i < n; i++ {
+			for _, i := range wanted {
 				b, err := os.ReadFile(ws.Path(composePaths[i]))
 				if err != nil {
 					return st.fail(track.ID, fmt.Sprintf("compose failed: cannot read %s: %v", composePaths[i], err))
@@ -178,13 +216,13 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 		hashes := make([]string, n)
 		miss := make([]bool, n)
 		anyMiss := false
-		for i := 0; i < n; i++ {
+		for _, i := range wanted {
 			b, err := music.SynthRequest(enriched[i], reqs[i])
 			if err != nil {
 				return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
 			}
 			synthReqs[i] = b
-			sp, err := SynthParamsOf(ws, adaptersDir, track, reqs[i], b, synthModel, vae)
+			sp, err := SynthParamsOf(ws, adaptersDir, track, reqs[i], b, trackModel, vae, prep.Src)
 			if err != nil {
 				return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
 			}
@@ -209,13 +247,13 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 		} else {
 			// The adapter, if any, is merged into the model in memory before it is
 			// loaded: it counts towards what the process needs.
-			synthBytes := sched.Estimate(synthModelBytes + music.AdapterBytes(ws, adaptersDir, reqs[0].Adapter))
+			synthBytes := sched.Estimate(trackModelBytes + music.AdapterBytes(ws, adaptersDir, reqs[0].Adapter))
 			release, err := st.reserve(ctx, synthBytes)
 			if err != nil {
 				return err
 			}
 			emitter.PhaseStart(track.ID, "synth")
-			for i := 0; i < n; i++ {
+			for _, i := range wanted {
 				if !miss[i] {
 					continue
 				}
@@ -223,7 +261,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 				if reqs[i].Adapter != "" {
 					useAdapters = adaptersDir
 				}
-				if err := synthAudio(ctx, engine, execRunner, ws, modelsDir, useAdapters, cache.MusicWorkDir(keys[i]), synthReqs[i], format, m.MP3BitrateOrDefault(), audioPaths[i], env, music.SourceOf(track)); err != nil {
+				if err := synthAudio(ctx, engine, execRunner, ws, modelsDir, useAdapters, cache.MusicWorkDir(keys[i]), synthReqs[i], format, m.MP3BitrateOrDefault(), audioPaths[i], env, prep.Src); err != nil {
 					release()
 					return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
 				}
@@ -234,7 +272,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 				st.mu.Unlock()
 			}
 			release()
-			emitter.PhaseEnd(track.ID, "synth", audioPaths[n-1])
+			emitter.PhaseEnd(track.ID, "synth", audioPaths[last])
 		}
 
 		// Cover: a picture for the song, made from its style or the track's own, which goes into the
@@ -260,7 +298,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 
 		// Phase: export (copy this track's audio into out/<project>/).
 		emitter.PhaseStart(track.ID, "export")
-		for i := 0; i < n; i++ {
+		for _, i := range wanted {
 			res, err := music.ParseResolved(synthReqs[i])
 			if err != nil {
 				return st.fail(track.ID, fmt.Sprintf("export failed: %v", err))
@@ -273,6 +311,17 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 			file := path.Join(exportDir, config.VariantAudioName(track.ID, n, i, format))
 			if err := export.CopyFile(ws.Path(audioPaths[i]), ws.Path(file)); err != nil {
 				return st.fail(track.ID, fmt.Sprintf("export failed: %v", err))
+			}
+			// The score a yue2 song planned (cot full or melody) is kept beside the cached song: it goes out next to the song and the manifest names it.
+			scoreFile := ""
+			if audioCpp {
+				if _, err := os.Stat(ws.Path(music.ScorePathOf(audioPaths[i]))); err == nil {
+					scoreFile = music.ScorePathOf(file)
+					if err := export.CopyFile(ws.Path(music.ScorePathOf(audioPaths[i])), ws.Path(scoreFile)); err != nil {
+						emitter.Warn(track.ID, fmt.Sprintf("score not exported: %v", err))
+						scoreFile = ""
+					}
+				}
 			}
 			var loudFrom, loudGain *float64
 			if m != nil && m.LoudnessLUFS != nil {
@@ -308,16 +357,22 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 				KeyScale:        res.KeyScale,
 				TimeSignature:   res.TimeSignature,
 				VocalLanguage:   res.VocalLanguage,
-				SynthModel:      synthModel,
+				SynthModel:      trackModel,
 				Params:          params,
 				File:            file,
 				Title:           title,
 				Cover:           coverFile,
+				Score:           scoreFile,
 				LoudnessFrom:    loudFrom,
 				LoudnessGain:    loudGain,
 			}
 			if track.Task != "" {
 				entry.Task, entry.Source = track.Task, track.Source
+				entry.Part, entry.Parts = track.Part, track.Parts
+				entry.Stem, entry.PartOf, entry.PartRaw = track.Stem, track.PartOf, track.PartRaw
+				if prep.Src != nil && prep.Src.Path != "" {
+					entry.SourceSHA, _ = cache.FileSHA256(ws.Path(prep.Src.Path))
+				}
 			}
 			entry.Reference = track.Reference
 			if !track.Instrumental {
@@ -331,6 +386,9 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 			if sum, err := cache.FileSHA256(ws.Path(file)); err == nil {
 				entry.SHA256 = sum
 			}
+			if sum, err := cache.FileSHA256(ws.Path(audioPaths[i])); err == nil {
+				entry.SynthSHA256 = sum
+			}
 			target := res.Duration
 			if heartMuLa {
 				target = 0 // the duration asked for is the longest a HeartMuLa song may be, not its length
@@ -338,10 +396,14 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 			entry.Check = checkSong(ctx, execRunner, emitter, knownChecks, track.ID, file, entry.SHA256, target, seconds)
 			entriesBy[idx] = append(entriesBy[idx], entry)
 		}
-		emitter.PhaseEnd(track.ID, "export", entriesBy[idx][n-1].File)
+		emitter.PhaseEnd(track.ID, "export", entriesBy[idx][len(entriesBy[idx])-1].File)
 		return nil
 	})
 	if err != nil {
+		// The tracks that were not even started because a song they read failed say so, so each part reads as failed.
+		for _, u := range gate.unreached(cfg) {
+			emitter.Error(u[0], fmt.Sprintf("the song %q did not finish, so %q cannot be made from it", u[1], u[0]))
+		}
 		return "", st.runError(err)
 	}
 
@@ -414,9 +476,9 @@ func runNeedsMusicEngine(cfg *config.Config, only cache.OnlyFilter) bool {
 // handed to the program, the model files, the adapter's size and, for a task,
 // the content of the source song. The cache report uses it too, so what the
 // report calls a hit is what a run would reuse.
-func SynthParamsOf(ws music.Workspace, adaptersDir string, t config.Track, req music.Request, synthReq []byte, synthModel, vae string) (cache.SynthParams, error) {
+func SynthParamsOf(ws music.Workspace, adaptersDir string, t config.Track, req music.Request, synthReq []byte, synthModel, vae string, src *music.SourceAudio) (cache.SynthParams, error) {
 	p := cache.SynthParams{Request: synthReq, SynthModel: synthModel, VAE: vae, AdapterBytes: music.AdapterBytes(ws, adaptersDir, req.Adapter)}
-	if src := music.SourceOf(t); src != nil {
+	if src != nil {
 		if src.Path != "" {
 			sha, err := cache.FileSHA256(ws.Path(src.Path))
 			if err != nil {
@@ -449,6 +511,8 @@ func newMusicEngine(cfg *config.Config, execRunner runner.CommandRunner, base, p
 		return newHeartMulaEngine(cfg, execRunner, base, preferGPU, noStart, services)
 	case m.UsesDiffRhythm2():
 		return newDiffRhythm2Engine(cfg, execRunner, base, preferGPU, noStart, services)
+	case m.UsesAudioCpp():
+		return music.AudioCppEngine{Runner: execRunner}
 	}
 	return newACEEngine(cfg, execRunner, base)
 }
@@ -723,6 +787,32 @@ func newHeartMulaEngine(cfg *config.Config, execRunner runner.CommandRunner, bas
 		NoStart:   noStart,
 	}
 	return &music.HeartMulaEngine{Open: e.Open, Release: e.Close}
+}
+
+// audioCppModelOf finds the model file the audio.cpp generator runs for a track (a path under the music models directory, the folder of the
+// generator first) and how many bytes it loads: the file, and for yue2 its VAE. It says what is missing when the model is not installed.
+func audioCppModelOf(ws music.Workspace, base string, m *config.Music, t config.Track) (string, int64, error) {
+	var files []string
+	if entries, err := os.ReadDir(ws.Path(filepath.Join(m.ResolvedModelsDir(), m.AudioCppFolder()))); err == nil {
+		for _, e := range entries {
+			if !e.IsDir() {
+				files = append(files, e.Name())
+			}
+		}
+	}
+	var seconds float64
+	if t.DurationSeconds != nil {
+		seconds = *t.DurationSeconds
+	}
+	model := m.AudioCppModel(files, seconds)
+	if model == "" {
+		return "", 0, fmt.Errorf("the %s generator has no model in %s: install it from the Models screen (Music tab)", m.ResolvedGenerator(), filepath.Join(m.ResolvedModelsDir(), m.AudioCppFolder()))
+	}
+	bytes := modelBytes(base, filepath.Join(m.ResolvedModelsDir(), model))
+	if m.UsesYuE2() {
+		bytes += modelBytes(base, filepath.Join(m.ResolvedModelsDir(), m.AudioCppFolder(), "yue2-vae-f16.gguf"))
+	}
+	return model, bytes, nil
 }
 
 // serviceSynthModel is what the songs of a generator that runs as a service record as their synthesis model.

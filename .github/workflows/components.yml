@@ -3,7 +3,7 @@ name: Components
 # The engines Veritmo runs, built once for each system and backend and published in a release of their own (docs/COMPONENTS.md).
 #
 # A tag like components-2026.12.1 builds, on GitHub's runners (Ubuntu, Windows, macOS arm64):
-#   sd and acestep.cpp   CUDA, Vulkan and CPU on Linux and Windows; Metal on macOS
+#   sd, acestep.cpp and audio.cpp   CUDA, Vulkan and CPU on Linux and Windows; Metal on macOS
 #   whisper-cli, demucs  CPU on the three systems
 #   the .NET services    self-contained and without libtorch (the installer fetches that from NuGet)
 # checks each archive (scripts/check-components.sh: no models, no Stable Fast 3D, no Chrome, licences present, only the NVIDIA
@@ -137,6 +137,9 @@ jobs:
             acestep)     echo "build=bash scripts/build-acestep.sh"             >> "$GITHUB_OUTPUT"
                          echo "script=scripts/build-acestep.sh"                 >> "$GITHUB_OUTPUT"
                          echo "cache=third_party/acestep.cpp/build"             >> "$GITHUB_OUTPUT" ;;
+            audiocpp)    echo "build=bash scripts/build-audiocpp.sh"            >> "$GITHUB_OUTPUT"
+                         echo "script=scripts/build-audiocpp.sh"                >> "$GITHUB_OUTPUT"
+                         echo "cache=third_party/audio.cpp/build"               >> "$GITHUB_OUTPUT" ;;
             whisper-cli) echo "build=bash scripts/get-whisper.sh --build-only"  >> "$GITHUB_OUTPUT"
                          echo "script=scripts/get-whisper.sh"                   >> "$GITHUB_OUTPUT"
                          echo "cache=third_party/whisper.cpp/build"             >> "$GITHUB_OUTPUT" ;;

@@ -17,6 +17,7 @@ echo '{"release": "components-2026.12.1"}' >"$T_DIR/comp/components.json"
 echo a >"$T_DIR/comp/sd-linux-x64-cuda.tar.gz"; echo b >"$T_DIR/comp/whisper-cli-linux-x64-cpu.tar.gz"
 echo c >"$T_DIR/comp/sd-windows-x64-cuda.tar.gz"; echo d >"$T_DIR/comp/sd-windows-x64-vulkan.tar.gz"
 echo e >"$T_DIR/comp/sd-macos-arm64-metal.tar.gz"; echo f >"$T_DIR/comp/sd-windows-x64-cuda.fragment.json"
+echo g >"$T_DIR/comp/audiocpp-windows-x64-cuda.tar.gz"; echo h >"$T_DIR/comp/audiocpp-linux-x64-cpu.tar.gz"
 stub go 'out=""; while [[ $# -gt 0 ]]; do case "$1" in -o) out="$2"; shift ;; esac; shift; done
 echo "$GOOS/$GOARCH/$CGO_ENABLED" >"'"$T_DIR"'/go-env"; echo "fake program" >"$out"'
 run() { bash "$IL_ROOT/scripts/package-release.sh" "$@" 2>&1; }
@@ -69,6 +70,16 @@ assert_contains "all its variants" "$list" "$R/components/sd-windows-x64-vulkan.
 assert_not_contains "not the programs of another system" "$list" "sd-linux-x64"
 assert_not_contains "nor of another" "$list" "sd-macos-arm64"
 assert_not_contains "nor the fragments that only the assembly of the release reads" "$list" "fragment.json"
+assert_not_contains "audio.cpp is too big to travel inside: setup downloads it" "$list" "audiocpp"
+
+# --- the same on Linux (tar): audio.cpp stays out, the rest of the programs of the system come inside
+out="$(run --system linux --arch x64 --web "$T_DIR/web" --out "$T_DIR/out-linux" --version v0.1.0 --components "$T_DIR/comp")"; st=$?
+assert_status "packs the Linux archive with the programs" 0 "$st"
+llist="$(tar -tzf "$T_DIR/out-linux/veritmo-v0.1.0-linux-x64.tar.gz")"
+assert_contains "Linux: the programs are inside" "$llist" "components/sd-linux-x64-cuda.tar.gz"
+assert_contains "Linux: the others too" "$llist" "components/whisper-cli-linux-x64-cpu.tar.gz"
+assert_not_contains "Linux: audio.cpp is downloaded by setup" "$llist" "audiocpp"
+assert_contains "Linux: the readme says why" "$(tar -xzOf "$T_DIR/out-linux/veritmo-v0.1.0-linux-x64.tar.gz" veritmo-v0.1.0-linux-x64/LEEME.txt)" "audio.cpp music engines"
 assert_not_contains "no build scripts: it is the one that needs nothing" "$list" "/scripts/"
 assert_contains "the readme says nothing else is needed" "$(unzip -p "$T_DIR/out/$R.zip" "$R/LEEME.txt")" "Nothing else has to be installed first"
 assert_contains "the dashboard is inside" "$list" "$R/web/dashboard-full/index.html"

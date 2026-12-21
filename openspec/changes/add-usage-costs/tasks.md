@@ -22,4 +22,5 @@ Commit: `Uso de los modelos de lenguaje: cada llamada medida (tokens, tiempo, co
 
 ## 4. Close
 
-- [ ] 4.1 Docs (`docs/ASSISTANT.md`: usage and costs; `docs/http-api.md`), CHANGELOG; `go test ./...`; archive.
+- [x] 4.1 Docs (`docs/ASSISTANT.md`: usage and costs; `docs/http-api.md`), CHANGELOG; `go test ./...`; archive.
+  2026-12-18: the docs and the CHANGELOG were already written (checked); build and vet in both editions; the full suite of the private edition (93 packages ok) and of the public one (91 ok, exit codes read from the file, not a pipe). The only failures are two that pass alone: `internal/setup` (a browser test, a different one each run, Chrome's temp dir not empty when it is removed) and `internal/platform/proc` (once, under the load of the whole suite; 3 of 3 alone). Neither package was touched. **Archive after 3.3 (owner).**

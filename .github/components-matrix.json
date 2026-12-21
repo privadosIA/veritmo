@@ -99,6 +99,55 @@
    "variant": "metal"
   },
   {
+   "id": "audiocpp",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "cuda"
+  },
+  {
+   "id": "audiocpp",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "vulkan"
+  },
+  {
+   "id": "audiocpp",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "cpu"
+  },
+  {
+   "id": "audiocpp",
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64",
+   "variant": "cuda"
+  },
+  {
+   "id": "audiocpp",
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64",
+   "variant": "vulkan"
+  },
+  {
+   "id": "audiocpp",
+   "os": "windows-2022",
+   "system": "windows",
+   "arch": "x64",
+   "variant": "cpu"
+  },
+  {
+   "id": "audiocpp",
+   "os": "macos-15",
+   "system": "macos",
+   "arch": "arm64",
+   "variant": "metal"
+  },
+  {
    "id": "whisper-cli",
    "os": "ubuntu-24.04",
    "system": "linux",

@@ -12,7 +12,7 @@
 #        [--cuda <dir>]      the CUDA toolkit, for the runtime libraries of a cuda build (default: $CUDA_PATH, or /usr/local/cuda)
 #
 # For the .NET services the licence files come from $VERITMO_SERVICES_SRC (default: dotnet/), like in scripts/get-services.sh.
-# <id> is a component of the manifest: sd, acestep, whisper-cli, demucs, heartmula, diffrhythm2, lionclap, videovision, triposr.
+# <id> is a component of the manifest: sd, acestep, audiocpp, whisper-cli, demucs, heartmula, diffrhythm2, lionclap, videovision, triposr.
 # It writes <out>/<id>-<system>-<arch>-<variant>.tar.gz and <out>/<id>-<system>-<arch>-<variant>.fragment.json (the file, its SHA-256
 # and size: what `veritmo components assemble` reads), then runs scripts/check-components.sh on the archive and fails if it refuses it.
 # The notices it writes are the ones the manifest names (internal/components/components.json), under LICENSES/.
@@ -74,6 +74,22 @@ case "$ID" in
         LIBDIR="$STAGE/acestep"
         notice acestep.cpp.txt "$SRC/acestep.cpp/LICENSE"
         notice ggml.txt "$SRC/acestep.cpp/ggml/LICENSE" ;;
+    audiocpp)
+        [[ -d "$BIN/audiocpp" ]] || fail "$BIN/audiocpp is not there (run scripts/build-audiocpp.sh)"
+        mkdir -p "$STAGE/audiocpp"; cp -RP "$BIN/audiocpp/." "$STAGE/audiocpp/"
+        for p in audiocpp_cli audiocpp_server; do [[ -e "$BIN/$p" ]] && cp -P "$BIN/$p" "$STAGE/$p"; done
+        LIBDIR="$STAGE/audiocpp"
+        # what is compiled into the two programs: audio.cpp (Apache-2.0) and the code it vendors
+        notice audio.cpp.txt "$SRC/audio.cpp/LICENSE"
+        notice ggml.txt "$SRC/audio.cpp/external/ggml/LICENSE"
+        notice cJSON.txt "$SRC/audio.cpp/external/cJSON/LICENSE"
+        notice cpp-httplib.txt "$SRC/audio.cpp/external/cpp-httplib/LICENSE"
+        notice libyaml.txt "$SRC/audio.cpp/external/libyaml/License"
+        notice lz4.txt "$SRC/audio.cpp/external/lz4/LICENSE"
+        notice sentencepiece.txt "$SRC/audio.cpp/external/sentencepiece/LICENSE"
+        notice utf8proc.txt "$SRC/audio.cpp/external/utf8proc/LICENSE.md"
+        notice audio.cpp-server-frontends.txt "$SRC/audio.cpp/external/audio.cpp-server-frontends/LICENSE"
+        notice audio.cpp-model-licenses.md "$SRC/audio.cpp/docs/model_licenses.md" ;;
     whisper-cli)
         need_file "$BIN/whisper-cli${EXE}" "run scripts/get-whisper.sh --build"; cp "$BIN/whisper-cli${EXE}" "$STAGE/whisper-cli${EXE}"
         notice whisper.cpp.txt "$SRC/whisper.cpp/LICENSE" ;;
@@ -93,7 +109,7 @@ case "$ID" in
     *) fail "unknown component '$ID'" ;;
 esac
 
-# --- the CUDA runtime a cuda build needs: only what NVIDIA's EULA lets us distribute (cudart, cuBLAS, cuBLASLt) ---------------------------
+# --- the CUDA runtime a cuda build needs: only what NVIDIA's EULA lets us distribute (cudart, cuBLAS, cuBLASLt; cuFFT for audiocpp) ---------------------------
 if [[ "$VARIANT" == cuda ]]; then
     # CUDA_PATH on Windows is C:\Program Files\NVIDIA GPU Computing Toolkit\CUDA\v12.8: Git Bash wants it with forward slashes, and the spaces must
     # survive (every expansion below is quoted)
@@ -102,6 +118,12 @@ if [[ "$VARIANT" == cuda ]]; then
         windows) dirs=("$CUDA/bin"); names=('cudart64_*.dll' 'cublas64_*.dll' 'cublasLt64_*.dll') ;;
         *)       dirs=("$CUDA/lib64" "$CUDA/targets/x86_64-linux/lib"); names=('libcudart.so.12*' 'libcublas.so.12*' 'libcublasLt.so.12*') ;;
     esac
+    # audio.cpp links CUDA::cufft (its CUDA iSTFT path): cuFFT is on the EULA's redistributable list too, and only that engine carries it (it is about 280 MB)
+    need=3
+    if [[ "$ID" == audiocpp ]]; then
+        case "$SYSTEM" in windows) names+=('cufft64_*.dll') ;; *) names+=('libcufft.so.11*') ;; esac
+        need=4
+    fi
     shopt -s nullglob
     got=0
     for dir in "${dirs[@]}"; do
@@ -110,11 +132,11 @@ if [[ "$VARIANT" == cuda ]]; then
         done
     done
     shopt -u nullglob
-    (( got >= 3 )) || fail "the CUDA runtime (cudart, cublas, cublasLt) was not found under $CUDA (--cuda, or CUDA_PATH)"
+    (( got >= need )) || fail "the CUDA runtime (cudart, cublas, cublasLt$([[ "$ID" == audiocpp ]] && echo ", cufft")) was not found under $CUDA (--cuda, or CUDA_PATH)"
     cp "$HERE/scripts/lib/licences/NVIDIA-CUDA-EULA.txt" "$STAGE/LICENSES/NVIDIA-CUDA-EULA.txt"
     # a Linux program finds the libraries beside it: its own folder is its RUNPATH
     if [[ "$SYSTEM" == linux ]] && command -v patchelf >/dev/null 2>&1; then
-        while IFS= read -r f; do patchelf --set-rpath '$ORIGIN' "$f" 2>/dev/null || true; done < <(find "$STAGE" -type f \( -name 'sd' -o -name 'ace-*' -o -name 'libggml*.so*' \) ! -name '*.txt')
+        while IFS= read -r f; do patchelf --set-rpath '$ORIGIN' "$f" 2>/dev/null || true; done < <(find "$STAGE" -type f \( -name 'sd' -o -name 'ace-*' -o -name 'audiocpp_*' -o -name 'libggml*.so*' \) ! -name '*.txt')
     fi
 fi
 

@@ -78,6 +78,7 @@ func (h testHost) Models() *models.Handler         { return h.s.Stack.Models }
 func (h testHost) Generation() *generation.Handler { return h.s.gen }
 func (h testHost) Assistant() *assistant.Handler   { return h.s.Stack.Assistant }
 
+func (h testHost) AssetsRoot() string                { return h.s.AssetsRoot }
 func (h testHost) ProjectsDir() string               { return h.s.ProjectsDir }
 func (h testHost) LookPath(n string) (string, error) { return h.s.Look(n) }
 func (h testHost) Runner() runner.CommandRunner      { return h.s.MediaRunner }

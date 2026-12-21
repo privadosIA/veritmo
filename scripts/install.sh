@@ -9,6 +9,7 @@
 #   bash scripts/install.sh --dry-run    # report and the plan; runs nothing
 #   bash scripts/install.sh --yes        # install everything installable, without asking
 #   bash scripts/install.sh --only sd,piper     # act on the named components only
+#   bash scripts/install.sh --only audiocpp     # also builds the ACE Music, YuE2 and Stable Audio 3 engines (never part of the default)
 #   bash scripts/install.sh --no-models         # skip the model and voice downloads
 #   bash scripts/install.sh --services TIER     # the music services to build: none, recognition, generator or all
 #                                               # (default: asks; --yes takes the one that fits this machine)
@@ -17,7 +18,7 @@
 #   bash scripts/install.sh --accept-licence stability-community   # you read the Stability AI Community License and agree:
 #                                               # the only way --yes or --3d all build Stable Fast 3D without being asked
 #
-# Components: git cmake cc make curl ffmpeg go cuda sd sdideogram piper voice acestep
+# Components: git cmake cc make curl ffmpeg go cuda sd sdideogram piper voice acestep audiocpp
 # dotnet services ytdlp gsap hflibs upscalers browser blender model veritmo hfblocks node hfruntime ollama (groups: server, system, models).
 #   bash scripts/install.sh --only server       # the server alone: system tools, Go and bin/veritmo; no engines, services, models, browser or Node
 # Safe to re-run: every check looks at the real thing. Commands and their output
@@ -129,6 +130,8 @@ if [[ "$MODE" != dry-run ]] && (( ASSUME_YES == 0 && INTERACTIVE == 0 )); then
 fi
 
 il_selected() { # id: false when --only / --no-models leave it out
+    # the audio.cpp music engines are opt-in: unticked by default, built only when --only names them (add-cpp-music-engines)
+    [[ "$1" == audiocpp && -z "${SELECTED[audiocpp]:-}" ]] && return 1
     [[ -z "$ONLY" || -n "${SELECTED[$1]:-}" ]] || return 1
     [[ "$1" == model && $NO_MODELS == 1 ]] && return 1
     return 0
@@ -140,7 +143,7 @@ il_dep_ok() { # id: every prerequisite is ok now; sets IL_BLOCKED_BY
     local d deps=""
     case "$1" in
         sd|sdideogram) deps="git cmake cc make cuda" ;;
-        acestep) deps="git cmake cc make cuda" ;;
+        acestep|audiocpp) deps="git cmake cc make cuda" ;;
         services) deps="dotnet" ;;
         piper|ytdlp|gsap|hflibs|upscalers|model) deps="curl" ;;
         veritmo) deps="go" ;;
@@ -249,6 +252,7 @@ il_cmds() {
         sdideogram) echo "SD_VARIANT=ideogram bash scripts/build-sd.sh" ;;
         piper|voice) echo "bash scripts/get-piper.sh" ;;
         acestep) echo "bash scripts/build-acestep.sh" ;;
+        audiocpp) echo "bash scripts/build-audiocpp.sh" ;;
         services)
             local only; only="$(il_services_list)"
             [[ -n "$only" ]] || return 0

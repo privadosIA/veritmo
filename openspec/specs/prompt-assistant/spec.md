@@ -541,3 +541,25 @@ The plan written from one sentence SHALL also carry `world` (where the video hap
 #### Scenario: A request in Spanish
 - **WHEN** the text is "un patín de ruedas retro, rosa y brillante" and the kind is `model3d`
 - **THEN** `model_prompt` is an English description of one roller skate
+
+### Requirement: The assistant writes a timed shot prompt from an idea
+
+The assistant SHALL write a whole timed shot prompt from an idea, as text in the headings format the shot prompt reader reads, in the language asked, with
+the house style's examples when given. The text SHALL be checked with the reader (it parses, its blocks add up to its duration, every line fits a clip);
+a failing text SHALL be written again once with the errors, and a second failure SHALL be refused with them.
+
+#### Scenario: From an idea
+- **WHEN** the person asks for a 30 s casting in which she goes through four emotions and says "It was you"
+- **THEN** the answer is a shot prompt with its headings and timed sequence that converts with no blocking line
+
+#### Scenario: Two bad replies
+- **WHEN** the model writes a text that does not parse, twice
+- **THEN** the answer is `422` with the reader's errors
+
+#### Scenario: The retry says the timing rule
+- **WHEN** a text is written again with the reader's errors
+- **THEN** the request carries the reminder that every timed line starts before its block ends
+
+#### Scenario: The answer says the model
+- **WHEN** a shot prompt is written
+- **THEN** `model` names the model that wrote it

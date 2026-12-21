@@ -31,6 +31,9 @@ const (
 	engineLipsync = "musetalk"
 )
 
+// engineNames is the list of engines for the messages that say which one is wrong.
+const engineNames = "heartmula, diffrhythm2, clap, videovision, musetalk or chatbox"
+
 // containerCtl keeps what the server knows that the service files do not: which services are starting, and why the last
 // start of each failed.
 type containerCtl struct {
@@ -97,6 +100,8 @@ func (h *Handler) engineOf(name string, stats bool) (*musicsvc.Engine, bool) {
 		core = h.videoVisionEngine().Core()
 	case engineLipsync:
 		core = h.lipsyncEngine().Core()
+	case engineChatbox:
+		core = h.chatboxEngine().Core()
 	default:
 		return nil, false
 	}
@@ -114,7 +119,7 @@ func (h *Handler) handleEngineStart(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("engine")
 	eng, ok := h.engineOf(name, false)
 	if !ok {
-		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("no such engine %q: use %s, %s, %s, %s or %s", name, engineHeartMuLa, engineDiffRhythm2, engineCLAP, engineVideoVision, engineLipsync))
+		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("no such engine %q: use %s", name, engineNames))
 		return
 	}
 	var req struct {
@@ -149,14 +154,16 @@ func (h *Handler) handleEngineStart(w http.ResponseWriter, r *http.Request) {
 		want = fmt.Sprint(*req.GPU)
 	}
 	local := eng.Local
-	gpus, err := local.GPUs(r.Context())
-	if err != nil {
-		api.WriteJSON(w, http.StatusUnprocessableEntity, api.APIError{Error: api.APIErrorBody{Code: api.CodeValidation, Message: err.Error(), Reason: musicsvc.ReasonNoGPU}})
-		return
-	}
-	if _, err := musicsvc.PickGPU(eng.Spec, gpus, want); err != nil {
-		api.WriteJSON(w, http.StatusUnprocessableEntity, api.APIError{Error: api.APIErrorBody{Code: api.CodeValidation, Message: err.Error(), Reason: musicsvc.ReasonNoGPU}})
-		return
+	if !eng.Spec.CPUOK || want != "" { // an engine that also runs on the processor starts without a card when it is not asked for one
+		gpus, err := local.GPUs(r.Context())
+		if err != nil {
+			api.WriteJSON(w, http.StatusUnprocessableEntity, api.APIError{Error: api.APIErrorBody{Code: api.CodeValidation, Message: err.Error(), Reason: musicsvc.ReasonNoGPU}})
+			return
+		}
+		if _, err := musicsvc.PickGPU(eng.Spec, gpus, want); err != nil {
+			api.WriteJSON(w, http.StatusUnprocessableEntity, api.APIError{Error: api.APIErrorBody{Code: api.CodeValidation, Message: err.Error(), Reason: musicsvc.ReasonNoGPU}})
+			return
+		}
 	}
 	if !h.containers.begin(name) {
 		api.WriteError(w, http.StatusConflict, api.CodeConflict, "the container is already starting")
@@ -186,7 +193,7 @@ func (h *Handler) handleEngineStop(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("engine")
 	eng, ok := h.engineOf(name, false)
 	if !ok {
-		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("no such engine %q: use %s, %s, %s, %s or %s", name, engineHeartMuLa, engineDiffRhythm2, engineCLAP, engineVideoVision, engineLipsync))
+		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("no such engine %q: use %s", name, engineNames))
 		return
 	}
 	if h.ws.UsesGenerator(name) {
@@ -222,6 +229,9 @@ func (h *Handler) overlay(engine string, a *musicsvc.Availability) {
 // containerPreflight refuses to queue a run of music whose generator runs as a service that is stopped: the run
 // would fail at its first song. An address of another machine saved in Settings counts as running.
 func (h *Handler) containerPreflight(cfg *config.Config) *launchError {
+	if le := h.chatboxPreflight(cfg); le != nil {
+		return le
+	}
 	if cfg == nil || cfg.Output.Mode != config.ModeMusic || !cfg.Defaults.Music.UsesService() {
 		return nil
 	}

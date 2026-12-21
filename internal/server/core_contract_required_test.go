@@ -17,6 +17,7 @@ import (
 	"gopkg.in/yaml.v3"
 
 	"veritmo/internal/music/clap"
+	"veritmo/internal/music/director"
 	"veritmo/internal/music/hyperframes"
 	"veritmo/internal/music/motionref"
 	"veritmo/internal/music/musicmotion"
@@ -27,6 +28,7 @@ import (
 	"veritmo/internal/server/assistant"
 	"veritmo/internal/server/music"
 	"veritmo/internal/server/workspace"
+	"veritmo/internal/story"
 	"veritmo/internal/video/videoedit"
 )
 
@@ -52,6 +54,17 @@ type monitoringTools struct {
 
 var structCases = []structCase{
 	{schema: "ProjectSummary", value: projectSummary{}},
+	{schema: "StoryInput", value: story.Input{}},
+	{schema: "StoryLook", value: director.Look{}},
+	{schema: "StoryCastMember", value: director.CastMember{}},
+	{schema: "StoryCostume", value: story.Costume{}},
+	{schema: "StoryTreatment", value: story.Treatment{}},
+	{schema: "StoryLine", value: story.Line{}},
+	{schema: "StoryBeat", value: story.Beat{}},
+	{schema: "StoryPlan", value: story.Plan{}},
+	{schema: "StoryVoice", value: story.Voice{}},
+	{schema: "StoryPrompts", value: director.Prompts{}},
+	{schema: "StoryScore", value: story.Score{}, allOptional: true},
 	{schema: "VideoEditRequest", value: videoEditRequest{}},
 	{schema: "VideoEdit", value: videoEditView{}},
 	{schema: "VideoEditResult", value: videoEditResult{}},

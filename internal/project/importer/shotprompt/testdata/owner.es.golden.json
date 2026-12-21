@@ -1,0 +1,140 @@
+{
+  "duration": 30,
+  "framing": "Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre.",
+  "lighting": "Fondo de estudio gris oscuro neutro, ligeramente desenfocado. Una sola luz principal grande y suave desde la izquierda de cámara, relleno tenue desde la derecha y una leve luz de contorno que separa el cabello del fondo. Textura natural de la piel con poros visibles, sin retoques. Gradación de color naturalista y sobria, con saturación de baja a moderada.",
+  "audio": "Una voz masculina de director de casting, fuera de cámara, da cada instrucción. La voz tiene una textura de radio de baja fidelidad: frecuencias medias limitadas, estática leve y compresión ligera, como la de un altavoz de comunicación en un estudio. La voz de la actriz es limpia, cercana al micrófono, con sonido ambiente natural. Sin música.",
+  "blocks": [
+    {
+      "start": 0,
+      "end": 7.5,
+      "events": [
+        {
+          "at": 0,
+          "kind": "offscreen",
+          "text": "Primera emoción: orgullo",
+          "description": "Voz de radio fuera de cámara"
+        },
+        {
+          "at": 1,
+          "kind": "action",
+          "text": "Ella reacciona a la instrucción y expresa orgullo."
+        },
+        {
+          "at": 4,
+          "kind": "subject",
+          "text": "It was you.",
+          "description": "Ella dice",
+          "written": "Fuiste tú"
+        },
+        {
+          "at": 5,
+          "kind": "action",
+          "text": "Vuelve a una expresión neutral, de escucha."
+        }
+      ]
+    },
+    {
+      "start": 7.5,
+      "end": 15,
+      "events": [
+        {
+          "at": 7.5,
+          "kind": "offscreen",
+          "text": "Culpa",
+          "description": "Voz de radio fuera de cámara"
+        },
+        {
+          "at": 8.5,
+          "kind": "action",
+          "text": "Ella expresa culpa."
+        },
+        {
+          "at": 11,
+          "kind": "subject",
+          "text": "It was you.",
+          "description": "Ella dice",
+          "written": "Fuiste tú"
+        },
+        {
+          "at": 12,
+          "kind": "action",
+          "text": "Vuelve a una expresión neutral, de escucha."
+        }
+      ]
+    },
+    {
+      "start": 15,
+      "end": 22.5,
+      "events": [
+        {
+          "at": 15,
+          "kind": "offscreen",
+          "text": "Alivio",
+          "description": "Voz de radio fuera de cámara"
+        },
+        {
+          "at": 16,
+          "kind": "action",
+          "text": "Ella expresa alivio."
+        },
+        {
+          "at": 18.5,
+          "kind": "subject",
+          "text": "It was you.",
+          "description": "Ella dice",
+          "written": "Fuiste tú"
+        },
+        {
+          "at": 19.5,
+          "kind": "action",
+          "text": "Vuelve a una expresión neutral, de escucha."
+        }
+      ]
+    },
+    {
+      "start": 22.5,
+      "end": 30,
+      "events": [
+        {
+          "at": 22.5,
+          "kind": "offscreen",
+          "text": "Sospecha",
+          "description": "Voz de radio fuera de cámara"
+        },
+        {
+          "at": 23.5,
+          "kind": "action",
+          "text": "Ella expresa sospecha."
+        },
+        {
+          "at": 26,
+          "kind": "subject",
+          "text": "It was you.",
+          "description": "Ella dice",
+          "written": "Fuiste tú"
+        },
+        {
+          "at": 27,
+          "kind": "action",
+          "text": "Vuelve a una expresión neutral, de escucha, hasta el final de la toma."
+        }
+      ]
+    }
+  ],
+  "acting_rules": "Su frase siempre es exactamente «It was you.», en inglés, con sincronización labial precisa.",
+  "restrictions": [
+    "NO mover la cámara ni hacer cortes",
+    "NO usar expresiones exageradas o teatrales",
+    "NO llorar con lágrimas que caen",
+    "NO cambiar el cabello, el maquillaje, los aretes ni la ropa entre emociones",
+    "NO transformar el rostro ni alterar la identidad",
+    "NO cambiar la iluminación",
+    "NO incluir texto en pantalla ni subtítulos",
+    "NO incluir música de fondo",
+    "NO agregar diálogos aparte de «It was you.»"
+  ],
+  "warnings": [
+    "the subject is empty: describe it or give a picture of the person",
+    "the sequence says «Fuiste tú» (4 times) and the acting rules say the line is always «It was you.»: the rules win"
+  ]
+}

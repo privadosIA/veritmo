@@ -73,7 +73,7 @@ func TestRouting_DefaultsAndTheCapInTheAnswer(t *testing.T) {
 	isolateSettings(t)
 	s, _ := newProjectsServer(t)
 	b := getRouting(t, s)
-	if b.MaxCalls != 60 || len(b.Routing) != 5 {
+	if b.MaxCalls != 60 || len(b.Routing) != len(settings.Tasks) {
 		t.Fatalf("%+v", b)
 	}
 	for _, task := range settings.Tasks {

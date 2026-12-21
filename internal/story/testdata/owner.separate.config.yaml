@@ -1,0 +1,182 @@
+project: casting
+output_file: ""
+output:
+    mode: video
+    file: ""
+    contact_sheet: false
+defaults:
+    model: ""
+    voice: ""
+    resolution: 768x416
+    sampler: ""
+    steps: 0
+    fps: 24
+    subject_prompt: ""
+    negative_prompt: mover la cámara ni hacer cortes, usar expresiones exageradas o teatrales, llorar con lágrimas que caen, cambiar el cabello, el maquillaje, los aretes ni la ropa entre emociones, transformar el rostro ni alterar la identidad, cambiar la iluminación, incluir texto en pantalla ni subtítulos, incluir música de fondo, agregar diálogos aparte de «It was you.»
+    lora_model_dir: ""
+    retouch:
+        model_set:
+            diffusion_model: ""
+            vae: ""
+            edit: true
+        resolution: 1024x560
+    animate:
+        engine: ltx-2.3
+        model_audio: true
+        model_audio_speech: true
+scenes:
+    - id: s01
+      prompt: 'Redraw this person in this scene: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Fondo de estudio gris oscuro neutro, ligeramente desenfocado. Una sola luz principal grande y suave desde la izquierda de cámara, relleno tenue desde la derecha y una leve luz de contorno que separa el cabello del fondo. Textura natural de la piel con poros visibles, sin retoques. Gradación de color naturalista y sobria, con saturación de baja a moderada. Keep exactly the same face, hair, build and clothes as in the picture, with a calm neutral expression and the mouth closed.'
+      negative_prompt: ""
+      seed: 4242
+      tts_text: ""
+      speed: 1
+      offscreen_lines:
+        - text: 'Primera emoción: orgullo'
+          voice: chatbox:radio
+          at: 0
+          effect: radio
+      variants: null
+      lora: ""
+      silence_seconds: 4.041666666666667
+      motion: null
+      look: null
+      animate: true
+      motion_prompt: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Ella reacciona a la instrucción y expresa orgullo. The face keeps the same features all along.
+      end_from: s02
+      retouch: subject.png
+      animation:
+        frames: 97
+    - id: s02
+      prompt: 'Redraw this person in this scene: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Fondo de estudio gris oscuro neutro, ligeramente desenfocado. Una sola luz principal grande y suave desde la izquierda de cámara, relleno tenue desde la derecha y una leve luz de contorno que separa el cabello del fondo. Textura natural de la piel con poros visibles, sin retoques. Gradación de color naturalista y sobria, con saturación de baja a moderada. Keep exactly the same face, hair, build and clothes as in the picture, with a calm neutral expression and the mouth closed.'
+      negative_prompt: ""
+      seed: 4242
+      tts_text: ""
+      speed: 1
+      variants: null
+      lora: ""
+      silence_seconds: 3.7083333333333335
+      motion: null
+      look: null
+      animate: true
+      motion_prompt: 'Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. The person says clearly, in English: "It was you.". Then Vuelve a una expresión neutral, de escucha. The face keeps the same features all along.'
+      end_from: s03
+      retouch: subject.png
+      animation:
+        frames: 89
+    - id: s03
+      prompt: 'Redraw this person in this scene: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Fondo de estudio gris oscuro neutro, ligeramente desenfocado. Una sola luz principal grande y suave desde la izquierda de cámara, relleno tenue desde la derecha y una leve luz de contorno que separa el cabello del fondo. Textura natural de la piel con poros visibles, sin retoques. Gradación de color naturalista y sobria, con saturación de baja a moderada. Keep exactly the same face, hair, build and clothes as in the picture, with a calm neutral expression and the mouth closed.'
+      negative_prompt: ""
+      seed: 4242
+      tts_text: ""
+      speed: 1
+      offscreen_lines:
+        - text: Culpa
+          voice: chatbox:radio
+          at: 0
+          effect: radio
+      variants: null
+      lora: ""
+      silence_seconds: 5.041666666666667
+      motion: null
+      look: null
+      animate: true
+      motion_prompt: 'Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Ella expresa culpa. Then The person says clearly, in English: "It was you.". Then Vuelve a una expresión neutral, de escucha. The face keeps the same features all along.'
+      end_from: s04
+      retouch: subject.png
+      animation:
+        frames: 121
+    - id: s04
+      prompt: 'Redraw this person in this scene: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Fondo de estudio gris oscuro neutro, ligeramente desenfocado. Una sola luz principal grande y suave desde la izquierda de cámara, relleno tenue desde la derecha y una leve luz de contorno que separa el cabello del fondo. Textura natural de la piel con poros visibles, sin retoques. Gradación de color naturalista y sobria, con saturación de baja a moderada. Keep exactly the same face, hair, build and clothes as in the picture, with a calm neutral expression and the mouth closed.'
+      negative_prompt: ""
+      seed: 4242
+      tts_text: ""
+      speed: 1
+      variants: null
+      lora: ""
+      silence_seconds: 2.7083333333333335
+      motion: null
+      look: null
+      animate: true
+      motion_prompt: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. The face keeps the same features all along.
+      end_from: s05
+      retouch: subject.png
+      animation:
+        frames: 65
+    - id: s05
+      prompt: 'Redraw this person in this scene: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Fondo de estudio gris oscuro neutro, ligeramente desenfocado. Una sola luz principal grande y suave desde la izquierda de cámara, relleno tenue desde la derecha y una leve luz de contorno que separa el cabello del fondo. Textura natural de la piel con poros visibles, sin retoques. Gradación de color naturalista y sobria, con saturación de baja a moderada. Keep exactly the same face, hair, build and clothes as in the picture, with a calm neutral expression and the mouth closed.'
+      negative_prompt: ""
+      seed: 4242
+      tts_text: ""
+      speed: 1
+      offscreen_lines:
+        - text: Alivio
+          voice: chatbox:radio
+          at: 0
+          effect: radio
+      variants: null
+      lora: ""
+      silence_seconds: 5.041666666666667
+      motion: null
+      look: null
+      animate: true
+      motion_prompt: 'Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Ella expresa alivio. Then The person says clearly, in English: "It was you.". Then Vuelve a una expresión neutral, de escucha. The face keeps the same features all along.'
+      end_from: s06
+      retouch: subject.png
+      animation:
+        frames: 121
+    - id: s06
+      prompt: 'Redraw this person in this scene: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Fondo de estudio gris oscuro neutro, ligeramente desenfocado. Una sola luz principal grande y suave desde la izquierda de cámara, relleno tenue desde la derecha y una leve luz de contorno que separa el cabello del fondo. Textura natural de la piel con poros visibles, sin retoques. Gradación de color naturalista y sobria, con saturación de baja a moderada. Keep exactly the same face, hair, build and clothes as in the picture, with a calm neutral expression and the mouth closed.'
+      negative_prompt: ""
+      seed: 4242
+      tts_text: ""
+      speed: 1
+      variants: null
+      lora: ""
+      silence_seconds: 2.7083333333333335
+      motion: null
+      look: null
+      animate: true
+      motion_prompt: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. The face keeps the same features all along.
+      end_from: s07
+      retouch: subject.png
+      animation:
+        frames: 65
+    - id: s07
+      prompt: 'Redraw this person in this scene: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Fondo de estudio gris oscuro neutro, ligeramente desenfocado. Una sola luz principal grande y suave desde la izquierda de cámara, relleno tenue desde la derecha y una leve luz de contorno que separa el cabello del fondo. Textura natural de la piel con poros visibles, sin retoques. Gradación de color naturalista y sobria, con saturación de baja a moderada. Keep exactly the same face, hair, build and clothes as in the picture, with a calm neutral expression and the mouth closed.'
+      negative_prompt: ""
+      seed: 4242
+      tts_text: ""
+      speed: 1
+      offscreen_lines:
+        - text: Sospecha
+          voice: chatbox:radio
+          at: 0
+          effect: radio
+      variants: null
+      lora: ""
+      silence_seconds: 5.041666666666667
+      motion: null
+      look: null
+      animate: true
+      motion_prompt: 'Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Ella expresa sospecha. Then The person says clearly, in English: "It was you.". Then Vuelve a una expresión neutral, de escucha, hasta el final de la toma. The face keeps the same features all along.'
+      end_from: s08
+      retouch: subject.png
+      animation:
+        frames: 121
+    - id: s08
+      prompt: 'Redraw this person in this scene: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. Fondo de estudio gris oscuro neutro, ligeramente desenfocado. Una sola luz principal grande y suave desde la izquierda de cámara, relleno tenue desde la derecha y una leve luz de contorno que separa el cabello del fondo. Textura natural de la piel con poros visibles, sin retoques. Gradación de color naturalista y sobria, con saturación de baja a moderada. Keep exactly the same face, hair, build and clothes as in the picture, with a calm neutral expression and the mouth closed.'
+      negative_prompt: ""
+      seed: 4242
+      tts_text: ""
+      speed: 1
+      variants: null
+      lora: ""
+      silence_seconds: 2.7083333333333335
+      motion: null
+      look: null
+      animate: true
+      motion_prompt: Primer plano fijo, solo el rostro, desde la barbilla hasta la parte superior de la frente, con los ojos en el tercio superior. A la altura de los ojos, de frente, ligeramente fuera del eje (inclinación de 3/4 de unos pocos grados). Equivalente a un lente de 85 mm en formato completo, poca profundidad de campo, ojos enfocados con nitidez. Cámara fija, sin movimiento, sin zoom, sin reencuadre. The face keeps the same features all along.
+      retouch: subject.png
+      animation:
+        frames: 65

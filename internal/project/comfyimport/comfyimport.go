@@ -67,6 +67,11 @@ const (
 	RoleInitImage  = "init_image"
 	RoleFirstFrame = "first_frame"
 	RoleLastFrame  = "last_frame"
+	// RoleInputVideo is a video the workflow loads (Video Helper Suite) and RoleInputPictures a folder of frames; RoleReference is a picture an IP-Adapter
+	// takes as the reference.
+	RoleInputVideo    = "input_video"
+	RoleInputPictures = "input_pictures"
+	RoleReference     = "reference"
 )
 
 // Result is what a graph says, in Veritmo's terms.
@@ -86,6 +91,10 @@ type Result struct {
 	Inputs []InputRef `json:"inputs"`
 	// Report is what was not translated, by node class and title, and the notes about what was read in a different way.
 	Report []string `json:"report"`
+	// Entries is the report read as data: each part, what it was and what the result lacks (see Classify).
+	Entries []ReportEntry `json:"entries,omitempty"`
+	// Unknown counts the node classes, settings and extensions that were not translated; it is what the person can save and send (see recipeimport.Untranslated).
+	Unknown []Unknown `json:"unknown,omitempty"`
 	// Differs is true when something was left out: the scene will not give the same result.
 	Differs bool `json:"differs"`
 }
@@ -98,6 +107,15 @@ type ModelRef struct {
 	File string `json:"file"`
 	// Folder is the ComfyUI models folder the loader implies ("checkpoints", "loras", ...).
 	Folder string `json:"folder,omitempty"`
+	// SHA256, AutoV2 (the first 10 hex characters of the SHA-256, as A1111 shows it) and ShortHash (another prefix of 8 to 63 characters) are the hashes the
+	// file gave for the model, and CivitaiVersionID the Civitai version it names: they find the model when its name differs from the installed file's.
+	SHA256           string `json:"sha256,omitempty"`
+	AutoV2           string `json:"autov2,omitempty"`
+	ShortHash        string `json:"short_hash,omitempty"`
+	CivitaiVersionID int64  `json:"civitai_version_id,omitempty"`
+	// Matched says how the model was found among the installed files when its name was not theirs ("sha256", "autov2" or "short_hash"); File is then the
+	// installed file's name.
+	Matched string `json:"matched,omitempty"`
 }
 
 // InputRef is a picture the graph loads (LoadImage). The file is not in the workflow: the caller asks for it.
@@ -116,6 +134,17 @@ func Translate(graph []byte) (res *Result, err error) {
 			res, err = nil, fmt.Errorf("comfyimport: internal error: %v", r)
 		}
 	}()
+	var notes []string
+	if IsEditorFormat(graph) {
+		// The editor format is converted to the API graph first, so that a workflow opens exactly as its API export would.
+		if graph, notes, err = ConvertEditor(graph); err != nil {
+			return nil, err
+		}
+		if string(graph) == "{}" {
+			// Nodes that are only plumbing, or none at all: there is nothing to read, and that is said, not refused.
+			return &Result{Kind: KindPicture, Models: []ModelRef{}, Inputs: []InputRef{}, Report: append(notes, "the workflow has no node that makes anything Veritmo can read"), Differs: true}, nil
+		}
+	}
 	g, err := parseGraph(graph)
 	if err != nil {
 		return nil, err
@@ -124,6 +153,9 @@ func Translate(graph []byte) (res *Result, err error) {
 		g:    g,
 		seen: map[string]bool{},
 		res:  &Result{Kind: KindPicture, Models: []ModelRef{}, Inputs: []InputRef{}, Report: []string{}},
+	}
+	for _, n := range notes {
+		t.left("%s", n)
 	}
 	t.run()
 	t.finish()

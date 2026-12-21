@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"gopkg.in/yaml.v3"
@@ -37,8 +38,10 @@ func (h *Handler) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 		OutputMode config.OutputMode `json:"output_mode"`
 		// Descriptions are the files of the 3D scenes the entries name with a Blender line, by name.
 		Descriptions map[string]json.RawMessage `json:"descriptions"`
+		// Pictures are the files the entries name with Image, Edit from or Refresh lines, by name, in base64.
+		Pictures map[string]string `json:"pictures"`
 	}
-	if !api.DecodeJSONLimited(w, r, &req, api.MaxImportBody) {
+	if !api.DecodeJSONLimited(w, r, &req, api.MaxImportBody+maxImportPicturesBody) {
 		return
 	}
 	if strings.TrimSpace(req.Content) == "" {
@@ -58,6 +61,11 @@ func (h *Handler) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 		descriptions[name] = raw
 	}
 	if err := checkImportShape(descriptions); err != nil {
+		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, err.Error())
+		return
+	}
+	pictures, err := decodeImportPictures(req.Pictures)
+	if err != nil {
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, err.Error())
 		return
 	}
@@ -86,6 +94,7 @@ func (h *Handler) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 		Project:        req.Project,
 		SilenceSeconds: req.SilenceSeconds,
 		Parts:          h.Parts(),
+		Animate:        h.importEngine(req.Mode, req.Content),
 	})
 	if err != nil {
 		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
@@ -105,11 +114,33 @@ func (h *Handler) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 
+	warnings := []string{}
+	if req.Mode == "" || req.Mode == "video" { // the scenes that edit a picture (a take) need the editing model of this machine
+		notes, err := h.host.CompleteRetouch(res.Config)
+		if err != nil {
+			warnings = append(warnings, err.Error())
+		}
+		warnings = append(warnings, notes...)
+		missing, unused := importPictureProblems(res.Config, pictures)
+		for _, name := range missing {
+			warnings = append(warnings, fmt.Sprintf("a scene starts from the picture %s, which is not in pictures: the confirmation refuses it", name))
+		}
+		for _, name := range unused {
+			warnings = append(warnings, fmt.Sprintf("the picture %s is not named by any scene (Image, Edit from or Refresh line): it is kept in the sources", name))
+		}
+	}
 	out := h.fillImportPlaceholders(res.EmitYAML())
 	if req.OutputMode == config.ModeImages {
 		out = bytes.Replace(out, []byte("\n  mode: video\n"), []byte("\n  mode: images\n"), 1)
 	}
-	warnings := []string{}
+	if req.Mode != "music" && req.Mode != "models3d" {
+		var notes []string
+		out, notes, err = h.completeImportAnimation(res.Config, out)
+		if err != nil {
+			warnings = append(warnings, err.Error())
+		}
+		warnings = append(warnings, notes...)
+	}
 	if req.Mode == "models3d" {
 		for _, rep := range res.Reports {
 			if rep.Rejected == "" {
@@ -143,6 +174,19 @@ func (h *Handler) handleImportPreview(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+// importEngine is the animation engine of this machine, for the entries of a video dataset that say how long their clip lasts (`Duration:`) and name no engine
+// of their own: a clip is whole frames of its engine. nil when the dataset has no such line or no engine fits (the mapping then measures with the default one).
+func (h *Handler) importEngine(mode, content string) *config.Animate {
+	if (mode != "" && mode != "video") || !strings.Contains(strings.ToLower(content), "duration") {
+		return nil
+	}
+	probe := &config.Config{Scenes: []config.Scene{{ID: "probe", Animate: true}}}
+	if _, err := h.host.CompleteAnimation(probe); err != nil || probe.Defaults.Animate == nil {
+		return nil
+	}
+	return probe.Defaults.Animate
+}
+
 // fillImportPlaceholders turns the generator's commented placeholders
 // into working values the server actually knows: output.file and the
 // standard defaults are uncommented, and model/voice are filled from the
@@ -162,6 +206,51 @@ func (h *Handler) fillImportPlaceholders(y []byte) []byte {
 	return []byte(out)
 }
 
+// commentedAnimate is the block the importer leaves for the scenes that animate: the example of an engine that is not necessarily installed.
+var commentedAnimate = regexp.MustCompile(`(?m)^  # animate:.*\n(?:  #   .*\n)*`)
+
+// completeImportAnimation writes defaults.animate of the YAML of a dataset with animated scenes with the engine of this machine, in place of the commented example,
+// and answers a note for each field it wrote. With no engine that fits it leaves the YAML as it is and says what to install.
+func (h *Handler) completeImportAnimation(cfg *config.Config, y []byte) ([]byte, []string, error) {
+	if !commentedAnimate.Match(y) {
+		return y, nil, nil
+	}
+	notes, err := h.host.CompleteAnimation(cfg)
+	if err != nil {
+		return y, nil, err
+	}
+	if cfg.Defaults.Animate == nil {
+		return y, nil, nil
+	}
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(map[string]any{"animate": cfg.Defaults.Animate}); err != nil {
+		return y, nil, err
+	}
+	block := buf.Bytes()
+	var b strings.Builder
+	for _, line := range strings.Split(strings.TrimRight(string(block), "\n"), "\n") {
+		b.WriteString("  " + line + "\n")
+	}
+	replacement := b.String()
+	return commentedAnimate.ReplaceAllLiteral(y, []byte(replacement)), notes, nil
+}
+
+// withAnimationHint is the text of a refusal of the confirmation. The refusal of animated scenes with no defaults.animate also says the engine to install,
+// when this machine has none, instead of leaving the person with the name of a field.
+func (h *Handler) withAnimationHint(err error) string {
+	msg := err.Error()
+	if !strings.Contains(msg, "animate: true but defaults.animate is not set") {
+		return msg
+	}
+	probe := &config.Config{Scenes: []config.Scene{{ID: "probe", Animate: true}}}
+	if _, werr := h.host.CompleteAnimation(probe); werr != nil {
+		return msg + " (" + werr.Error() + ")"
+	}
+	return msg
+}
+
 // POST /api/import/confirm  {"id": "...", "yaml": "..."}
 func (h *Handler) handleImportConfirm(w http.ResponseWriter, r *http.Request) {
 	var req struct {
@@ -172,8 +261,22 @@ func (h *Handler) handleImportConfirm(w http.ResponseWriter, r *http.Request) {
 		// Descriptions are the files of the 3D scenes the YAML names with blender.build, by name; they are written to the
 		// project's sources before it is validated.
 		Descriptions map[string]json.RawMessage `json:"descriptions"`
+		// Client is who makes the project (config.ValidClient), written as its `client:`; nothing when absent.
+		Client *string `json:"client"`
+		// Pictures are the files the scenes start from (image, retouch, refresh), by name, in base64; they are written to the project's sources before it is
+		// validated.
+		Pictures map[string]string `json:"pictures"`
 	}
-	if !api.DecodeJSONLimited(w, r, &req, api.MaxConfigBody+maxImportDescriptionBytes) {
+	if !api.DecodeJSONLimited(w, r, &req, api.MaxConfigBody+maxImportDescriptionBytes+maxImportPicturesBody) {
+		return
+	}
+	pictures, err := decodeImportPictures(req.Pictures)
+	if err != nil {
+		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, err.Error())
+		return
+	}
+	if req.Client != nil && !config.ValidClient(*req.Client) {
+		api.Refuse(w, "client %q is not a client name: use %s, one to 32 lowercase letters, digits or hyphens", *req.Client, config.ClientPatternText)
 		return
 	}
 	if !api.ProjectIDPattern.MatchString(req.ID) {
@@ -196,9 +299,17 @@ func (h *Handler) handleImportConfirm(w http.ResponseWriter, r *http.Request) {
 		}
 		req.YAML = string(y)
 	}
+	if req.Client != nil {
+		y, err := withClient([]byte(req.YAML), *req.Client)
+		if err != nil {
+			api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
+			return
+		}
+		req.YAML = string(y)
+	}
 	cfg, err := config.LoadBytes([]byte(req.YAML))
 	if err != nil {
-		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
+		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, h.withAnimationHint(err))
 		return
 	}
 	if h.host.RefuseAdultConfig(w, cfg.Adult) {
@@ -244,9 +355,14 @@ func (h *Handler) handleImportConfirm(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if err := h.storeImportPictures(req.ID, pictures); err != nil {
+		_ = h.removeProjectFiles(req.ID)
+		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+		return
+	}
 	if err := h.validateInDir(cfg, h.ProjectDir(req.ID)); err != nil {
 		_ = h.removeProjectFiles(req.ID)
-		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
+		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, h.withAnimationHint(err))
 		return
 	}
 	api.WriteJSON(w, http.StatusCreated, map[string]string{"id": req.ID})

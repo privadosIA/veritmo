@@ -1026,6 +1026,7 @@
   {
     "id": "voice-en-us-ljspeech-medium",
     "kind": "voice",
+    "gender": "female",
     "name": "Piper en_US ljspeech (medium)",
     "description": "Narración en inglés de EE. UU., voz femenina de calidad media entrenada con LJ Speech (dominio público). Es la que instala get-piper.sh. Solo se usa en modo vídeo.",
     "starter": true,
@@ -1069,6 +1070,7 @@
   {
     "id": "voice-en-us-amy-medium",
     "kind": "voice",
+    "gender": "female",
     "name": "Piper en_US amy (medium)",
     "description": "Narración en inglés de EE. UU., voz femenina de calidad media. Solo se usa en modo vídeo.",
     "size_bytes": 63205000,
@@ -1134,6 +1136,7 @@
   {
     "id": "voice-es-ar-daniela-high",
     "kind": "voice",
+    "gender": "female",
     "name": "Piper es_AR daniela (high)",
     "description": "Narración en español de Argentina, voz femenina, calidad alta (más pesada y lenta que las medium). Solo se usa en modo vídeo.",
     "size_bytes": 114199011,
@@ -1156,6 +1159,7 @@
   {
     "id": "voice-es-mx-ald-medium",
     "kind": "voice",
+    "gender": "male",
     "name": "Piper es_MX ald (medium)",
     "description": "Narración en español de México, voz masculina, calidad media. Solo se usa en modo vídeo.",
     "size_bytes": 63201294,
@@ -1406,5 +1410,184 @@
     "commercial_note": "Depth Anything V2 Small es Apache-2.0 sin condiciones (las versiones Base, Large y Giant son no comerciales y no se usan). U²-Net es Apache-2.0 y estos pesos los publica rembg (MIT), pero el modelo de personas se entrenó con el Supervisely Person Dataset, de uso no comercial; si esa licencia alcanza a los pesos no está resuelto, así que su uso comercial no está confirmado. Componente a sustituir: el modelo de personas se cambiará por uno con licencia limpia (docs/MODEL_WATCHLIST.md).",
     "commercial_note_en": "Depth Anything V2 Small is Apache-2.0 with no conditions (the Base, Large and Giant versions are non-commercial and are not used). U²-Net is Apache-2.0 and these weights are published by rembg (MIT), but the person model was trained on the Supervisely Person Dataset, which is non-commercial; whether that licence reaches the weights is unresolved, so its commercial use is not confirmed. A component to replace: the person model will be swapped for one with a clean licence (docs/MODEL_WATCHLIST.md).",
     "license": "Apache-2.0"
+  },
+  {
+    "id": "music-ace-music-flash-q8",
+    "kind": "ace-music",
+    "family": "ace-music",
+    "name": "ACE Music V1 Flash (Q8, recomendado)",
+    "name_en": "ACE Music V1 Flash (Q8, recommended)",
+    "description": "Canciones con letra o instrumentales de hasta 10 minutos, con voz, en cualquier idioma, a partir de una descripción y, si quieres, tu letra; también versiones (covers) de una grabación y continuar una toma. Funciona con audio.cpp (audiocpp_cli y audiocpp_server, que instala scripts/build-audiocpp.sh) y es un solo archivo GGUF autocontenido (modelo de lenguaje, difusión, codificadores y decodificador). Q8_0 es el paquete recomendado: conserva la letra completa. Medido en una RTX 4070 y una RTX 5060 Ti: una canción de 90 s tarda unos 37-43 s y el pico es de 8,3 GB de VRAM (cabe en 12 GB). Licencia comunitaria de ACE Music: léela antes de aceptar; ofrecerlo como servicio de música a otras personas necesita una licencia aparte.",
+    "description_en": "Songs with lyrics or instrumentals of up to 10 minutes, with vocals, in many languages, from a description and, if you want, your lyrics; also covers of a recording and continuing a take. It runs on audio.cpp (audiocpp_cli and audiocpp_server, built by scripts/build-audiocpp.sh) and is one self-contained GGUF file (language model, diffusion model, encoders and decoder). Q8_0 is the recommended package: it keeps the lyrics whole. Measured on an RTX 4070 and an RTX 5060 Ti: a 90 s song takes about 37-43 s and peaks at 8.3 GB of VRAM (it fits 12 GB). ACE Music community licence: read it before accepting; offering it as a music service to other people needs a separate licence.",
+    "size_bytes": 6772988896,
+    "files": [
+      {
+        "name": "ace-music-v1-flash-q8_0.gguf",
+        "role": "model",
+        "url": "https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF/resolve/61ee69f3f79198fad2618a53cb94059f6c5697f7/ace-music-v1-flash-q8_0.gguf",
+        "size": 6772988896,
+        "sha256": "3b4269826d5229b4a7dfa0dabc31fed0a88217a99372372e7e0062f343fba2c6"
+      }
+    ],
+    "commercial": "conditions",
+    "license": "ACE Music v1 Flash Community License Agreement",
+    "commercial_note": "Gratis también para uso comercial hasta 500.000 USD de ingresos anuales (después, avisar a ACE Music y pedir su licencia por escrito). Ofrecerlo a otras personas como servicio de generación de música (una API, o una web o app hecha sobre todo para crear música) exige siempre una licencia escrita de ACE Music. Hay que mostrar «ACE Music» enlazado a https://acemusic.ai en lo que uses con él, y no se puede usar el modelo ni sus resultados para entrenar otro modelo de IA.",
+    "commercial_note_en": "Free to use commercially until yearly revenue passes US$500,000 (then tell ACE Music and get its written licence). Offering it to other people as a music generation service (an API, or a site or app built mainly to make music) always needs a written licence from ACE Music. You must show \"ACE Music\" linked to https://acemusic.ai in what you build with it, and may not use the model or its outputs to train another AI model.",
+    "licence_id": "ace-music-v1-flash-community",
+    "vram_mb": 8300
+  },
+  {
+    "id": "music-ace-music-flash-q4",
+    "kind": "ace-music",
+    "family": "ace-music",
+    "name": "ACE Music V1 Flash (Q4, más pequeño)",
+    "name_en": "ACE Music V1 Flash (Q4, smaller)",
+    "description": "La misma ACE Music V1 Flash en Q4_0: 4,9 GB de descarga en vez de 6,8 GB. Pierde algo de letra (en una prueba del autor recupera seis de ocho versos frente a los ocho del Q8), así que úsalo solo si falta espacio. Aún sin medir aquí. Licencia comunitaria de ACE Music (ver el paquete Q8).",
+    "description_en": "The same ACE Music V1 Flash in Q4_0: a 4.9 GB download instead of 6.8 GB. It loses some of the lyrics (in the author's test it recovers six of eight lines against all eight with Q8), so use it only when space is short. Not measured here yet. ACE Music community licence (see the Q8 package).",
+    "size_bytes": 4889680864,
+    "files": [
+      {
+        "name": "ace-music-v1-flash-q4_0.gguf",
+        "role": "model",
+        "url": "https://huggingface.co/audio-cpp/ACE-Music-V1-Flash-GGUF/resolve/61ee69f3f79198fad2618a53cb94059f6c5697f7/ace-music-v1-flash-q4_0.gguf",
+        "size": 4889680864,
+        "sha256": "f29daa96bcb624b4961ce24b92797cf33638bbb04cc28f921211d90a0b63a942"
+      }
+    ],
+    "commercial": "conditions",
+    "license": "ACE Music v1 Flash Community License Agreement",
+    "commercial_note": "Gratis también para uso comercial hasta 500.000 USD de ingresos anuales (después, avisar a ACE Music y pedir su licencia por escrito). Ofrecerlo a otras personas como servicio de generación de música (una API, o una web o app hecha sobre todo para crear música) exige siempre una licencia escrita de ACE Music. Hay que mostrar «ACE Music» enlazado a https://acemusic.ai en lo que uses con él, y no se puede usar el modelo ni sus resultados para entrenar otro modelo de IA.",
+    "commercial_note_en": "Free to use commercially until yearly revenue passes US$500,000 (then tell ACE Music and get its written licence). Offering it to other people as a music generation service (an API, or a site or app built mainly to make music) always needs a written licence from ACE Music. You must show \"ACE Music\" linked to https://acemusic.ai in what you build with it, and may not use the model or its outputs to train another AI model.",
+    "licence_id": "ace-music-v1-flash-community"
+  },
+  {
+    "id": "music-yue2-3b-q8",
+    "kind": "yue2",
+    "family": "yue2",
+    "name": "YuE2-3B (Q8, solo uso no comercial)",
+    "name_en": "YuE2-3B (Q8, non-commercial only)",
+    "description": "Canciones completas con voz a partir de un estilo y una letra con secciones ([Verse], [Chorus]), con la partitura ABC que el modelo compone antes del audio (se guarda junto a la canción). Funciona con audio.cpp. Incluye el modelo Q8, el VAE y los cuatro ficheros de configuración. Medido en una RTX 4070 y una RTX 5060 Ti: 15-20 s por una canción corta y unos 5 GB de VRAM. Los pesos son solo para uso no comercial (CC BY-NC 4.0).",
+    "description_en": "Full songs with vocals from a style and lyrics with sections ([Verse], [Chorus]), with the ABC score the model writes before the audio (kept beside the song). It runs on audio.cpp. It holds the Q8 model, the VAE and the four configuration files. Measured on an RTX 4070 and an RTX 5060 Ti: 15-20 s for a short song and about 5 GB of VRAM. The weights are for non-commercial use only (CC BY-NC 4.0).",
+    "size_bytes": 4531978293,
+    "files": [
+      {
+        "name": "yue2-3b-q8_0.gguf",
+        "role": "model",
+        "url": "https://huggingface.co/audio-cpp/Yue2-3B-GGUF/resolve/a27951ca5c137f25b14cdbd153a385d63e0a1a1b/yue2-3b-q8_0.gguf",
+        "size": 4264195616,
+        "sha256": "52be345b5155bf9ef0b2411e7df8d1d2b8e13b6d977a2f70c35612ec69b1f591"
+      },
+      {
+        "name": "yue2-vae-f16.gguf",
+        "role": "vae",
+        "url": "https://huggingface.co/audio-cpp/Yue2-3B-GGUF/resolve/a27951ca5c137f25b14cdbd153a385d63e0a1a1b/yue2-vae-f16.gguf",
+        "size": 265218656,
+        "sha256": "d4f4a05d8f291ae820cd1e43609da3fa91b56465810091a2b08c3350b751719d"
+      },
+      {
+        "name": "sidecars/yue2-model-config.json",
+        "role": "config",
+        "url": "https://huggingface.co/audio-cpp/Yue2-3B-GGUF/resolve/a27951ca5c137f25b14cdbd153a385d63e0a1a1b/sidecars/yue2-model-config.json",
+        "size": 959
+      },
+      {
+        "name": "sidecars/yue2-generation-config.json",
+        "role": "config",
+        "url": "https://huggingface.co/audio-cpp/Yue2-3B-GGUF/resolve/a27951ca5c137f25b14cdbd153a385d63e0a1a1b/sidecars/yue2-generation-config.json",
+        "size": 466
+      },
+      {
+        "name": "sidecars/yue2-qwen.tiktoken",
+        "role": "config",
+        "url": "https://huggingface.co/audio-cpp/Yue2-3B-GGUF/resolve/a27951ca5c137f25b14cdbd153a385d63e0a1a1b/sidecars/yue2-qwen.tiktoken",
+        "size": 2561218
+      },
+      {
+        "name": "sidecars/yue2-vae-config.json",
+        "role": "config",
+        "url": "https://huggingface.co/audio-cpp/Yue2-3B-GGUF/resolve/a27951ca5c137f25b14cdbd153a385d63e0a1a1b/sidecars/yue2-vae-config.json",
+        "size": 1378
+      }
+    ],
+    "commercial": "no",
+    "license": "CC BY-NC 4.0 (YuE2 weights)",
+    "commercial_note": "Los pesos de YuE2 son CC BY-NC 4.0: solo uso no comercial y con atribución. Sus autores dan aparte un permiso a creadores individuales para vender sus propias canciones; hay que pedírselo a ellos, Veritmo no lo concede.",
+    "commercial_note_en": "YuE2's weights are CC BY-NC 4.0: non-commercial use only, with attribution. Its authors give individual creators a separate permission to sell their own songs; you have to ask them for it, Veritmo does not grant it.",
+    "licence_id": "yue2-cc-by-nc",
+    "vram_mb": 5000
+  },
+  {
+    "id": "music-stable-audio-3-small-music",
+    "kind": "stable-audio",
+    "family": "stable-audio",
+    "name": "Stable Audio 3 small (música, Q8)",
+    "name_en": "Stable Audio 3 small (music, Q8)",
+    "description": "Instrumentales, bucles y texturas a partir de una descripción, de hasta 120 s, en un segundo o dos; también parte de un audio (init) o rellena un tramo (inpainting). Funciona con audio.cpp. 1,7 GB de descarga y unos 1,7 GB de VRAM (medido en una RTX 4070 y una RTX 5060 Ti).",
+    "description_en": "Instrumentals, loops and textures from a description, up to 120 s, in a second or two; it can also start from audio (init) or fill a range (inpainting). It runs on audio.cpp. A 1.7 GB download and about 1.7 GB of VRAM (measured on an RTX 4070 and an RTX 5060 Ti).",
+    "size_bytes": 1683576608,
+    "files": [
+      {
+        "name": "stable-audio-3-small-music-q8_0.gguf",
+        "role": "model",
+        "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/Stable-Audio-3-Small-Music-GGUF/stable-audio-3-small-music-q8_0.gguf",
+        "size": 1683576608,
+        "sha256": "a6d9176e11b857409b28cf5a69f4fefd8f3e61907b3b10d867f1f4c0a7eb9418"
+      }
+    ],
+    "commercial": "conditions",
+    "license": "Stability AI Community License",
+    "commercial_note": "Gratis para investigación y uso no comercial, y para uso comercial con menos de 1 M USD de ingresos anuales si te registras en Stability AI; por encima, licencia de Stability AI. Hay que mostrar «Powered by Stability AI». El codificador de texto (Gemma) tiene sus propios términos.",
+    "commercial_note_en": "Free for research and non-commercial use, and for commercial use under US$1M of yearly revenue if you register with Stability AI; above that, a licence from Stability AI. You must show \"Powered by Stability AI\". The text encoder (Gemma) has its own terms.",
+    "licence_id": "stability-community",
+    "vram_mb": 1700
+  },
+  {
+    "id": "music-stable-audio-3-small-sfx",
+    "kind": "stable-audio",
+    "family": "stable-audio",
+    "name": "Stable Audio 3 small (efectos de sonido, Q8)",
+    "name_en": "Stable Audio 3 small (sound effects, Q8)",
+    "description": "Efectos de sonido cortos (pasos sobre grava, lluvia en una ventana) a partir de una descripción, en un segundo. Funciona con audio.cpp. 1,7 GB de descarga y unos 1,7 GB de VRAM.",
+    "description_en": "Short sound effects (footsteps on gravel, rain on a window) from a description, in about a second. It runs on audio.cpp. A 1.7 GB download and about 1.7 GB of VRAM.",
+    "size_bytes": 1683576512,
+    "files": [
+      {
+        "name": "stable-audio-3-small-sfx-q8_0.gguf",
+        "role": "model",
+        "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/Stable-Audio-3-Small-SFX-GGUF/stable-audio-3-small-sfx-q8_0.gguf",
+        "size": 1683576512,
+        "sha256": "bfe435d2c5841868a7025433929ee250e51e491be369a279f341221539c71841"
+      }
+    ],
+    "commercial": "conditions",
+    "license": "Stability AI Community License",
+    "commercial_note": "Gratis para investigación y uso no comercial, y para uso comercial con menos de 1 M USD de ingresos anuales si te registras en Stability AI; por encima, licencia de Stability AI. Hay que mostrar «Powered by Stability AI». El codificador de texto (Gemma) tiene sus propios términos.",
+    "commercial_note_en": "Free for research and non-commercial use, and for commercial use under US$1M of yearly revenue if you register with Stability AI; above that, a licence from Stability AI. You must show \"Powered by Stability AI\". The text encoder (Gemma) has its own terms.",
+    "licence_id": "stability-community",
+    "vram_mb": 1700
+  },
+  {
+    "id": "music-stable-audio-3-medium",
+    "kind": "stable-audio",
+    "family": "stable-audio",
+    "name": "Stable Audio 3 medium (música, Q8)",
+    "name_en": "Stable Audio 3 medium (music, Q8)",
+    "description": "La versión grande de Stable Audio 3 para música: piezas de hasta 380 s con más calidad que la small. Funciona con audio.cpp. 3,6 GB de descarga; aún sin medir aquí.",
+    "description_en": "The large Stable Audio 3 for music: pieces of up to 380 s with more quality than the small one. It runs on audio.cpp. A 3.6 GB download; not measured here yet.",
+    "size_bytes": 3582601408,
+    "files": [
+      {
+        "name": "stable-audio-3-medium-q8_0.gguf",
+        "role": "model",
+        "url": "https://huggingface.co/audio-cpp/audio.cpp-gguf/resolve/6cfb9fb92f11caa4c99665eff95f9ed44daad818/Stable-Audio-3-Medium-GGUF/stable-audio-3-medium-q8_0.gguf",
+        "size": 3582601408,
+        "sha256": "d239eba564bd049b6fc0b103ee51cf179dc1a836ac7904c0d50088c6d45018a3"
+      }
+    ],
+    "commercial": "conditions",
+    "license": "Stability AI Community License",
+    "commercial_note": "Gratis para investigación y uso no comercial, y para uso comercial con menos de 1 M USD de ingresos anuales si te registras en Stability AI; por encima, licencia de Stability AI. Hay que mostrar «Powered by Stability AI». El codificador de texto (Gemma) tiene sus propios términos.",
+    "commercial_note_en": "Free for research and non-commercial use, and for commercial use under US$1M of yearly revenue if you register with Stability AI; above that, a licence from Stability AI. You must show \"Powered by Stability AI\". The text encoder (Gemma) has its own terms.",
+    "licence_id": "stability-community"
   }
 ]

@@ -17,10 +17,7 @@ import (
 
 var (
 	// ErrNotWorkflow is a JSON file that is not a ComfyUI graph (a dataset, a scenes.yaml written as JSON, anything else). It is the answer 415.
-	ErrNotWorkflow = errors.New("this JSON file is not a ComfyUI workflow: Veritmo opens a workflow saved with «Save (API format)» in ComfyUI, an object whose keys are node ids, each with a class_type and its inputs")
-	// ErrEditorWorkflow is a workflow in the editor format (`nodes` and `links`): it has the widgets by position, not by name, so it cannot be read. It is the
-	// answer 422.
-	ErrEditorWorkflow = errors.New("this is a ComfyUI workflow in the editor format (nodes and links), which Veritmo cannot read: save it again in ComfyUI with «Save (API format)» (enable «Dev mode options» in the settings if the menu does not show it) and open that file")
+	ErrNotWorkflow = errors.New("this JSON file is not a ComfyUI workflow: Veritmo opens a workflow saved from ComfyUI, either in the editor format (an object with `nodes` and `links`) or in the API format (an object whose keys are node ids, each with a class_type and its inputs)")
 )
 
 // readJSONText returns the text of a file that is JSON by its content (its first character, after a byte-order mark and blanks, is `{` or `[`), read up to
@@ -45,7 +42,7 @@ func readJSONText(path string) (text []byte, ok bool, err error) {
 
 // fromJSON builds the plan of a ComfyUI workflow written as JSON. The API graph is the object itself; a file that wraps it as {"prompt": graph} (with the
 // editor graph beside it as "workflow", as some tools save both) is read the same way, and the editor graph then only supplies the addresses of the models.
-func fromJSON(data []byte, lookup Lookup) (*Plan, error) {
+func fromJSON(data []byte, lookup Lookup, opts ...Option) (*Plan, error) {
 	if len(data) > comfyimport.MaxJSONBytes {
 		return nil, comfyimport.ErrTooLarge
 	}
@@ -54,7 +51,7 @@ func fromJSON(data []byte, lookup Lookup) (*Plan, error) {
 		return nil, ErrNotWorkflow
 	}
 	if isEditorFormat(top) {
-		return fromEditor(data, lookup)
+		return fromEditor(data, lookup, optionsOf(opts))
 	}
 	b := recipe.Blob{Comfy: string(data)}
 	if prompt, ok := top["prompt"]; ok && len(top) <= 2 {
@@ -62,14 +59,14 @@ func fromJSON(data []byte, lookup Lookup) (*Plan, error) {
 			b = recipe.Blob{Comfy: string(prompt), Workflow: string(wf)}
 		}
 	}
-	plan, err := FromBlob(b, lookup) // a nil lookup is handled there
+	plan, err := FromBlob(b, lookup, opts...) // a nil lookup is handled there
 	if errors.Is(err, comfyimport.ErrNotComfy) {
 		return nil, ErrNotWorkflow
 	}
 	return plan, err
 }
 
-// isEditorFormat tells the file ComfyUI's Save button writes: `nodes` and `links` are lists, and there is no node with a class_type at the top.
+// isEditorFormat tells the file ComfyUI's Save button writes: `nodes` and `links` are lists.
 func isEditorFormat(top map[string]json.RawMessage) bool {
 	nodes, hasNodes := top["nodes"]
 	links, hasLinks := top["links"]
@@ -81,41 +78,54 @@ func isList(raw json.RawMessage) bool {
 	return len(raw) > 0 && raw[0] == '['
 }
 
-// KindWorkflow is the kind of the plan of a workflow that cannot be made again (the editor format): it only lists the models the workflow names.
-const KindWorkflow = "workflow"
-
-// fromEditor is the plan of a workflow in the editor format. It cannot be translated (its widgets are by position and not by name), but the models it names
-// with an address (`properties.models`, also those of its subgraphs) are what the person can have downloaded: the plan lists them, with what this server has of
-// each, and says in `refused` why nothing is offered to make again. A workflow that names no model with an address has nothing to offer: ErrEditorWorkflow.
-func fromEditor(data []byte, lookup Lookup) (*Plan, error) {
-	urls := comfyimport.ModelURLs(data)
-	if len(urls) == 0 {
-		return nil, ErrEditorWorkflow
+// fromEditor is the plan of a workflow in the editor format: it is converted to the API graph (widgets named from the table of each node, links rebuilt,
+// subgraphs expanded) and opens exactly as its API export would. The models it names with an address (`properties.models`, also those of its subgraphs) are
+// added to the plan when the graph did not reach them, with their address, so that the person can have them downloaded.
+func fromEditor(data []byte, lookup Lookup, o options) (*Plan, error) {
+	p, err := fromComfy(recipe.Blob{Comfy: string(data), Workflow: string(data)}, lookupOrNone(lookup), o)
+	if err != nil {
+		if errors.Is(err, comfyimport.ErrNotComfy) {
+			return nil, ErrNotWorkflow
+		}
+		return nil, err
 	}
-	if lookup == nil {
-		lookup = func(string) Info { return Info{} }
+	lookup = lookupOrNone(lookup)
+	have := map[string]bool{}
+	for _, m := range p.Models {
+		have[m.File] = true
 	}
 	r := &recipe.Recipe{}
-	for _, u := range urls {
-		role := editorRole(u.Directory)
-		if role == comfyimport.RoleLoRA {
+	var extra []comfyimport.ModelURL
+	for _, u := range comfyimport.ModelURLs(data) {
+		if have[u.Name] {
+			continue
+		}
+		extra = append(extra, u)
+		if role := editorRole(u.Directory); role == comfyimport.RoleLoRA {
 			r.LoRAs = append(r.LoRAs, recipe.LoRA{File: u.Name})
 		} else {
 			r.Files = append(r.Files, recipe.File{File: u.Name, Role: role})
 		}
 	}
-	p := &Plan{Source: SourceComfyUI, Kind: KindWorkflow, Differs: true}
-	p.Models = modelsOf(r, lookup)
-	for i := range p.Models {
-		for _, u := range urls {
-			if u.Name == p.Models[i].File {
-				p.Models[i].URL = u.URL
+	for _, m := range modelsOf(r, lookup) {
+		for _, u := range extra {
+			if u.Name == m.File {
+				m.URL = u.URL
 			}
 		}
+		p.Models = append(p.Models, m)
 	}
-	p.Report = []string{"this workflow is in the editor format (nodes and links): Veritmo cannot read its settings from it, only the models it names"}
-	p.Refused = ErrEditorWorkflow.Error()
+	if reason := licenceRefusal(p.Models); reason != "" && p.Refused == "" {
+		p.Refused, p.Again = reason, ""
+	}
 	return p, nil
+}
+
+func lookupOrNone(lookup Lookup) Lookup {
+	if lookup == nil {
+		return func(string) Info { return Info{} }
+	}
+	return lookup
 }
 
 // editorRole is the role of a model from the folder ComfyUI keeps it in (the `directory` of the workflow's `models` list).

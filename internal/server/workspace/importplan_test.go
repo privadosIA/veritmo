@@ -194,7 +194,7 @@ func TestImportDrop_AFileWithTheRecordedHashIsAcceptedUnderTheRecipesName(t *tes
 	}
 }
 
-// A ComfyUI workflow in the editor format cannot be made again, but its models are offered to download, each under the licence of its model page: a permissive
+// A ComfyUI workflow in the editor format is converted and its models are offered to download, each under the licence of its model page: a permissive
 // licence is shown, any other is asked for before the download, a gated model needs the key, and what is downloaded is labelled as coming from ComfyUI.
 func TestImportInstall_AnEditorWorkflowOffersItsModelsUnderTheirLicences(t *testing.T) {
 	s := newTestServer(t)
@@ -221,8 +221,8 @@ func TestImportInstall_AnEditorWorkflowOffersItsModelsUnderTheirLicences(t *test
 		Again   string `json:"again"`
 	}
 	_ = json.Unmarshal(out.Body.Bytes(), &a)
-	if a.Kind != "workflow" || a.Refused == "" || a.Again != "" {
-		t.Fatalf("an editor workflow is listed, not made again: %s", out.Body)
+	if a.Refused != "" || a.Again == "" {
+		t.Fatalf("an editor workflow is converted and offered again with its models: %s", out.Body)
 	}
 	var open, closed, nameOf = "", "", ""
 	for _, it := range a.Install.Install {

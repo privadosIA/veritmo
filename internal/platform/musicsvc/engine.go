@@ -81,7 +81,14 @@ type Engine struct {
 }
 
 func (e *Engine) externalClient() *Client {
-	return NewClient(e.Spec.Name, e.External.Host, e.External.Token)
+	return e.client(e.External.Host, e.External.Token)
+}
+
+// client is a client of the service of this engine at an address, made as the engine's spec says.
+func (e *Engine) client(address, token string) *Client {
+	c := NewClient(e.Spec.Name, address, token)
+	c.ReadyOnAnswer = e.Spec.ReadyOnAnswer
+	return c
 }
 
 // local is the local service of this engine with its spec filled in.
@@ -166,7 +173,7 @@ func (e *Engine) localReady(ctx context.Context) error {
 			return unavailable(ReasonNoGPURuntime, "docker has no NVIDIA runtime: install the NVIDIA Container Toolkit so that %s can use the card", e.Spec.Name)
 		}
 	} else if !l.UsesServices() || !l.Services.Installed(e.Spec.Service) {
-		return unavailable(ReasonNoService, "the %s service is not installed: run scripts/get-services.sh", e.Spec.Name)
+		return unavailable(ReasonNoService, "the %s service is not installed: run %s", e.Spec.Name, e.Spec.BuildCommand())
 	}
 	if !l.UsesDocker() {
 		if err := l.Services.RuntimeFound(e.Spec.Service); err != nil {
@@ -178,6 +185,9 @@ func (e *Engine) localReady(ctx context.Context) error {
 			return unavailable(ReasonNoWeights, "the weights are not complete in %s (%d files missing): %s", e.Spec.WeightsDir, len(missing), e.Spec.WeightsHint)
 		}
 		return unavailable(ReasonNoWeights, "the weights are not complete in %s (%d files missing)", e.Spec.WeightsDir, len(missing))
+	}
+	if e.Spec.CPUOK {
+		return nil // it runs on the processor when no card has room
 	}
 	gpus, err := l.GPUs(ctx)
 	if err != nil {
@@ -210,7 +220,7 @@ func (e *Engine) Open(ctx context.Context) (*Client, error) {
 	}
 	l := e.local()
 	if port, ok := l.Running(ctx); ok {
-		c := NewClient(e.Spec.Name, fmt.Sprintf("127.0.0.1:%d", port), "")
+		c := e.client(fmt.Sprintf("127.0.0.1:%d", port), "")
 		if h, err := c.Health(ctx); err == nil && h.Ready {
 			return c, nil
 		}
@@ -219,11 +229,7 @@ func (e *Engine) Open(ctx context.Context) (*Client, error) {
 	if e.NoStart {
 		return nil, unavailable(ReasonNotRunning, "the %s service is not running: start it from the Environment screen", e.Spec.Name)
 	}
-	gpus, err := l.GPUs(ctx)
-	if err != nil {
-		return nil, unavailable(ReasonNoGPU, "no GPU can be read: %v", err)
-	}
-	gpu, err := PickGPU(e.Spec, gpus, e.PreferGPU)
+	gpu, err := e.chooseGPU(ctx, l)
 	if err != nil {
 		return nil, err
 	}
@@ -237,7 +243,7 @@ func (e *Engine) Open(ctx context.Context) (*Client, error) {
 		return nil, err
 	}
 	e.started = true
-	c := NewClient(e.Spec.Name, fmt.Sprintf("127.0.0.1:%d", port), "")
+	c := e.client(fmt.Sprintf("127.0.0.1:%d", port), "")
 	startTimeout, pollEvery := e.StartTimeout, e.PollEvery
 	if startTimeout <= 0 {
 		startTimeout = DefaultStartTimeout
@@ -276,4 +282,27 @@ func (e *Engine) Close() {
 		_ = l.Stop(ctx)
 		e.started = false
 	}
+}
+
+// CPUCard is the GPUInfo of a service that runs on the processor (Index -1): there was no card with room and the engine's spec says it can.
+var CPUCard = GPUInfo{Index: -1, Name: "CPU"}
+
+// chooseGPU is the card a service starts on: the one asked for or the one with most free memory; for an engine that can run on the processor
+// (Spec.CPUOK) a machine with no card, or none with room, gets CPUCard.
+func (e *Engine) chooseGPU(ctx context.Context, l Local) (GPUInfo, error) {
+	gpus, err := l.GPUs(ctx)
+	if err != nil {
+		if e.Spec.CPUOK {
+			return CPUCard, nil
+		}
+		return GPUInfo{}, unavailable(ReasonNoGPU, "no GPU can be read: %v", err)
+	}
+	gpu, err := PickGPU(e.Spec, gpus, e.PreferGPU)
+	if err != nil {
+		if e.Spec.CPUOK && e.PreferGPU == "" {
+			return CPUCard, nil
+		}
+		return GPUInfo{}, err
+	}
+	return gpu, nil
 }

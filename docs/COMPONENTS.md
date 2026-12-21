@@ -17,6 +17,8 @@ file at that revision. See also [THIRD_PARTY.md](../THIRD_PARTY.md) for the mode
 | ↳ sdcpp-webui (frontend of the `sd` server, not used by Veritmo) | `8e7c115` | MIT | [LICENSE](https://github.com/leejet/sdcpp-webui/blob/8e7c11505925c0dbf9aaea56a3a5058b8690d66b/LICENSE) | not built |
 | acestep.cpp (`ace-lm`, `ace-synth`, `ace-server`) | `d881ad2` (`ACESTEP_REF` of `scripts/build-acestep.sh`) | MIT | [LICENSE](https://github.com/ServeurpersoCom/acestep.cpp/blob/d881ad2c080bac65cc73cb3bbcc831f79462b98b/LICENSE) | yes |
 | ↳ ggml (fork of `ServeurpersoCom`) | `2eddaf9` | MIT | [LICENSE](https://github.com/ServeurpersoCom/ggml/blob/2eddaf94a8cdbbf1c30017d28313cd661a9da543/LICENSE) | yes, inside the engine |
+| audio.cpp (`audiocpp_cli`, `audiocpp_server`; only the ACE Music, YuE2 and Stable Audio 3 families) | `7c0253d` (`AUDIOCPP_REF` of `scripts/build-audiocpp.sh`) | Apache-2.0 | [LICENSE](https://github.com/0xShug0/audio.cpp/blob/7c0253d24a754f77484c2930a1b84e2e1435d3e8/LICENSE) | yes, optional |
+| ↳ its vendored code (ggml, cJSON, cpp-httplib, libyaml, lz4, sentencepiece, utf8proc) | in the tree of `7c0253d` | MIT, BSD and Apache-2.0 | `external/*/LICENSE` of that commit | yes, inside the engine; each licence is in the archive under `LICENSES/` |
 | whisper.cpp (`whisper-cli`, with its own `ggml/`) | `231638a` (`WHISPER_CPP_REV` of `scripts/get-whisper.sh`) | MIT | [LICENSE](https://github.com/ggml-org/whisper.cpp/blob/231638a0717b7822784297e5980965ffcec05810/LICENSE) | yes |
 | demucs.cpp (`demucs`) | `4edae49` (`DEMUCS_CPP_REV` of `scripts/get-demucs.sh`) | MIT | [LICENSE](https://github.com/sevagh/demucs.cpp/blob/4edae497a114de1ccb17ac9b4a2b8fc0144714d7/LICENSE) | yes |
 | ↳ Eigen (header-only, compiled in) | `dd8c71e` | MPL-2.0 | [COPYING.MPL2](https://gitlab.com/libeigen/eigen/-/blob/dd8c71e62852b2fe429edb6682ac91fd1c578a26/COPYING.MPL2) | yes, inside `demucs`; the archive carries the notice and points to Eigen's source |
@@ -37,8 +39,10 @@ archive without it.
 A CUDA build needs the CUDA runtime and cuBLAS at run time. NVIDIA's [CUDA Toolkit EULA](https://docs.nvidia.com/cuda/eula/index.html),
 Attachment A ("The following CUDA Toolkit files may be distributed with applications developed by you"), allows distributing, as the
 published list says: the **CUDA Runtime** (`cudart.dll`, `libcudart.so`) and the **CUDA BLAS library** (`cublas.dll`, `cublasLt.dll`,
-`libcublas.so`, `libcublasLt.so`), including the variants with the version in the file name (`cudart64_12.dll`, `cublas64_12.dll`). Those
-are the only NVIDIA libraries a components archive may hold; the guard refuses any other. They go with the EULA text under `LICENSES/`,
+`libcublas.so`, `libcublasLt.so`), including the variants with the version in the file name (`cudart64_12.dll`, `cublas64_12.dll`). The same list
+has the **CUDA FFT library** (`cufft.dll`, `libcufft.so`): `audio.cpp` links it (its CUDA inverse-STFT path, `CUDA::cufft`), so only the `audiocpp` CUDA
+archives carry it (`libcufft.so.11`, `cufft64_11.dll`, about 280 MB) and `sd` and `acestep.cpp` do not; the CUDA build of a Linux runner needs
+`libcufft-dev` to compile it. Those are the only NVIDIA libraries a components archive may hold; the guard refuses any other. They go with the EULA text under `LICENSES/`,
 and the user only needs the NVIDIA driver. The EULA has further conditions (among them: the files are distributed unmodified and as part of
 an application that adds functionality of its own); they were not interpreted here, so the owner reads them before the first publish.
 
@@ -105,13 +109,14 @@ is uploaded. Every archive has a `LICENSES/` folder with the licence text of eac
 |---|---|---|
 | `sd` | `cuda`, `vulkan`, `cpu` on Linux and Windows; `metal` on macOS | the program (`sd`, `sd.exe`); a `cuda` build adds the CUDA runtime and cuBLAS (see above) and the EULA text |
 | `acestep` | `cuda`, `vulkan`, `cpu` on Linux and Windows; `metal` on macOS | `ace-lm`, `ace-synth`, `ace-server` and the folder `acestep/` with the programs and their ggml libraries |
+| `audiocpp` | `cuda`, `vulkan`, `cpu` on Linux and Windows; `metal` on macOS | `audiocpp_cli`, `audiocpp_server` and the folder `audiocpp/` with the programs and their libraries; optional, never part of an install unless asked for. The models are not inside (they are catalog entries) |
 | `whisper-cli` | `cpu` on the three systems (macOS uses Metal by itself, with its shader inside) | the program |
 | `demucs` | `cpu` on the three systems | the program (on macOS with `libomp` linked in, so it needs no Homebrew) |
 | `heartmula`, `diffrhythm2`, `lionclap`, `triposr` | `managed` | the service, self-contained (it starts through its own executable and needs no .NET installed) and, to run on a GPU or the CPU, the libtorch of its backend, which the installer fetches from NuGet |
 
 **Which variant a choice takes.** `veritmo setup` picks the variant of `sd` and of the music engine from the device the person chose (see [INSTALL.md](INSTALL.md#choosing-where-the-engines-run-optional)):
 
-| Choice | `sd`, `acestep` | libtorch of the PyTorch services |
+| Choice | `sd`, `acestep`, `audiocpp` | libtorch of the PyTorch services |
 |---|---|---|
 | Automatic, or the card with its own backend | the card's backend: `cuda` (NVIDIA), `vulkan` (AMD, Intel), `metal` (Apple) | `cuda` on NVIDIA, `cpu` otherwise |
 | A card with Vulkan (not Apple's, with a loader) | `vulkan` | the card's own: `cuda` stays `cuda` |
@@ -160,7 +165,7 @@ digest: `openssl dgst -sha512 -binary <file>.nupkg | openssl base64 -A`.
 ## Build it yourself
 
 The archives are a convenience, unsigned for now, not the only way: every component can be built from this repository with the scripts the
-workflow runs (`.github/workflows/components.yml`). Each script clones its project at the revision it pins (`SD_REF`, `ACESTEP_REF`,
+workflow runs (`.github/workflows/components.yml`). Each script clones its project at the revision it pins (`SD_REF`, `ACESTEP_REF`, `AUDIOCPP_REF`,
 `WHISPER_CPP_REV`, `DEMUCS_CPP_REV`), so you get the same source the release was built from.
 
 **What each system needs**
@@ -184,6 +189,7 @@ BACKEND=metal  bash scripts/build-sd.sh                                   # macO
 BACKEND=cpu    bash scripts/build-sd.sh                                   # no GPU: very slow
 
 BACKEND=cuda|vulkan|metal|cpu bash scripts/build-acestep.sh               # the music engine: the same variable (CUDA_ARCHS too)
+BACKEND=cuda|vulkan|metal|cpu bash scripts/build-audiocpp.sh              # ACE Music, YuE2 and Stable Audio 3 (about 4 minutes on 20 cores)
 
 bash scripts/get-whisper.sh --build-only                                  # whisper-cli, no model (--build also downloads it)
 bash scripts/get-demucs.sh --build-only                                   # demucs, no weights (--build also downloads them)

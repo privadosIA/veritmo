@@ -31,6 +31,7 @@ import (
 	"veritmo/internal/music/transcribe"
 	"veritmo/internal/project/config"
 	"veritmo/internal/server/api"
+	"veritmo/internal/server/workspace"
 	"veritmo/internal/video/lipsync"
 	mmrender "veritmo/internal/video/render"
 )
@@ -995,18 +996,22 @@ func (h *Handler) handleMusicMotionRender(w http.ResponseWriter, r *http.Request
 }
 
 // DELETE /api/music-motion/pieces/{id}
+//
+// A project with the name of a piece (`api-mm-…`) that lost its record is deleted too, with its files, its run history and what may be left of its rows:
+// it cannot be read as a piece, and `DELETE /api/projects/{id}` sends it here because of its name.
 func (h *Handler) handleMusicMotionDelete(w http.ResponseWriter, r *http.Request) {
-	info, ok := h.pieceFromPath(w, r)
-	if !ok {
+	id := r.PathValue("id")
+	if _, ok := h.readPiece(id); !ok && !h.ws.OrphanManaged(id, piecePrefix, workspace.KindMusicMotion) {
+		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("piece %q not found", id))
 		return
 	}
-	h.proposals.cancel(info.ID)
-	if lerr := h.ws.RemoveManaged(info.ID); lerr != nil {
+	h.proposals.cancel(id)
+	if lerr := h.ws.RemoveManaged(id); lerr != nil {
 		api.WriteError(w, lerr.Status, lerr.Code, lerr.Msg)
 		return
 	}
-	h.deletePieceRows(info.ID) // its rows and the scenes written for it go together
-	h.deleteScenesOf(info.ID)  // and the drafts of those scenes
+	h.deletePieceRows(id) // its rows and the scenes written for it go together
+	h.deleteScenesOf(id)  // and the drafts of those scenes
 	w.WriteHeader(http.StatusNoContent)
 }
 

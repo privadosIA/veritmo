@@ -138,11 +138,13 @@ type Blob struct {
 	Comfy string
 	// Workflow is the editor graph ComfyUI keeps next to its API graph ("workflow"): it can list the addresses its models can be had at.
 	Workflow string
+	// Invoke and InvokeGraph are what InvokeAI writes in its pictures (`invokeai_metadata` and `invokeai_graph`, both JSON).
+	Invoke, InvokeGraph string
 }
 
 // Empty reports whether the file carried none of the layers.
 func (b Blob) Empty() bool {
-	return b.Parameters == "" && b.Dataset == "" && b.Recipe == "" && b.Comfy == ""
+	return b.Parameters == "" && b.Dataset == "" && b.Recipe == "" && b.Comfy == "" && b.Invoke == ""
 }
 
 // Texts is the blob as the keys it is written under; empty layers are left out.

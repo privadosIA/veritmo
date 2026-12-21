@@ -28,6 +28,8 @@ type musicEnv struct {
 	failSD *bool
 	// peak is what the fake ffmpeg measures as the peak of a finished song (default -3 dBFS).
 	peak *string
+	// failSynth makes the fake synthesis fail for a request whose caption contains it (empty: never).
+	failSynth *string
 }
 
 // newMusicEnv builds a project directory with stub model files and a fake
@@ -43,6 +45,7 @@ func newMusicEnv(t *testing.T) *musicEnv {
 	}
 	fr := runner.NewFakeRunner()
 	failSD := new(bool)
+	failSynth := new(string)
 	peak := new(string)
 	*peak = "-3.0"
 	fr.SetHandler(func(inv runner.Invocation) runner.ScriptedResult {
@@ -60,6 +63,24 @@ func newMusicEnv(t *testing.T) *musicEnv {
 				return runner.ScriptedResult{Stdout: []byte("lavfi.astats.Overall.Peak_level=" + *peak + "\nlavfi.silence_start=4\nlavfi.silence_end=12\n")}
 			}
 			os.WriteFile(filepath.Join(inv.Dir, inv.Args[len(inv.Args)-1]), []byte("MIX:"+strings.Join(inv.Args, " ")), 0o644)
+			return runner.ScriptedResult{}
+		}
+		if inv.Name == "audiocpp_cli" { // the audio.cpp generators: the song goes where --out says, the score of a planned song into --out-dir
+			flag := func(name string) string {
+				for i, a := range inv.Args {
+					if a == name && i+1 < len(inv.Args) {
+						return inv.Args[i+1]
+					}
+				}
+				return ""
+			}
+			if err := os.WriteFile(flag("--out"), bytes.Repeat([]byte("w"), 16000), 0o644); err != nil {
+				return runner.ScriptedResult{Err: err}
+			}
+			if dir := flag("--out-dir"); dir != "" {
+				os.MkdirAll(dir, 0o755)
+				os.WriteFile(filepath.Join(dir, "score.abc"), []byte("X:1\nK:G\nGABc|"), 0o644)
+			}
 			return runner.ScriptedResult{}
 		}
 		if inv.Name == "sd" { // a cover: the picture goes where -o says
@@ -83,6 +104,9 @@ func newMusicEnv(t *testing.T) *musicEnv {
 			seed := int64(req["seed"].(float64))
 			os.WriteFile(filepath.Join(filepath.Dir(in), stem+"0.json"), []byte(enriched(seed, req["caption"].(string))), 0o644)
 		case "ace-synth":
+			if cap, _ := req["caption"].(string); *failSynth != "" && strings.Contains(cap, *failSynth) {
+				return runner.ScriptedResult{Err: fmt.Errorf("ace-synth: simulated failure")}
+			}
 			ext := "mp3"
 			if req["output_format"] == "wav16" {
 				ext = "wav"
@@ -91,7 +115,7 @@ func newMusicEnv(t *testing.T) *musicEnv {
 		}
 		return runner.ScriptedResult{}
 	})
-	return &musicEnv{dir: dir, fr: fr, failSD: failSD, peak: peak}
+	return &musicEnv{dir: dir, fr: fr, failSD: failSD, peak: peak, failSynth: failSynth}
 }
 
 // enriched is what the fake language model writes: the caption it was given

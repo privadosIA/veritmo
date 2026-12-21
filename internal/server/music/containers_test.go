@@ -30,6 +30,9 @@ func runFakeService(mode string) {
 	if mode == "silent" {
 		time.Sleep(time.Hour) // (select {} would end at once on macOS: the runtime sees no goroutine that could wake up)
 	}
+	if os.Getenv("CHATBOX_LISTEN") != "" { // the service of the Chatbox voices
+		runFakeChatbox()
+	}
 	port := ""
 	for _, name := range []string{"HEARTMULA_PORT", "DIFFRHYTHM2_PORT", "CLAP_PORT"} {
 		if v := os.Getenv(name); v != "" {

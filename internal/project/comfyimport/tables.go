@@ -43,7 +43,7 @@ var samplers = map[string]bool{
 var sigmaNodes = map[string]bool{
 	"BasicScheduler": true, "KarrasScheduler": true, "ExponentialScheduler": true, "PolyexponentialScheduler": true, "VPScheduler": true,
 	"SDTurboScheduler": true, "LTXVScheduler": true, "AlignYourStepsScheduler": true, "BetaSamplingScheduler": true, "LaplaceScheduler": true,
-	"GITSScheduler": true,
+	"GITSScheduler": true, "Flux2Scheduler": true, "ManualSigmas": true,
 }
 
 var sigmaSplitters = map[string]bool{"SplitSigmas": true, "FlipSigmas": true, "SplitSigmasDenoise": true}
@@ -70,6 +70,7 @@ type latentBase struct {
 var latentBases = map[string]latentBase{
 	"EmptyLatentImage":         {},
 	"EmptySD3LatentImage":      {},
+	"EmptyFlux2LatentImage":    {},
 	"EmptyHunyuanLatentVideo":  {video: true},
 	"EmptyLTXVLatentVideo":     {video: true, family: "ltx"},
 	"EmptyMochiLatentVideo":    {video: true},
@@ -99,10 +100,22 @@ var imageUpscales = map[string]bool{
 	"ImageScale": true, "ImageScaleBy": true, "ImageScaleToTotalPixels": true, "ImageUpscaleWithModel": true,
 }
 
+// videoLoaders load a video the person has (Video Helper Suite): it is asked for as the scene's input video. The value is the input that names the file.
+var videoLoaders = map[string]string{"LoadVideo": "file", "VHS_LoadVideo": "video", "VHS_LoadVideoPath": "video", "VHS_LoadVideoFFmpeg": "video", "VHS_LoadVideoFFmpegPath": "video"}
+
+// imageSetLoaders load a folder of pictures (Video Helper Suite): the frames are asked for as input pictures. The value is the input that names the folder.
+var imageSetLoaders = map[string]string{"VHS_LoadImages": "directory", "VHS_LoadImagesPath": "directory"}
+
+// ipAdapterLoaders are the IP-Adapter nodes that take a picture as reference: the picture is asked for and the effect is reported.
+var ipAdapterImage = map[string]string{
+	"IPAdapter": "image", "IPAdapterAdvanced": "image", "IPAdapterBatch": "image", "IPAdapterTiled": "image", "IPAdapterTiledBatch": "image",
+	"IPAdapterStyleComposition": "image", "IPAdapterFaceID": "image", "IPAdapterStyleCompositionBatch": "image",
+}
+
 // imagePassThrough are the nodes between a LoadImage and what uses it that only prepare the picture.
 var imagePassThrough = map[string]bool{
 	"ImageScale": true, "ImageScaleBy": true, "ImageScaleToTotalPixels": true, "ImageCrop": true, "LTXVPreprocess": true,
-	"ResizeImageMaskNode": true, "ResizeImagesByLongerEdge": true,
+	"ResizeImageMaskNode": true, "ResizeImagesByLongerEdge": true, "ImageResizeKJ": true, "ImageResizeKJv2": true, "GetVideoComponents": true,
 }
 
 // inplaceVideo are the nodes that put a picture into the first frames of a video latent that comes from an empty one (LTX 2.x image to video): the
@@ -117,7 +130,7 @@ var fpsKeys = map[string]string{
 // outputs are the nodes the graph is walked back from.
 var outputs = map[string]bool{
 	"SaveImage": true, "PreviewImage": true, "SaveAnimatedWEBP": true, "SaveAnimatedPNG": true, "SaveVideo": true, "SaveWEBM": true,
-	"VHS_VideoCombine": true, "SaveImageWebsocket": true,
+	"VHS_VideoCombine": true, "SaveImageWebsocket": true, "SaveImageAdvanced": true,
 }
 
 // videoNodes say, when the graph has them, that it makes a clip.
@@ -140,6 +153,14 @@ var plumbing = map[string]bool{
 	"SaveWEBM": true, "SaveAnimatedWEBP": true, "SaveAnimatedPNG": true, "VHS_VideoCombine": true,
 	"ConditioningZeroOut": true, "ConditioningSetTimestepRange": true,
 	"LTXVConditioning": true,
+	// Nodes that only show, save or describe something (the previews, the file savers and the video information of Video Helper Suite): they change
+	// no setting Veritmo has.
+	"PreviewAny": true, "ImageCompare": true, "MaskPreview": true, "SaveText": true, "SaveGLB": true, "Save3DAdvanced": true, "SaveAudioAdvanced": true,
+	"SaveSVGNode": true, "SaveImageAdvanced": true, "VHS_VideoInfo": true, "VHS_VideoInfoSource": true, "VHS_VideoInfoLoaded": true,
+	"SetNode": true, "GetNode": true,
+	// The audio side of LTX 2.x: the model makes its own soundtrack, which Veritmo's engine makes too.
+	"LTXVSeparateAVLatent": true, "LTXVConcatAVLatent": true, "LTXVAudioVAEDecode": true, "LTXVEmptyLatentAudio": true, "VAEDecodeAudio": true,
+	"LTXVCropGuides": true,
 }
 
 // coreUnsupported are core ComfyUI nodes that are not translated: the report calls them "node" and the others "custom node".
@@ -172,6 +193,12 @@ func init() {
 		known[c] = true
 	}
 	for c := range textEncoders {
+		known[c] = true
+	}
+	for c := range videoLoaders {
+		known[c] = true
+	}
+	for c := range imageSetLoaders {
 		known[c] = true
 	}
 	for c := range latentBases {

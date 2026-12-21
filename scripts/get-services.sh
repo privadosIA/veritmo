@@ -11,8 +11,10 @@
 #   musetalk    musetalk-service        (EXPERIMENTAL lip sync of the singer's shots, MuseTalk; poor quality, off unless asked for; needs ~11 GB of GPU, see docs/LIPSYNC.md)
 #   triposr     triposr-service         (3D model from one picture, TripoSR; the same HTTP contract as the docker/model3d container, which stays as the other backend)
 #   stable-fast-3d  stablefast3d-service (3D model from one picture, Stable Fast 3D; the same contract, the other engine of that container)
+#   chatbox     chatbox-service         (OPTIONAL voices cloned from a reference clip, Chatterbox and Qwen3-TTS, as a choice beside Piper; built only with --only chatbox; see docs/CHATBOX_VOICES.md)
 #
-#   bash scripts/get-services.sh                       # all of them but musetalk (only with --only musetalk), for an NVIDIA GPU
+#   bash scripts/get-services.sh                       # all of them but musetalk and chatbox (only with --only musetalk / --only chatbox), for an NVIDIA GPU
+#   VERITMO_CHATBOX_SRC=~/Proyectos/chatbox bash scripts/get-services.sh --only chatbox   # the Chatbox voices (its checkout; default: ../chatbox)
 #   bash scripts/get-services.sh --only lionclap       # one of them (or several: --only lionclap,videovision)
 #   bash scripts/get-services.sh --cpu                 # CPU build (no CUDA libraries)
 #   bash scripts/get-services.sh --no-share            # keep a separate copy of every library (see below)
@@ -118,7 +120,7 @@ licence_of() { case "$1" in stable-fast-3d) echo "stability-community" ;; esac; 
 # (cuDNN 9, CUDA 13, about 1.8 GB the first time, cached) beside it.
 props_of() {
     case "$1" in
-        musetalk) if [[ "${BACKEND}" == cpu ]]; then echo "-p:OrtProvider=cpu"; else echo "-p:OrtProvider=cuda"; fi ;;
+        musetalk|chatbox) if [[ "${BACKEND}" == cpu ]]; then echo "-p:OrtProvider=cpu"; else echo "-p:OrtProvider=cuda"; fi ;;
     esac
 }
 licence_message() { stability_licence_message "[get-services]"; }
@@ -143,7 +145,18 @@ SERVICES=(
     "musetalk|musetalk|src/MuseTalk.Service/MuseTalk.Service.csproj"
     "triposr|triposr|src/TripoSR.Service/TripoSR.Service.csproj"
     "stable-fast-3d|stable-fast-3d|src/StableFast3D.Service/StableFast3D.Service.csproj"
+    "chatbox|chatbox|src/Chatbox.Service/Chatbox.Service.csproj"
 )
+
+# where the repository of a service is: the ports are in dotnet/ (or VERITMO_SERVICES_SRC); Chatbox is a program of its own, in its own checkout
+# (VERITMO_CHATBOX_SRC, else the folder next to this repository)
+repo_dir() {
+    if [[ "$1" == chatbox ]]; then
+        if [[ -n "${VERITMO_CHATBOX_SRC:-}" ]]; then echo "${VERITMO_CHATBOX_SRC}"; else echo "${ROOT}/../chatbox"; fi
+    else
+        echo "${SRC}/$2"
+    fi
+}
 
 # --publish-dir: the services for a components release, self-contained and without libtorch.
 if [[ -n "${PUBLISH_DIR}" ]]; then
@@ -159,6 +172,7 @@ if [[ -n "${PUBLISH_DIR}" ]]; then
     for asked in ${ONLY//,/ }; do
         [[ "${asked}" == stable-fast-3d ]] && { echo "[get-services] ✗  stable-fast-3d is never published: its licence has conditions; it stays a local build." >&2; exit 2; }
         [[ "${asked}" == musetalk ]] && { echo "[get-services] ✗  musetalk is never published: it carries NVIDIA's CUDA runtime and its models are made by the user; it stays a local build." >&2; exit 2; }
+        [[ "${asked}" == chatbox ]] && { echo "[get-services] ✗  chatbox is never published: it carries NVIDIA's CUDA runtime and its models are fetched by the person; it stays a local build." >&2; exit 2; }
     done
     mkdir -p "${PUBLISH_DIR}"
     published=0
@@ -166,6 +180,7 @@ if [[ -n "${PUBLISH_DIR}" ]]; then
         IFS='|' read -r name repo project extra <<<"${entry}"
         [[ "${name}" == stable-fast-3d ]] && continue
         [[ "${name}" == musetalk ]] && continue # its CUDA runtime is NVIDIA's and is never published: it is a local build
+        [[ "${name}" == chatbox ]] && continue  # the same
         [[ -n "${ONLY}" && ",${ONLY}," != *",${name},"* ]] && continue
         csproj="${SRC}/${repo}/${project}"
         [[ -f "${csproj}" ]] || { echo "[get-services] ✗  ${name}: ${csproj} is not there" >&2; exit 1; }
@@ -219,6 +234,10 @@ for entry in "${SERVICES[@]}"; do
     IFS='|' read -r name repo project extra <<<"${entry}"
     [[ -n "${ONLY}" && ",${ONLY}," != *",${name},"* ]] && continue
     # the experimental lip sync is built only when asked for by name: it downloads 1.8 GB of NVIDIA's runtime and nobody should get it by default
+    if [[ -z "${ONLY}" && "${name}" == chatbox ]]; then
+        echo "[get-services] -  chatbox is skipped: it is optional and built only with --only chatbox (see docs/CHATBOX_VOICES.md)."
+        continue
+    fi
     if [[ -z "${ONLY}" && "${name}" == musetalk ]]; then
         echo "[get-services] -  musetalk is skipped: it is experimental and built only with --only musetalk (see docs/LIPSYNC.md)."
         continue
@@ -228,15 +247,19 @@ for entry in "${SERVICES[@]}"; do
         licence_message
         continue
     fi
-    csproj="${SRC}/${repo}/${project}"
+    csproj="$(repo_dir "${name}" "${repo}")/${project}"
     if [[ ! -f "${csproj}" ]]; then
-        echo "[get-services] ✗  ${name}: ${csproj} is not there (dotnet/ is incomplete; or set VERITMO_SERVICES_SRC)" >&2
+        if [[ "${name}" == chatbox ]]; then
+            echo "[get-services] ✗  chatbox: ${csproj} is not there (clone the Chatbox repository next to this one, or set VERITMO_CHATBOX_SRC to its folder)" >&2
+        else
+            echo "[get-services] ✗  ${name}: ${csproj} is not there (dotnet/ is incomplete; or set VERITMO_SERVICES_SRC)" >&2
+        fi
         exit 1
     fi
     echo "[get-services] Building ${name} (${BACKEND}${LOCAL_RID:+, self-contained ${LOCAL_RID}}) ..."
     dotnet publish "${csproj}" -c Release ${LOCAL_FLAGS[@]+"${LOCAL_FLAGS[@]}"} -p:TorchBackend="${BACKEND}" $(props_of "${name}") -o "${OUT}/${name}.new" --nologo -v q
     if [[ -n "${extra:-}" ]]; then
-        dotnet publish "${SRC}/${repo}/${extra}" -c Release ${LOCAL_FLAGS[@]+"${LOCAL_FLAGS[@]}"} -p:TorchBackend="${BACKEND}" -o "${OUT}/${name}.new" --nologo -v q
+        dotnet publish "$(repo_dir "${name}" "${repo}")/${extra}" -c Release ${LOCAL_FLAGS[@]+"${LOCAL_FLAGS[@]}"} -p:TorchBackend="${BACKEND}" -o "${OUT}/${name}.new" --nologo -v q
     fi
     rm -rf "${OUT}/${name}"
     mv "${OUT}/${name}.new" "${OUT}/${name}"
@@ -244,7 +267,7 @@ for entry in "${SERVICES[@]}"; do
     done_any=1
 done
 
-[[ "${done_any}" == 1 ]] || { echo "[get-services] nothing to build: '${ONLY}' names none of heartmula, diffrhythm2, lionclap, videovision, musetalk, triposr, stable-fast-3d" >&2; exit 2; }
+[[ "${done_any}" == 1 ]] || { echo "[get-services] nothing to build: '${ONLY}' names none of heartmula, diffrhythm2, lionclap, videovision, musetalk, triposr, stable-fast-3d, chatbox" >&2; exit 2; }
 [[ "${SHARE}" == 1 ]] && share_libraries
 case "${VERITMO_LANG:-${LC_ALL:-${LANG:-}}}" in
     es*) echo "[get-services] Hecho. Arráncalos desde la pantalla Entorno: son tímidos y no arrancan solos." ;;

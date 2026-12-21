@@ -51,11 +51,14 @@ type ProjectRow struct {
 	SongProject string `gorm:"size:191;index:idx_project_song,priority:1"`
 	SongTrack   string `gorm:"size:191;index:idx_project_song,priority:2"`
 	SongVariant int
-	Adult       *bool
-	SceneCount  int
-	TrackCount  int
-	Valid       bool
-	Error       store.Text
+	// HasStory says that the project has the story of a film (story/story.json in its folder): it is what makes the listings answer the kind `story`.
+	// It is derived from the folder (SyncStory), never written by a person, and a save of the definition leaves it as it is.
+	HasStory   bool `gorm:"index:idx_project_has_story"`
+	Adult      *bool
+	SceneCount int
+	TrackCount int
+	Valid      bool
+	Error      store.Text
 	// SizeBytes is what the disk held for the project when it was last measured; nil before the first measure.
 	SizeBytes *int64
 	// CacheBytes is what the cache of the project (cache/ and tmp/) took when it was last measured, with the size; nil before the first measure.
@@ -285,6 +288,44 @@ type projectSongColumns struct {
 }
 
 func (projectSongColumns) TableName() string { return "projects" }
+
+// projectHasStoryMigration adds the column that says that a project has a story (the reconcile at the start of the server fills it in for the ones that had one).
+func projectHasStoryMigration() *store.Migration {
+	return &store.Migration{
+		ID: "202612171000_projects_has_story",
+		Migrate: func(tx *gorm.DB) error {
+			m := tx.Migrator()
+			if !m.HasColumn(&projectHasStoryColumn{}, "HasStory") {
+				if err := m.AddColumn(&projectHasStoryColumn{}, "HasStory"); err != nil {
+					return err
+				}
+			}
+			if !m.HasIndex(&projectHasStoryColumn{}, "idx_project_has_story") {
+				return m.CreateIndex(&projectHasStoryColumn{}, "idx_project_has_story")
+			}
+			return nil
+		},
+		Rollback: func(tx *gorm.DB) error {
+			m := tx.Migrator()
+			if m.HasIndex(&projectHasStoryColumn{}, "idx_project_has_story") {
+				if err := m.DropIndex(&projectHasStoryColumn{}, "idx_project_has_story"); err != nil {
+					return err
+				}
+			}
+			if m.HasColumn(&projectHasStoryColumn{}, "HasStory") {
+				return m.DropColumn(&projectHasStoryColumn{}, "HasStory")
+			}
+			return nil
+		},
+	}
+}
+
+// projectHasStoryColumn is the column projectHasStoryMigration adds to the table of the projects.
+type projectHasStoryColumn struct {
+	HasStory bool `gorm:"index:idx_project_has_story"`
+}
+
+func (projectHasStoryColumn) TableName() string { return "projects" }
 
 // projectCacheBytesMigration adds the column that keeps the size of each project's cache (listed apart from its whole size).
 func projectCacheBytesMigration() *store.Migration {
@@ -579,6 +620,11 @@ func (p *projectStore) Restore(id string, n int) error {
 }
 
 // SetSize keeps the size measured for a project.
+// SetHasStory says whether the project has a story; a project that is not in the database is left alone.
+func (p *projectStore) SetHasStory(id string, has bool) error {
+	return p.db.DB.Model(&ProjectRow{}).Where("id = ? AND has_story <> ?", id, has).Update("has_story", has).Error
+}
+
 func (p *projectStore) SetSize(id string, bytes int64) error {
 	return p.db.DB.Model(&ProjectRow{}).Where("id = ?", id).Update("size_bytes", bytes).Error
 }
@@ -667,6 +713,8 @@ type ProjectFilter struct {
 	// SongProject, SongTrack and SongVariant keep only the projects made from that song; each one that is set narrows the list (a nil variant is any).
 	SongProject, SongTrack string
 	SongVariant            *int
+	// Kinds, when not empty, keeps only the projects of those kinds (`story` or a managed kind; ParseKinds checks them): a project of any of them.
+	Kinds []string
 	// HideAdult leaves out the projects marked for adults; OnlyReviewed keeps only the ones marked fine (the strict mode).
 	HideAdult, OnlyReviewed bool
 }
@@ -682,6 +730,26 @@ func (p *projectStore) List(f ProjectFilter, params store.ListParams) ([]Project
 		kinds = append(kinds, kindAnimation)
 	}
 	base = base.Where("kind IN ?", kinds)
+	if len(f.Kinds) > 0 {
+		var conds []string
+		var args []any
+		var managed []string
+		for _, k := range f.Kinds {
+			if k == string(KindStory) {
+				conds, args = append(conds, "(kind = ? AND has_story = ?)"), append(args, kindProject, true)
+			} else if k == string(KindVideoclip) {
+				// the kind of a project that has a story is story, whatever else it has
+				// has_story is NULL in the rows that were there when the column was added (no default), and NULL = false is never true
+				conds, args = append(conds, "(kind = ? AND (has_story IS NULL OR has_story = ?) AND song_project <> '')"), append(args, kindProject, false)
+			} else {
+				managed = append(managed, k)
+			}
+		}
+		if len(managed) > 0 {
+			conds, args = append(conds, "kind IN ?"), append(args, managed)
+		}
+		base = base.Where(strings.Join(conds, " OR "), args...)
+	}
 	if len(f.Clients) > 0 {
 		base = base.Where("client IN ?", f.Clients)
 	}

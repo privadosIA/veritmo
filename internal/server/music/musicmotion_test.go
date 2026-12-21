@@ -844,3 +844,47 @@ func TestTheCatalogListsHowManyPicturesAPartCarries(t *testing.T) {
 		t.Fatalf("a part with no pictures does not carry the field: %s", b)
 	}
 }
+
+// A piece that lost its record (the project is on disk with the reserved name) could be deleted by neither route: the project route sends it to this one by
+// its name, and this one did not know it.
+func TestMusicMotion_OneThatLostItsRecordCanStillBeDeleted(t *testing.T) {
+	s := mmServer(t)
+	v := newPiece(t, s, nil)
+	// its project (the folder and the row the project route reads) is made by the first render
+	base := "/api/music-motion/pieces/" + v.ID
+	if rec := doJSON(t, s.Handler(), http.MethodPost, base+"/render", nil); rec.Code != http.StatusAccepted {
+		t.Fatalf("render: %d %s", rec.Code, rec.Body)
+	}
+	for i := 0; i < 100; i++ {
+		var got PieceView
+		_ = json.Unmarshal(doJSON(t, s.Handler(), http.MethodGet, base, nil).Body.Bytes(), &got)
+		if got.State == "done" || got.State == "failed" {
+			break
+		}
+		waitABit()
+	}
+	if err := s.Workspace.Store().DB.Exec("DELETE FROM mm_pieces WHERE id = ?", v.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Workspace.Store().DB.Exec("DELETE FROM managed_records WHERE id = ?", v.ID).Error; err != nil {
+		t.Fatal(err)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodGet, "/api/music-motion/pieces/"+v.ID, nil); rec.Code != http.StatusNotFound {
+		t.Fatalf("get without a record: %d", rec.Code)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/projects/"+v.ID, nil); rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "DELETE /api/music-motion/pieces/{id}") {
+		t.Fatalf("the project route: %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/music-motion/pieces/"+v.ID, nil); rec.Code != http.StatusNoContent {
+		t.Fatalf("delete without a record: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := os.Stat(s.pieceDir(v.ID)); !os.IsNotExist(err) {
+		t.Errorf("the project is still on disk: %v", err)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/music-motion/pieces/"+v.ID, nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a second delete: %d", rec.Code)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/music-motion/pieces/api-mm-20260101-000000-000000", nil); rec.Code != http.StatusNotFound {
+		t.Errorf("a name that is not a project: %d", rec.Code)
+	}
+}

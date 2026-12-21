@@ -36,9 +36,61 @@
   "report": [
     "sampler \"uni_pc\" has no Veritmo equivalent: the default sampler is used",
     "scheduler \"normal\" is not applied: Veritmo has no scheduler setting",
-    "node ControlNetLoader (\"Load ControlNet Model\"): not translated, the result will differ",
-    "node ControlNetApplyAdvanced (\"Apply ControlNet\"): not translated, the result will differ",
+    "node ControlNetLoader (\"Load ControlNet Model\"): not translated, the ControlNet model is not used",
+    "node ControlNetApplyAdvanced (\"Apply ControlNet\"): not translated, the result will not follow the ControlNet guide picture",
     "custom node FilmGrainFoo (\"My title\"): not translated, the result will differ"
+  ],
+  "entries": [
+    {
+      "part": "sampler \"uni_pc\" has no Veritmo equivalent",
+      "effect": "the default sampler is used",
+      "kind": "untranslated"
+    },
+    {
+      "part": "scheduler \"normal\" is not applied",
+      "effect": "Veritmo has no scheduler setting",
+      "kind": "untranslated"
+    },
+    {
+      "part": "ControlNetLoader (\"Load ControlNet Model\")",
+      "what": "node",
+      "effect": "the ControlNet model is not used",
+      "kind": "untranslated"
+    },
+    {
+      "part": "ControlNetApplyAdvanced (\"Apply ControlNet\")",
+      "what": "node",
+      "effect": "the result will not follow the ControlNet guide picture",
+      "kind": "untranslated"
+    },
+    {
+      "part": "FilmGrainFoo (\"My title\")",
+      "what": "custom node",
+      "effect": "the result will differ",
+      "kind": "untranslated"
+    }
+  ],
+  "unknown": [
+    {
+      "kind": "node",
+      "name": "ControlNetApplyAdvanced",
+      "count": 1
+    },
+    {
+      "kind": "node",
+      "name": "ControlNetLoader",
+      "count": 1
+    },
+    {
+      "kind": "node",
+      "name": "FilmGrainFoo",
+      "count": 1
+    },
+    {
+      "kind": "sampler",
+      "name": "uni_pc",
+      "count": 1
+    }
   ],
   "differs": true
 }

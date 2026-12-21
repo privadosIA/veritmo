@@ -19,6 +19,8 @@ func ComponentOf(engine string) string {
 		return "acestep"
 	case e == "heartmula", e == "diffrhythm2":
 		return e
+	case e == "ace-music", e == "yue2", e == "stable-audio":
+		return "audiocpp"
 	case e == "triposr":
 		return "triposr"
 	}
@@ -29,7 +31,7 @@ func ComponentOf(engine string) string {
 func NeedsOf(p *Plan) []installplan.Need {
 	var out []installplan.Need
 	for _, m := range p.Models {
-		n := installplan.Need{File: m.File, Role: m.Role, SHA256: m.SHA256, URL: m.URL}
+		n := installplan.Need{File: m.File, Role: m.Role, SHA256: m.SHA256, URL: m.URL, AutoV2: m.AutoV2, ShortHash: m.ShortHash, CivitaiVersionID: m.CivitaiVersionID}
 		if m.Role == "lora" {
 			n.Kind = installplan.KindLoRA
 			if p.Base != "" && p.Base != m.File {
@@ -37,9 +39,6 @@ func NeedsOf(p *Plan) []installplan.Need {
 			}
 		}
 		out = append(out, n)
-	}
-	if p.Kind == KindWorkflow {
-		return out // a workflow that cannot be made again needs no program: only its models can be had
 	}
 	engine := p.Engine
 	if engine == "" && p.Source == SourceComfyUI {

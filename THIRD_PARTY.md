@@ -14,6 +14,7 @@ The licenses below are what each project declares in its repository (checked 202
 |---|---|---|
 | [stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp) (`sd`) | images, video, retouch | MIT |
 | [acestep.cpp](https://github.com/ServeurpersoCom/acestep.cpp) | songs with ACE-Step | MIT |
+| [audio.cpp](https://github.com/0xShug0/audio.cpp) (ShugoAI LLC; built from the commit `7c0253d`, only the ACE Music, YuE2 and Stable Audio 3 families; checked 2026-12-17) | songs with ACE Music V1 Flash and YuE2, instrumentals and sounds with Stable Audio 3 (optional) | Apache-2.0 (it vendors ggml, cJSON, cpp-httplib, libyaml, lz4, sentencepiece and utf8proc, all permissive; the weights of each model keep their own licence) |
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) | transcription | MIT |
 | [demucs.cpp](https://github.com/sevagh/demucs.cpp) (Sevag H; built from the commit `4edae49`) | separating the voice of a song to time its words (optional) | MIT |
 | [Piper](https://github.com/rhasspy/piper) + espeak-ng + ONNX Runtime | narration voices | Piper MIT (the repository is archived); ONNX Runtime MIT; **espeak-ng GPL-3.0** |

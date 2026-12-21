@@ -24,12 +24,14 @@ type fakeOllama struct {
 	modelSize int64
 	sizes     map[string]int64 // per-model size, overriding modelSize
 	answer    string
-	doneRsn   string
-	vram      int64 // size_vram reported by /api/ps
-	chatCode  int
-	chats     []map[string]any
-	unloads   int
-	paths     []string
+	// answers, when set, are the replies of the 1st, 2nd... chat (the last one repeats): a model that is wrong first and right later.
+	answers  []string
+	doneRsn  string
+	vram     int64 // size_vram reported by /api/ps
+	chatCode int
+	chats    []map[string]any
+	unloads  int
+	paths    []string
 	// others are models of other programs in /api/ps (name, size_vram, expires_at); unloaded are the names told to leave; evalCount and evalNs are what
 	// a chat answer says it measured.
 	others    []map[string]any
@@ -58,6 +60,10 @@ func (f *fakeOllama) handler() http.Handler {
 			var body map[string]any
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			f.chats = append(f.chats, body)
+			reply := f.answer
+			if n := len(f.answers); n > 0 {
+				reply = f.answers[min(len(f.chats)-1, n-1)]
+			}
 			if f.chatCode != 0 {
 				w.WriteHeader(f.chatCode)
 				_, _ = w.Write([]byte(`{"error":"boom"}`))
@@ -68,7 +74,7 @@ func (f *fakeOllama) handler() http.Handler {
 				rsn = "stop"
 			}
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"message": map[string]any{"role": "assistant", "content": f.answer}, "done_reason": rsn, "eval_count": f.evalCount, "eval_duration": f.evalNs})
+				"message": map[string]any{"role": "assistant", "content": reply}, "done_reason": rsn, "eval_count": f.evalCount, "eval_duration": f.evalNs})
 		case "/api/ps":
 			ours := map[string]any{"name": "qwen3:8b", "model": "qwen3:8b", "size": 6 << 30, "size_vram": f.vram, "expires_at": time.Now().Add(30 * time.Second).Format(time.RFC3339)}
 			_ = json.NewEncoder(w).Encode(map[string]any{"models": append([]map[string]any{ours}, f.others...)})

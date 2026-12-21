@@ -6,6 +6,7 @@ package workspace
 // per-scene cache status report (see specs/project-management).
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -22,6 +24,7 @@ import (
 
 	"veritmo/internal/music/music"
 	"veritmo/internal/platform/cache"
+	"veritmo/internal/platform/runner"
 	"veritmo/internal/platform/store"
 	"veritmo/internal/project/config"
 	"veritmo/internal/project/pipeline"
@@ -97,6 +100,17 @@ func (h *Handler) handleProjectsList(w http.ResponseWriter, r *http.Request) {
 	}
 	pf := ProjectFilter{IncludeManaged: filter.Include, IncludeAnimations: filter.All}
 	q := r.URL.Query()
+	kinds, err := parseKinds(q.Get("kind"))
+	if err != nil {
+		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, err.Error())
+		return
+	}
+	pf.Kinds = kinds
+	for _, k := range kinds {
+		if k != string(KindStory) && k != string(KindVideoclip) {
+			pf.IncludeManaged = true // a managed kind asked for by name is listed without `managed=include`
+		}
+	}
 	pf.SongProject, pf.SongTrack = q.Get("song_project"), q.Get("song_track")
 	if v := q.Get("song_variant"); v != "" {
 		n, err := strconv.Atoi(v)
@@ -124,9 +138,47 @@ func (h *Handler) handleProjectsList(w http.ResponseWriter, r *http.Request) {
 	api.WriteJSON(w, http.StatusOK, out)
 }
 
+// listedKinds are the values `kind` accepts on the listing of projects.
+var listedKinds = []string{string(KindStory), string(KindVideoclip), string(KindGeneration), string(KindImageEdit), string(KindVideoEdit), string(KindModelGeneration)}
+
+// parseKinds reads the comma list of `kind` (nothing for ""), without repeats; a value that is not one of listedKinds is an error naming the valid ones.
+func parseKinds(v string) ([]string, error) {
+	if v == "" {
+		return nil, nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, k := range strings.Split(v, ",") {
+		k = strings.TrimSpace(k)
+		if !slices.Contains(listedKinds, k) {
+			return nil, fmt.Errorf("kind %q is not accepted: use a comma list of %s", k, strings.Join(listedKinds, ", "))
+		}
+		if !seen[k] {
+			seen[k] = true
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+
+// kindOfRow is the kind a listing answers for a project: the managed kind its id says, `story` for an ordinary project that has a story, `videoclip` for one
+// made from a song, nothing otherwise.
+func kindOfRow(row ProjectRow) ManagedKind {
+	if k := managedKindOfID(row.ID); k != "" {
+		return k
+	}
+	if row.HasStory {
+		return KindStory
+	}
+	if row.SongProject != "" {
+		return KindVideoclip
+	}
+	return ""
+}
+
 // summaryOf is a project as the listing shows it.
 func summaryOf(row ProjectRow) ProjectSummary {
-	sum := ProjectSummary{ID: row.ID, Client: row.Client, Kind: managedKindOfID(row.ID), CacheBytes: row.CacheBytes}
+	sum := ProjectSummary{ID: row.ID, Client: row.Client, Kind: kindOfRow(row), CacheBytes: row.CacheBytes}
 	if !row.Valid {
 		sum.Invalid, sum.Error = true, string(row.Error)
 		return sum
@@ -426,11 +478,7 @@ func buildCacheReport(cfg *config.Config, dir string) (*CacheReport, error) {
 			sr.Phases["render"] = state(allCached)
 			sr.Phases["export"] = PhaseAlways
 		default: // video
-			audioHash := cache.AudioHash(cache.AudioParams{
-				Text:  scene.TTSText,
-				Speed: scene.Speed,
-				Voice: cfg.Defaults.Voice,
-			})
+			audioHash := pipeline.SceneAudioHash(cfg, scene)
 			var imageHash string
 			var ierr error
 			if scene.IsMotionGraphic() {
@@ -480,12 +528,18 @@ func musicTrackCacheReport(cfg *config.Config, track config.Track, manifest *cac
 	useLM := track.EffectiveUseLM()
 	n := track.EffectiveVariants()
 	composeHit, synthHit := true, true
+	// The source a task reads is only looked for here, never rendered: a mix that is not rendered yet is a miss.
+	prep, prepErr := pipeline.PrepareTask(context.Background(), runner.NewExecRunner(), cfg, dir, track, false)
+	if prepErr != nil {
+		synthHit = false
+	}
 	for i := 0; i < n; i++ {
 		seed := track.ResolvedSeed()
 		if seed != -1 {
 			seed += int64(i)
 		}
 		req := music.BuildRequest(cfg, track, seed)
+		prep.Apply(&req, track)
 		key := cache.VariantKey(track.ID, n, i)
 		composePath, _ := cache.MusicPaths(key, format)
 		var enriched []byte
@@ -507,7 +561,7 @@ func musicTrackCacheReport(cfg *config.Config, track config.Track, manifest *cac
 			synthHit = false
 			continue
 		}
-		sp, err := pipeline.SynthParamsOf(ws, m.AdaptersDir(), track, req, sreq, m.ResolvedSynth(), vae)
+		sp, err := pipeline.SynthParamsOf(ws, m.AdaptersDir(), track, req, sreq, m.ResolvedSynth(), vae, prep.Src)
 		if err != nil {
 			synthHit = false
 			continue

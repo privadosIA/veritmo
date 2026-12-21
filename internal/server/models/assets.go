@@ -72,6 +72,15 @@ var assetKinds = []AssetKind{
 		Note: "Used by the experimental lip-sync service (poor quality, off unless asked for). Made with scripts/export-lipsync-models.sh, not downloaded."},
 	{Kind: "diffrhythm2", Dir: filepath.Join("models", "music", "diffrhythm2"), Extensions: []string{".safetensors", ".json", ".bin"}, Units: true,
 		Note: "Used by the DiffRhythm2 music engine, which runs in a container."},
+	// The three music engines of audio.cpp (audiocpp_cli, audiocpp_server): each in a folder of its own under models/music, so acestep.cpp, which scans
+	// models/music/*.gguf by name, never sees them. ACE Music and Stable Audio 3 are one GGUF file per model; YuE2 is its two GGUF files and the four
+	// sidecar files the runtime reads from <folder>/sidecars/.
+	{Kind: "ace-music", Dir: filepath.Join("models", "music", "ace-music"), Extensions: []string{".gguf"},
+		Note: "Used by the ACE Music V1 Flash music engine (audio.cpp)."},
+	{Kind: "yue2", Dir: filepath.Join("models", "music", "yue2"), Extensions: []string{".gguf", ".json", ".tiktoken"}, Units: true,
+		Note: "Used by the YuE2 music engine (audio.cpp). Its weights are for non-commercial use only."},
+	{Kind: "stable-audio", Dir: filepath.Join("models", "music", "stable-audio"), Extensions: []string{".gguf"},
+		Note: "Used by the Stable Audio 3 engine (audio.cpp): music, loops and sound effects."},
 }
 
 // FindKind is the asset kind with that name.

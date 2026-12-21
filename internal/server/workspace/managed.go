@@ -57,6 +57,11 @@ const (
 	KindVideoEdit ManagedKind = "video_edit"
 	// KindModelGeneration is a project made by the 3D model generation API (a model from a prompt or a picture).
 	KindModelGeneration ManagedKind = "model_generation"
+	// KindStory is an ordinary project that has the story of a film: it is derived from its folder, never made by an API.
+	KindStory ManagedKind = "story"
+	// KindVideoclip is an ordinary project made from a song (it has a `song_source`): derived from its definition, never made by an API. A project that also
+	// has a story is a story.
+	KindVideoclip ManagedKind = "videoclip"
 	// KindMusicMotion is the project of an animation of the music mode (a piece). It is listed only with `managed=all`.
 	KindMusicMotion ManagedKind = "music_motion"
 )
@@ -181,6 +186,17 @@ func (h *Handler) CreateManagedStaged(info *ManagedInfo, scenes []byte, stage fu
 		return Run{}, &LaunchError{Status: http.StatusInternalServerError, Code: api.CodeInternal, Msg: err.Error()}
 	}
 	return rec, nil
+}
+
+// OrphanManaged says whether id is the project of a managed family (the prefix and the kind of its record) that lost its record or its run: the folder is
+// there with the reserved name, but there is nothing to read the generation or the edit from. DELETE /api/projects/{id} sends such a project to the route of
+// its family because of its name, so without this neither route could delete it. A record of another kind is not an orphan of this one.
+func (h *Handler) OrphanManaged(id, prefix string, kind ManagedKind) bool {
+	if !strings.HasPrefix(id, prefix) || !api.ProjectIDPattern.MatchString(id) || !h.ProjectExists(id) || !h.host.ProjectVisible(id) {
+		return false // a project the content mode hides does not exist for the caller
+	}
+	info, ok := h.ReadManaged(id)
+	return !ok || info.Kind == kind
 }
 
 // RemoveManaged cancels the run of a generation or an edit and deletes it with its files and run history.

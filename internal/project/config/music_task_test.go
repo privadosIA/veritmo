@@ -56,7 +56,7 @@ func TestTask_Rejections(t *testing.T) {
 		"not audio":           {Track{ID: "a", Prompt: "p", Task: TaskCover, Source: "base.ogg"}, "mp3 or .wav"},
 		"source no task":      {Track{ID: "a", Prompt: "p", Source: "base.mp3"}, "source needs a task"},
 		"unknown task":        {Track{ID: "a", Prompt: "p", Task: "remix", Source: "base.mp3"}, `task "remix" is invalid`},
-		"lego":                {Track{ID: "a", Prompt: "p", Task: "lego", Source: "base.mp3"}, "not supported"},
+		"lego":                {Track{ID: "a", Prompt: "p", Task: "lego", Source: "base.mp3"}, `task "lego" is invalid`},
 		"strength range":      {Track{ID: "a", Prompt: "p", Task: TaskCover, Source: "base.mp3", CoverStrength: f(1.5)}, "between 0 and 1"},
 		"strength on repaint": {Track{ID: "a", Prompt: "p", Task: TaskRepaint, Source: "base.mp3", CoverStrength: f(0.5)}, "cover_strength belongs to cover"},
 		"region on cover":     {Track{ID: "a", Prompt: "p", Task: TaskCover, Source: "base.mp3", RepaintStart: f(1)}, "belong to repaint"},

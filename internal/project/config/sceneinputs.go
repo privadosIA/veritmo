@@ -358,6 +358,9 @@ func (c *Config) validateRetouchDefaults(statPath func(string) string) []error {
 	} else {
 		files = append(files, struct{ name, path string }{"clip_l", ms.ClipL}, struct{ name, path string }{"t5xxl", ms.T5XXL})
 	}
+	if c.SkipModelFiles {
+		files = nil
+	}
 	for _, f := range files {
 		if f.path == "" {
 			errs = append(errs, fmt.Errorf("config: defaults.retouch.model_set.%s is required", f.name))

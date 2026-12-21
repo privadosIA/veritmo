@@ -108,6 +108,18 @@ func (g *graph) link(raw json.RawMessage) (*node, int, bool) {
 	if err != nil || o < 0 || o > 64 {
 		return nil, 0, false
 	}
+	// A switch only chooses between two inputs: the link goes on to the one its switch selects.
+	for depth := 0; n.Class == "ComfySwitchNode" && depth < 8; depth++ {
+		key := "on_false"
+		if raw, st := g.value(n, "switch"); st == literal && string(bytes.TrimSpace(raw)) == "true" {
+			key = "on_true"
+		}
+		next, no, ok := g.link(n.Inputs[key])
+		if !ok {
+			break
+		}
+		n, o = next, int64(no)
+	}
 	return n, int(o), true
 }
 

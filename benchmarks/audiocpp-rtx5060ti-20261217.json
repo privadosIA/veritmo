@@ -1,0 +1,68 @@
+{
+  "date": "2026-12-17T15:26:29",
+  "machine": {
+    "host": "rtx5060ti",
+    "os": "Linux-7.3.4-1-cachyos-x86_64-with-glibc2.44",
+    "cpu": "Intel(R) Core(TM) Ultra 7 265",
+    "threads": 20,
+    "ram_mb": 63660,
+    "gpus": [
+      {
+        "index": 0,
+        "name": "NVIDIA GeForce RTX 4070",
+        "vram_mb": 12282,
+        "driver": "620.70.06"
+      },
+      {
+        "index": 1,
+        "name": "NVIDIA GeForce RTX 5060 Ti",
+        "vram_mb": 16311,
+        "driver": "620.70.06"
+      }
+    ],
+    "commit": "",
+    "sd": ""
+  },
+  "gpu_used": 1,
+  "results": {
+    "ace-music": {
+      "title": "ACE Music V1 Flash Q8, 60 s song with English lyrics (audio.cpp)",
+      "ok": true,
+      "seconds": 30.0,
+      "phases": {
+        "synth": 29.0,
+        "export": 0.4
+      },
+      "peak_vram_mb": 7945,
+      "vram_base_mb": 13,
+      "min_free_ram_mb": 53319,
+      "error": ""
+    },
+    "yue2": {
+      "title": "YuE2-3B Q8, song with English lyrics and its score (audio.cpp; its length is what the model writes)",
+      "ok": true,
+      "seconds": 19.1,
+      "phases": {
+        "synth": 18.2,
+        "export": 0.4
+      },
+      "peak_vram_mb": 4669,
+      "vram_base_mb": 13,
+      "min_free_ram_mb": 53612,
+      "error": ""
+    },
+    "stable-audio": {
+      "title": "Stable Audio 3 small music Q8, 60 s instrumental (audio.cpp)",
+      "ok": true,
+      "seconds": 2.1,
+      "phases": {
+        "synth": 1.5,
+        "export": 0.4
+      },
+      "peak_vram_mb": 1527,
+      "vram_base_mb": 13,
+      "min_free_ram_mb": 54611,
+      "error": ""
+    }
+  }
+}

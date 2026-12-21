@@ -69,6 +69,27 @@ assert_eq "the shared library is still one file" "$before" "$(inode "$SVC/lioncl
 assert_eq "the others are untouched" "$before" "$(inode "$SVC/heartmula/libshared.so")"
 assert_eq "a hard link is never written through" "sssss" "$(head -c 5 "$SVC/heartmula/libshared.so")"
 
+# --- Chatbox is optional: skipped in a full build, built from its own checkout with --only chatbox, with the ONNX Runtime provider of the machine --------
+setup
+fake_repo_file "dotnet/chatbox/src/Chatbox.Service/Chatbox.Service.csproj" "<Project/>"
+out="$(bash "$IL_ROOT/scripts/get-services.sh" 2>&1)"; st=$?
+assert_status "a full build" 0 "$st"
+assert_contains "chatbox is said to be skipped" "$out" "chatbox is skipped"
+assert_eq "and not built" "no" "$([[ -d "$SVC/chatbox" ]] && echo yes || echo no)"
+out="$(bash "$IL_ROOT/scripts/get-services.sh" --only chatbox 2>&1)"; st=$?
+assert_status "chatbox without its checkout" 1 "$st"
+assert_contains "says where to put it" "$out" "VERITMO_CHATBOX_SRC"
+: >"$T_DIR/args"
+out="$(VERITMO_CHATBOX_SRC="$IL_ROOT/dotnet/chatbox" bash "$IL_ROOT/scripts/get-services.sh" --only chatbox 2>&1)"; st=$?
+assert_status "chatbox from its checkout" 0 "$st"
+assert_eq "it is there" "yes" "$([[ -d "$SVC/chatbox" ]] && echo yes || echo no)"
+assert_contains "with CUDA on an NVIDIA machine" "$(cat "$T_DIR/args")" "-p:OrtProvider=cuda"
+: >"$T_DIR/args"
+out="$(VERITMO_CHATBOX_SRC="$IL_ROOT/dotnet/chatbox" bash "$IL_ROOT/scripts/get-services.sh" --cpu --only chatbox 2>&1)"; st=$?
+assert_contains "and on the processor with --cpu" "$(cat "$T_DIR/args")" "-p:OrtProvider=cpu"
+out="$(bash "$IL_ROOT/scripts/get-services.sh" --only chatbox --publish-dir "$T_DIR/pub" 2>&1)"; st=$?
+assert_status "never published as a component" 2 "$st"
+
 # --- running it again changes nothing -------------------------------------------------------
 out="$(bash "$IL_ROOT/scripts/get-services.sh" --share-only 2>&1)"; st=$?
 assert_status "share only" 0 "$st"

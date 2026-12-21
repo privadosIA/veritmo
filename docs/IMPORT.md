@@ -20,7 +20,7 @@ Mapping rules per entry:
 - A `Negative:` line shared verbatim by **all** entries → `defaults.negative_prompt` once; if they differ, each scene keeps its own and defaults stays empty.
 - `Camera/style:` lines are stripped and **not** parsed into `motion`/`look` (the discarded text is listed in the report); non-empty `lora_info` is discarded with a warning (LoRA is reserved, not active).
 - Optional one-line settings, in any order, case-insensitive (a bad value rejects that entry, the others import):
-  - `Motion: <text>` → `scene.motion_prompt` and `animate: true`. The animation models are the project's, not the dataset's: the generated file carries a commented `defaults.animate` block to fill in.
+  - `Motion: <text>` → `scene.motion_prompt` and `animate: true`. The animation models are the project's, not the dataset's: `veritmo import` writes a commented `defaults.animate` block to fill in, and the server's preview (`POST /api/import/preview`, the dashboard) writes the block itself with the animation engine this machine has installed (the one the generation API chooses by default) and its files, listing each field it filled in `warnings`; with no engine installed it leaves the block commented, says which engines to install and the confirmation refuses in those words.
   - `Seed: <n>` → `scene.seed`; `Variants: <n>` → `scene.variants`.
   - `Adult: yes` / `Adult: no` → the project's `adult` label (any entry may carry it: `yes` wins over `no`).
   - `Speed: <x>` → `scene.speed` (a scene with dialogue); `Silence: <seconds>` → `silence_seconds` for a scene without dialogue, instead of `--silence-seconds`.
@@ -49,6 +49,10 @@ The scene dataset also understands `Overlay:` (and its position, start and end) 
 
 **Songs** (`--mode music`): see `docs/MUSIC_MODE.md` for every marker.
 
+## Who made it
+
+`POST /api/import/confirm` (the dataset) and `POST /api/import/package/confirm?client=` (a package) take an optional `client`, the name of the dashboard that makes the project (one to 32 lowercase letters, digits or hyphens). It is written as `client:` in the project's `scenes.yaml`, so the project is listed with it and can be found with `GET /api/projects?client=`; without it an imported dataset is `embedded`. A package that already carries a `client:` keeps it unless one is named.
+
 ## Worked examples
 
 The three sample datasets are in `docs/examples/`. Each one is imported with one command; the report says what each entry became, what was discarded and what was rejected, and the file written is a normal `scenes.yaml` to open in the dashboard.
@@ -73,7 +77,7 @@ bin/veritmo import --mode video -o farol.yaml docs/examples/scenes.json
 imported 3, silent 1, rejected 0
 ```
 
-The `Negative:` line is the same in the three entries, so it went once to `defaults.negative_prompt`; `Motion:` made `barca` an animated scene (the file carries a commented `defaults.animate` block to fill in with the project's animation models); `Silence: 3` is its length, because it has no narration. The scenes in `farol.yaml`:
+The `Negative:` line is the same in the three entries, so it went once to `defaults.negative_prompt`; `Motion:` made `barca` an animated scene (the file carries a commented `defaults.animate` block to fill in with the project's animation models; the server's preview fills it in with the engine of this machine); `Silence: 3` is its length, because it has no narration. The scenes in `farol.yaml`:
 
 ```yaml
 scenes:
@@ -93,7 +97,7 @@ scenes:
     speed: 0.9
 ```
 
-Fill in the commented `model`, `voice` and `output.file`, or create the project from the dashboard (**Projects > Import dataset**), which fills in what this machine has.
+Fill in the commented `model`, `voice` and `output.file`, or create the project from the dashboard (**Projects > Import dataset**), which fills in what this machine has: the picture model, the voice and, for a dataset with `Motion:` lines, the animation engine.
 
 ### Animated graphics: `docs/examples/graphics.json`
 
@@ -188,6 +192,53 @@ bin/veritmo import song.mp3 --install                 # shows what the file need
 ```
 
 `POST /api/import/file` does the same for a file sent to the server and creates nothing: the client confirms `again` with `POST /api/import/confirm`, or sends `dataset` to `POST /api/import/preview`. A model the file names whose licence was not accepted on this server refuses that item only. The graphs of ComfyUI come as scenes too; what Veritmo cannot translate is listed. What is missing here (models, LoRAs, programs) comes as an install plan, with its dependencies: see [Install what a file needs](RECIPES.md#install-what-a-file-needs).
+
+## A timed shot prompt as the source
+
+A **timed shot prompt** is the text written for the big video services: one continuous take of a given length, with a subject, a framing and camera, lighting and look, audio, a **timed sequence** of what happens and is said, acting rules and restrictions. Veritmo reads it, in Spanish or English (case and accents ignored), and turns it into **a video dataset**: one entry for each clip, in the lines the import reads, so the take is seen, edited, saved and exported like any other dataset and becomes a project through the import you already use. The headings are `DURACIÓN`/`DURATION`, `SUJETO`/`SUBJECT`, `ENCUADRE Y CÁMARA`/`FRAMING AND CAMERA`, `ILUMINACIÓN Y ASPECTO`/`LIGHTING AND LOOK`, `AUDIO`, `SECUENCIA`/`SEQUENCE`, `REGLAS DE ACTUACIÓN`/`ACTING RULES` and `RESTRICCIONES`/`RESTRICTIONS`. The sequence has blocks (`[0–7.5s]`) and timed lines (`00:04 — She says: "It was you."`): a line with a voice that is not on screen (`Voz de radio fuera de cámara: «Culpa»` / `Off-screen voice: "Guilt."`) or one the subject says is a **line of speech**; anything else is an action. A heading it does not know is kept as prompt text and listed in the warnings.
+
+What the conversion does:
+
+- **Cuts the take into clips** of at most 5 s (121 frames at 24 fps: the longest clip with speech that a 12 GB card makes, measured). The cuts go **between two lines, never inside one**: a line put in a clip shorter than itself comes out without its end. A line that takes longer than a clip (about 2.5 words a second) is reported in `blocking`; the entries still come, so it can be fixed in the dataset, but the project should not be made until it is.
+- **Joins the clips with keyframes** (`continuity: keyframes`, the default). Every entry has `Edit from: subject.png`: its first picture is the picture of the subject redrawn by an editing model (FLUX.1 Kontext, at 1024x560, one seed and the entry's text as the instruction), and `Ends on:` the next entry, so a join is the same picture on both sides and the face does not change there; the last clip ends free. It needs the picture of the subject (`subject_image`) and an editing model: without them the clips are chained instead, with a warning. `continuity: chain` asks for the old way on purpose: each entry goes on `After:` the one before, with `Refresh: subject.png`. Measured on the owner's prompt on a 4070: chained, the face still changed at some joins; with keyframes it did not, in the same 23 minutes.
+- **The video model says every line** (`Speech: model`: LTX 2.3, `model_audio` and `model_audio_speech`), the off-screen one and the subject's, with the audio description in the clip's prompt. Piper is not used. Measured on a 12 GB card, a clip of up to 5 s says an off-screen line and the subject's, in order. With `offscreen: separate` the off-screen lines are said instead by a Chatbox voice (`offscreen_voice`) and mixed over the clip with the effect the prompt describes (radio, telephone, megaphone): see `offscreen_lines` in [SCENES_YAML.md](SCENES_YAML.md#an-off-screen-voice-over-the-models-speech-offscreen_lines).
+- **The restrictions become the negative prompt** (`Negative:` on every entry; `NO music` leaves the project without music; a still camera adds no camera movement). The rules of acting win over the sequence: if the sequence says «Fuiste tú» and the rules say the line is always «It was you.», the clips say «It was you.» and the answer warns of the mismatch.
+- Free text with no headings and no timed lines goes to the assistant, which puts it in the same form; the answer says it did (`used_model`), so the times and lines are checked before confirming. A text it cannot read is a `422` with the reason.
+
+```bash
+curl -s localhost:4666/api/import/shot-prompt -d '{"text": "...", "subject_image": "subject.png"}'
+```
+
+`POST /api/import/shot-prompt` creates nothing and answers `{entries, mode: "video", clips, seconds, duration, blocks, used_model, warnings, blocking}`: the **dataset** in the tuple shape of `POST /api/assist/dataset` (`entries`), the clips for a timeline (scene, block, start, end, length, frames, lines), and the warnings. The dataset then goes through the import like any other, with the picture of the subject in `pictures`:
+
+```bash
+curl -s localhost:4666/api/import/preview -d '{"content": "<the entries as JSON>", "project": "casting", "pictures": {"subject.png": "<base64>"}}'
+curl -s localhost:4666/api/import/confirm -d '{"id": "casting", "yaml": "<the yaml of the preview>", "pictures": {"subject.png": "<base64>"}}'
+```
+
+The preview writes the editing model of this machine into `defaults.retouch` and the engine into `defaults.animate` (it says so in `warnings`), tells which picture a scene names that is not in `pictures`, and creates nothing; the confirmation writes the pictures to the project's `sources/` before it validates it, never overwrites an existing id and leaves nothing behind when the project is refused.
+
+The text does not have to be written by hand: `POST /api/assist/shot-prompt {idea, ...}` writes it from an idea, in this format and checked with the same reader, so it can be edited and then sent here ([ASSISTANT.md](ASSISTANT.md#a-timed-shot-prompt-from-an-idea)).
+
+### The lines of a take
+
+A video dataset entry may carry these lines after its text (the picture prompt), one each, case ignored. They are what a take needs and what the export writes back, so a take survives the trip through a dataset:
+
+| Line | What it makes of the scene |
+|---|---|
+| `Duration: 4.04` | The clip lasts that long, in whole frames of the engine (`animation.frames`; `silence_seconds` the same length). An engine's clip has a longest length: more than the measured 5.04 s of LTX 2.3 is refused naming it. On a scene that does not animate it is the length of the still, as `Silence:`. |
+| `Image: subject.png` | The scene's own picture: that file of the sources (it goes in `pictures`). |
+| `Edit from: subject.png` | The first picture is that file redrawn by the editing model (`retouch`), with the entry's text as the instruction. It takes a picture file, not another scene. |
+| `Ends on: s02` | The clip ends on the first picture of that later entry (`end_from`; the entry must draw its own picture). |
+| `After: s01` / `Refresh: subject.png` | The clip goes on from the last frame of that earlier entry (`depends_on`), and its first frame is brought back to the picture with the editing model (`refresh`, only with `After:`). Not with `Ends on:`, `Image:` or `Edit from:`. |
+| `Speech: model` (or `Speech: model in English`) | The video model says the lines of the clip (LTX 2.3 with `model_audio` and `model_audio_speech` in `defaults.animate`, and the resolution and rate of its clips). On every entry or on none: a dataset that mixes them is refused naming the entries. |
+| `Action at 1.0: she frowns` | Something that happens at that second of the clip. |
+| `Dialogue (The woman) at 2.0: "It was you."` | The person says it at that second. With `Speech: model` it is written into the movement prompt (`The woman says clearly, in English: "It was you."`); without it, the narration says it (`tts_text`), the time ignored with a note. |
+| `Offscreen at 0.0 (radio, male): "Guilt."` | A voice that is not on screen. With `Speech: model` it is written into the movement prompt with the description of the effect (`radio`, `phone` or `megaphone`) and the voice (`male`, `female`); with `voice chatbox:<id>` in the brackets it is an `offscreen_lines` entry mixed over the clip instead. |
+
+With `Speech: model` the movement prompt is the `Motion:` line followed by the `Action`, `Dialogue` and `Offscreen` lines **in the order of their seconds**, and the sentence that keeps the face the same all along. The dataset export writes these lines for a project that has them (the movement prompt already holds the lines in order), and the names of the pictures with a note that the files travel in `pictures` or in the project package.
+
+The length of a line is an estimate, so after the clips are made `POST /api/projects/{id}/shot-check` reads each clip back with Whisper and lists the lines that a join cut (`cut at its end`) or that were not heard; it changes nothing, and the clip is regenerated or the cut moved by hand. Whisper reads one language to a clip, so a clip that mixes two languages may report the line of the other one.
 
 ## Export: take a project to another installation
 

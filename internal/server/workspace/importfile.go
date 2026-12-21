@@ -97,17 +97,30 @@ func (h *Handler) handleImportFile(w http.ResponseWriter, r *http.Request) {
 	}
 	defer os.Remove(path)
 	// A video is read by ffprobe, which picks the format by content; the tags are written back only by the program, so the name does not matter here.
-	plan, err := recipeimport.Open(r.Context(), h.host.Runner(), path, h.modelLookup())
+	plan, err := recipeimport.Open(r.Context(), h.host.Runner(), path, h.modelLookup(), recipeimport.WithMatcher(h.modelMatcher()))
 	switch {
 	case errors.Is(err, recipeimport.ErrNoRecipe):
 		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
 	case errors.Is(err, recipefile.ErrNotACarrier), errors.Is(err, recipeimport.ErrNotWorkflow):
 		api.WriteError(w, http.StatusUnsupportedMediaType, api.CodeInvalid, err.Error())
-	case errors.Is(err, recipeimport.ErrEditorWorkflow):
-		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
 	case err != nil:
 		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
+	case r.URL.Query().Get("report") == "export":
+		h.writeUntranslated(w, plan)
 	default:
 		api.WriteJSON(w, http.StatusOK, h.answerWithInstall(plan))
 	}
+}
+
+// writeUntranslated answers ?report=export: the redacted file of what was not translated, as a download. It holds counts of names the programs define and
+// nothing of the file; the server sends it nowhere. A file with nothing left out has none: 404.
+func (h *Handler) writeUntranslated(w http.ResponseWriter, plan *recipeimport.Plan) {
+	if plan.Untranslated == nil {
+		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, "nothing was left out of this file: there is nothing to save")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Header().Set("Content-Disposition", `attachment; filename="untranslated.json"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(plan.Untranslated.JSON())
 }

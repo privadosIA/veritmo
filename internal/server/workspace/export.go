@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	recipefile "veritmo/internal/project/recipe"
 
 	"veritmo/internal/project/importer"
@@ -39,6 +40,9 @@ func (h *Handler) handleProjectExport(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
 			return
+		}
+		if _, err := os.Stat(filepath.Join(h.ProjectDir(id), importer.StoryDir, importer.StoryFile)); err == nil {
+			ds.Notes = append(ds.Notes, "the story of the film (treatment, beats, cast and its pictures, voices, prompts, score) is not carried by the dataset format: it travels in the project package")
 		}
 		notes, _ := json.Marshal(ds.Notes)
 		w.Header().Set("Content-Type", "application/json")

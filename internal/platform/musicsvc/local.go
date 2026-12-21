@@ -33,12 +33,26 @@ type Spec struct {
 	WeightsHint string
 	// Sends says what the user lets go to a service on another machine ("lyrics and tags").
 	Sends string
+	// ReadyOnAnswer says that the service is ready when it answers GET /health (its answer has no "ready").
+	ReadyOnAnswer bool
+	// CPUOK says that the service also runs on the processor: a machine with no card, or none with room, is not a reason to refuse it.
+	CPUOK bool
+	// BuildHint is the command that builds the .NET service when it is not scripts/get-services.sh alone (a service that script skips unless asked by name).
+	BuildHint string
 	// Service describes the .NET service of the generator.
 	Service ServiceSpec
 	// Docker describes its Python container (the image and the port); empty for a generator that has none.
 	Docker DockerSpec
 	// Sizes is what each way of running it takes on disk (approximate).
 	Sizes Sizes
+}
+
+// BuildCommand is what the person runs to get the .NET service: BuildHint, or scripts/get-services.sh.
+func (sp Spec) BuildCommand() string {
+	if sp.BuildHint != "" {
+		return sp.BuildHint
+	}
+	return "scripts/get-services.sh"
 }
 
 // MissingFor returns the weight files that are not in dir for a backend: what Missing says, plus ServiceMissing for the .NET service.
@@ -165,7 +179,7 @@ func (l Local) Start(ctx context.Context, gpu GPUInfo, port int) error {
 		return l.dockerStart(ctx, gpu)
 	}
 	if !l.UsesServices() {
-		return fmt.Errorf("the %s service is not installed: run scripts/get-services.sh", l.Spec.Name)
+		return fmt.Errorf("the %s service is not installed: run %s", l.Spec.Name, l.Spec.BuildCommand())
 	}
 	_ = l.Stop(ctx)
 	return l.Services.start(ctx, l, gpu, port)
