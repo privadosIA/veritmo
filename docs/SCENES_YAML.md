@@ -138,6 +138,7 @@ How it behaves:
 - The clip phase fits it to the narration: slowed down by at most 2x, then looped, or cut when the narration is shorter. It is scaled and cropped to `defaults.resolution`. `look` (grain, white balance) still applies; `motion` is ignored with a warning.
 - `resolution` sides must be multiples of 16 and `frames` must be 4n+1. A failed animation stops the run with an `animate` error; it never falls back to the still.
 - The animation is cached by image, motion prompt, seed and the Wan settings. Changing only the motion prompt re-animates without re-rendering.
+- **Forward, or forward and back.** By default a clip is stored forward and then in reverse, so it repeats with no jump for as long as the scene lasts. With water or a flame nobody notices; a person walking goes backwards half of the time. `playback: forward` (in `defaults.animate` for every scene, or on a scene) stores it forward only: it plays once (slowed by at most 2x when the scene is longer) and holds its last frame. Ask then for the frames the scene needs: LTX 2.3 makes up to 121 frames (5 s) on a 12 GB card. `playback: loop` on a scene overrides the project's `forward`. Without the field nothing changes, neither the clip nor its cache.
 - `images` output mode ignores `animate`. As with model sets, launch it with a memory cap on a 30 GB machine.
 
 ### Higher quality: Wan 2.2 A14B (two experts)

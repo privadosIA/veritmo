@@ -32,6 +32,16 @@ func (h *Handler) ProjectConfig(id string) (*config.Config, error) {
 	return config.LoadBytes(raw)
 }
 
+// InstalledProjectConfig is ProjectConfig with what the models installed for it say (the ones it adopts, the ones the parts of a song use). A definition that does not
+// validate comes back as far as it got: the caller only asks what is installed.
+func (h *Handler) InstalledProjectConfig(id string) (*config.Config, error) {
+	cfg, err := h.ProjectConfig(id)
+	if err == nil {
+		_ = h.validateInDir(cfg, h.ProjectDir(id))
+	}
+	return cfg, err
+}
+
 // SaveProjectDefinition makes a text the definition of a project (the one it replaces is kept as a version, with the reason). The text must
 // already be validated by the caller.
 func (h *Handler) SaveProjectDefinition(id string, definition []byte, reason string) error {

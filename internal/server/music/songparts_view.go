@@ -3,13 +3,19 @@ package music
 // songparts_view.go reads the parts of a song (GET .../parts, design D9): computed from the definition, the manifest and the runs, not stored.
 
 import (
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
+	"strings"
 
+	"veritmo/internal/music/pattern"
+	"veritmo/internal/platform/licence"
 	"veritmo/internal/project/config"
 	"veritmo/internal/project/export"
+	"veritmo/internal/project/pipeline"
 	"veritmo/internal/server/api"
 	"veritmo/internal/server/workspace"
 )
@@ -30,6 +36,8 @@ type PartTakeView struct {
 	State   string `json:"state"`
 	Audio   string `json:"audio,omitempty"`
 	Reason  string `json:"reason,omitempty"`
+	Log     string `json:"log,omitempty"` // what the engine wrote, when it is more than the reason
+	Warning string `json:"warning,omitempty"`
 	Current bool   `json:"current"`
 	// Prompt and Seed are what made the take (empty for the first take, which is the extract of the song).
 	Prompt string `json:"prompt,omitempty"`
@@ -44,9 +52,16 @@ type PartView struct {
 	Take   int            `json:"take"` // the current take
 	Takes  []PartTakeView `json:"takes"`
 	Reason string         `json:"reason,omitempty"`
-	Volume float64        `json:"volume"`
-	Mute   bool           `json:"mute"`
-	Solo   bool           `json:"solo"`
+	Log    string         `json:"log,omitempty"`
+	// Warning is that of the current take, or of the newest one when that was set aside for it.
+	Warning string  `json:"warning,omitempty"`
+	Volume  float64 `json:"volume"`
+	Mute    bool    `json:"mute"`
+	Solo    bool    `json:"solo"`
+	// Pattern is set on the part of a rendered pattern (Part is `pattern-<name>`): the pattern it was placed from. It has no takes. Licence is the strictest
+	// licence among the sounds it plays.
+	Pattern string         `json:"pattern,omitempty"`
+	Licence *licence.Terms `json:"licence,omitempty"`
 }
 
 // PartsMixView is the parts mix: the audio of what is heard (with the solo and the mutes) and the zip of the stems (every part that is not muted).
@@ -63,6 +78,17 @@ type PartsView struct {
 	Variant *int          `json:"variant,omitempty"`
 	Parts   []PartView    `json:"parts"`
 	Mix     *PartsMixView `json:"mix"`
+	// Splittable are the parts the split of this song can give: by the engine it was made with.
+	Splittable []string `json:"splittable"`
+	// Absent are the parts the song turned out to have practically nothing of. Guitar and keyboard are not in Parts then, and their sound is in the rest; vocals,
+	// drums, bass and other stay in Parts with their track.
+	Absent []AbsentPart `json:"absent,omitempty"`
+}
+
+// AbsentPart is a part the song has practically nothing of.
+type AbsentPart struct {
+	Part   string `json:"part"`
+	Reason string `json:"reason"`
 }
 
 func artifactURL(project, rel string) string { return "/api/projects/" + project + "/artifacts/" + rel }
@@ -87,6 +113,7 @@ func (h *Handler) partsView(id, songID string) (PartsView, error) {
 			song = t
 		}
 	}
+	view.Splittable = cfg.Splittable(song)
 	if len(song.SongParts) == 0 {
 		return view, nil
 	}
@@ -122,8 +149,9 @@ func (h *Handler) partsView(id, songID string) (PartsView, error) {
 		}
 		return slices.Contains(splitList(active.Only), track)
 	}
-	stateOf := func(t config.Track) (state, audio, reason string) {
+	stateOf := func(t config.Track) (state, audio, reason, warning string) {
 		e, made := entryOf(t.ID)
+		warning = e.Warning
 		switch {
 		case named(t.ID):
 			state = PartRunning
@@ -140,7 +168,13 @@ func (h *Handler) partsView(id, songID string) (PartsView, error) {
 				if src, ok := h.sourceEntry(cfg, t, entryOf); ok && e.SourceSHA != "" && sourceHash(src) != "" && e.SourceSHA != sourceHash(src) {
 					state = PartStale
 				}
+				if t.Task == config.TaskExtract {
+					state, reason = PartStale, "made with the old method, which gives the whole song again: split the song again"
+				}
 			}
+		}
+		if state == "" && active == nil && stoppedBefore(t.ID, runs) {
+			state, reason = PartFailed, "the run stopped before it got to this part"
 		}
 		if state == "" {
 			state = PartPending
@@ -151,11 +185,27 @@ func (h *Handler) partsView(id, songID string) (PartsView, error) {
 	mix := mixOf(cfg, config.PartsMixID(songID))
 	for _, p := range song.SongParts {
 		current := cfg.PartTakeOf(songID, p)
+		if t := trackOf(cfg, current); t != nil && t.IsExtraCut() && !named(current) && fileThere(pipeline.AbsentFile(cfg, current)) {
+			view.Absent = append(view.Absent, AbsentPart{Part: p, Reason: fmt.Sprintf("there is no %s in this song: its sound stays in %q", p, config.PartOther)})
+			continue
+		}
+		// one of the four that is practically empty keeps its track, so that the parts add up, and is listed as absent too
+		if t := trackOf(cfg, current); t != nil && t.Task == config.TaskSeparate && !t.IsExtraCut() && !named(current) && fileThere(pipeline.AbsentFile(cfg, current)) {
+			reason := fmt.Sprintf("there is hardly any %s in this song: its track is kept so that the parts add up", p)
+			if p == config.PartOther {
+				reason = fmt.Sprintf("there is hardly anything left in %q: its track is kept so that the parts add up", p)
+			}
+			view.Absent = append(view.Absent, AbsentPart{Part: p, Reason: reason})
+		}
 		pv := PartView{Part: p, Takes: []PartTakeView{}, Volume: 1}
 		for _, tk := range cfg.PartTakes(songID, p) {
-			state, audio, reason := stateOf(tk.Track)
-			tv := PartTakeView{Take: tk.N, Track: tk.Track.ID, State: state, Audio: audio, Reason: reason, Current: tk.Track.ID == current}
-			if tk.N > 1 {
+			state, audio, reason, warning := stateOf(tk.Track)
+			short, log := shortReason(reason)
+			tv := PartTakeView{Take: tk.N, Track: tk.Track.ID, State: state, Audio: audio, Reason: short, Log: log, Warning: warning, Current: tk.Track.ID == current}
+			switch {
+			case tk.Track.Task == config.TaskAdd:
+				tv.Prompt, tv.Seed = tk.Track.Prompt, tk.Track.Seed
+			case tk.N > 1:
 				tv.Prompt = h.takePrompt(cfg, tk.Track)
 				if raw := trackOf(cfg, rawOf(tk.Track)); raw != nil {
 					tv.Seed = raw.Seed
@@ -163,11 +213,15 @@ func (h *Handler) partsView(id, songID string) (PartsView, error) {
 			}
 			pv.Takes = append(pv.Takes, tv)
 			if tv.Current {
-				pv.State, pv.Audio, pv.Take, pv.Reason = state, audio, tk.N, reason
+				pv.State, pv.Audio, pv.Take, pv.Reason, pv.Log = state, audio, tk.N, short, log
+				pv.Warning = warning
 			}
 		}
 		if pv.State == "" {
 			pv.State = PartPending
+		}
+		if n := len(pv.Takes); n > 0 && pv.Takes[n-1].Warning != "" {
+			pv.Warning = pv.Takes[n-1].Warning
 		}
 		if mix != nil {
 			for _, cl := range mix.Clips {
@@ -178,6 +232,29 @@ func (h *Handler) partsView(id, songID string) (PartsView, error) {
 					pv.Volume = *cl.Gain
 				}
 				pv.Mute, pv.Solo = cl.Mute, cl.Solo
+			}
+		}
+		view.Parts = append(view.Parts, pv)
+	}
+	// the patterns that were rendered are parts too: the clip of their file in the mix
+	for _, pat := range song.Patterns {
+		cl, in := cfg.PatternClip(songID, pat.Name)
+		if !in {
+			continue
+		}
+		file := config.PatternFile(songID, pat.Name)
+		pv := PartView{Part: config.PatternPart(pat.Name), Pattern: pat.Name, Takes: []PartTakeView{}, Volume: 1, State: PartPending, Mute: cl.Mute, Solo: cl.Solo}
+		if cl.Gain != nil {
+			pv.Volume = *cl.Gain
+		}
+		if fileThere(config.SourcesSubdir + "/" + file) {
+			pv.State, pv.Audio = PartReady, artifactURL(id, config.SourcesSubdir+"/"+file)
+			if note, ok := h.readPatternNote(id, file); ok {
+				l := note.Licence
+				pv.Licence = &l
+				if note.Sum != pattern.Sum(pat) { // the pattern was changed since: the part is of the older one
+					pv.State, pv.Reason = PartStale, "the pattern changed since it was rendered: render it again"
+				}
 			}
 		}
 		view.Parts = append(view.Parts, pv)
@@ -196,6 +273,38 @@ func (h *Handler) partsView(id, songID string) (PartsView, error) {
 		view.Mix = mv
 	}
 	return view, nil
+}
+
+// maxReason is the longest reason a part gives; what the engine wrote goes apart.
+const maxReason = 200
+
+// shortReason is the sentence of a failure and, when the message says more, the whole of it. The command line and what the program wrote are not part of it.
+func shortReason(msg string) (reason, log string) {
+	reason = strings.TrimSpace(msg)
+	reason, _, _ = strings.Cut(reason, "(stderr:")
+	reason = engineCall.ReplaceAllString(reason, "the engine program $1 failed ($2)")
+	reason, _, _ = strings.Cut(strings.TrimSpace(reason), "\n")
+	if r := []rune(reason); len(r) > maxReason {
+		reason = string(r[:maxReason-1]) + "…"
+	}
+	if reason != strings.TrimSpace(msg) {
+		log = msg
+	}
+	return reason, log
+}
+
+// engineCall is how the runner writes the failure of a program: its path, its arguments (which may hold a whole prompt) and how it ended.
+var engineCall = regexp.MustCompile(`(?s)runner: (?:\S*/)?(\S+) .*: (exit status \d+|signal: [a-z ]+)`)
+
+// stoppedBefore reports whether the latest run that named the track ended badly: a part with no audio is then not waiting for anything.
+func stoppedBefore(track string, runs []workspace.Run) bool {
+	for _, rn := range runs {
+		if rn.Only != "" && !slices.Contains(splitList(rn.Only), track) {
+			continue
+		}
+		return rn.State == workspace.StateFailed || rn.State == workspace.StateInterrupted
+	}
+	return false
 }
 
 func splitList(s string) []string {

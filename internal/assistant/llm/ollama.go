@@ -150,6 +150,8 @@ func (o *Ollama) Installed(ctx context.Context) ([]Model, error) {
 		Models []struct {
 			Name string `json:"name"`
 			Size int64  `json:"size"`
+			// Digest is the hash of the model's manifest.
+			Digest string `json:"digest"`
 		} `json:"models"`
 	}
 	if err := jsonUnmarshal(data, &tags); err != nil {
@@ -160,7 +162,7 @@ func (o *Ollama) Installed(ctx context.Context) ([]Model, error) {
 		if edition.DenyModel(m.Name) != nil {
 			continue // the public edition does not list the models it does not use
 		}
-		out = append(out, Model{Name: m.Name, SizeBytes: m.Size})
+		out = append(out, Model{Name: m.Name, SizeBytes: m.Size, Digest: m.Digest})
 	}
 	sort.Slice(out, func(i, j int) bool {
 		if out[i].SizeBytes != out[j].SizeBytes {

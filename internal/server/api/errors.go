@@ -28,6 +28,14 @@ type APIErrorBody struct {
 	Alternatives any    `json:"alternatives,omitempty"`
 	// Reason is the availability reason of the engine behind the error (engine_not_running, no_gpu...).
 	Reason string `json:"reason,omitempty"`
+	// Ranges are the seconds of a video an error is about (describe_minor of a video), so a screen can say them in its own words.
+	Ranges []TimeRange `json:"ranges,omitempty"`
+}
+
+// TimeRange is a stretch of a video, in seconds.
+type TimeRange struct {
+	Start float64 `json:"start"`
+	End   float64 `json:"end"`
 }
 
 // Error codes used across handlers.
@@ -50,6 +58,8 @@ const (
 	// CodeUnavailable marks a failure of something the request depends on (Ollama, the model, memory) rather
 	// than of the request itself.
 	CodeUnavailable = "unavailable"
+	// CodeAgeModelUnavailable is the 503 of a description that was not made because no verified model can check the ages now.
+	CodeAgeModelUnavailable = "age_model_unavailable"
 	// CodeAssistRefused marks a model that declined to write the text.
 	CodeAssistRefused = "assist_refused"
 )

@@ -16,12 +16,12 @@ out="$(check "$T_DIR/ok")"; st=$?
 assert_status "one dashboard, the pinned commit" 0 "$st"
 assert_contains "says what it holds" "$out" "holds dashboard-full"
 
-mk "$T_DIR/two"; mkdir -p "$T_DIR/two/web/music-studio"; echo x >"$T_DIR/two/web/music-studio/index.html"
+mk "$T_DIR/two"; mkdir -p "$T_DIR/two/web/another-app"; echo x >"$T_DIR/two/web/another-app/index.html"
 out="$(check "$T_DIR/two")"; st=$?
 assert_status "two dashboards" 1 "$st"
 assert_contains "names the dashboards" "$out" "exactly one dashboard"
 
-mkdir -p "$T_DIR/other/web/music-studio"; echo x >"$T_DIR/other/web/music-studio/index.html"
+mkdir -p "$T_DIR/other/web/another-app"; echo x >"$T_DIR/other/web/another-app/index.html"
 out="$(check "$T_DIR/other")"; st=$?
 assert_status "a dashboard that is not dashboard-full" 1 "$st"
 
@@ -68,10 +68,26 @@ for mark in "$SVC_A" "$SVC_B" "$(echo "$SVC_A" | tr a-z A-Z)" "Llm${SVC_B#llm}" 
     rm -rf "$T_DIR/named"
 done
 
-# every panel of dashboard-full is public: their libraries, shells, routes and providers are not marks
-mk "$T_DIR/free"; printf 'import "@lab/video-studio-kit"; app-song-studio-shell; vector-studio-nav; monaco-editor; musicMotionRoutes; provideDatasetStudio; path:"dataset",; redirectTo:"animation/; data-testid="motion-edit-tab"; get("/api/music-motion/pieces");\n' >"$T_DIR/free/web/dashboard-full/main-ABC123.js"
-out="$(check "$T_DIR/free")"; st=$?
-assert_status "the panels of dashboard-full are not marks" 0 "$st"
+# the marks of CHECK_BUNDLE_MARKS: what a section that is never published leaves in the build (the real list is private; here, made-up ones)
+printf '# a comment\n\napp-secret-shell\nlab-hidden-[a-z]+\n' >"$T_DIR/marks"
+for mark in app-secret-shell lab-hidden-page; do
+    mk "$T_DIR/sec"; printf 'selector:"%s"\n' "$mark" >"$T_DIR/sec/web/dashboard-full/chunk-ABC123.js"
+    out="$(CHECK_BUNDLE_MARKS="$T_DIR/marks" check "$T_DIR/sec")"; st=$?
+    assert_status "a bundle with $mark" 1 "$st"
+    assert_contains "$mark: says why" "$out" "never published"
+    assert_contains "$mark: says which" "$out" "$mark"
+    out="$(check "$T_DIR/sec")"; st=$?
+    assert_status "$mark: without the list it is not looked for" 0 "$st"
+    rm -rf "$T_DIR/sec"
+done
+mk "$T_DIR/clean"
+out="$(CHECK_BUNDLE_MARKS="$T_DIR/marks" check "$T_DIR/clean")"; st=$?
+assert_status "a bundle with none of the marks (the comment and the empty line are not marks)" 0 "$st"
+out="$(CHECK_BUNDLE_MARKS="$T_DIR/nothing" check "$T_DIR/clean")"; st=$?
+assert_status "a list that is missing" 2 "$st"
+printf '# only a comment\n\n' >"$T_DIR/nomarks"
+out="$(CHECK_BUNDLE_MARKS="$T_DIR/nomarks" check "$T_DIR/clean")"; st=$?
+assert_status "a list with no mark" 2 "$st"
 
 cleanup_sandbox
 

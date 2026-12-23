@@ -21,7 +21,7 @@ func useFakeDescriber(t *testing.T, age string) deps {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/api/tags":
-			_ = json.NewEncoder(w).Encode(map[string]any{"models": []map[string]any{{"name": "gemma4:26b", "size": 10 << 30}}})
+			_ = json.NewEncoder(w).Encode(map[string]any{"models": []map[string]any{{"name": "gemma4:26b", "size": 10 << 30, "digest": "5571076f3d70050487b26b341705799e0ab29b808164f90d20d4cf84f699d251"}}})
 		case "/api/show":
 			_ = json.NewEncoder(w).Encode(map[string]any{"capabilities": []string{"completion", "vision"}})
 		case "/api/chat":
@@ -30,6 +30,9 @@ func useFakeDescriber(t *testing.T, age string) deps {
 			}
 			_ = json.NewDecoder(r.Body).Decode(&body)
 			reply := cliText
+			if strings.HasPrefix(body.Messages[0].Content, "Second look") {
+				reply = `{"could_be_minor":false}`
+			}
 			if strings.HasPrefix(body.Messages[0].Content, "You check a picture") {
 				reply = age
 			}

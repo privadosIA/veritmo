@@ -2,11 +2,15 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"veritmo/internal/server/api"
+	"veritmo/internal/server/assistant"
 
 	"veritmo/internal/assistant/describe"
 )
@@ -135,5 +139,14 @@ func TestDescribe_SplitIsPassedAndShotsReturned(t *testing.T) {
 	doJSON(t, s.Handler(), http.MethodPost, "/api/describe", map[string]any{"project": "p", "source": "ref.png"})
 	if got.Split {
 		t.Error("split must default to false")
+	}
+}
+
+// With no verified model to check the ages the answer has a code of its own, so a dashboard can tell it from a model that is down.
+func TestDescribe_NoAgeJudgeHasItsOwnCode(t *testing.T) {
+	rec := httptest.NewRecorder()
+	assistant.WriteDescribeError(rec, &describe.AgeCheckError{Err: errors.New("none passed")})
+	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), api.CodeAgeModelUnavailable) {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 }

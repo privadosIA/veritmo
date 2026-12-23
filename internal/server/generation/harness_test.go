@@ -17,6 +17,7 @@ import (
 
 	"veritmo/internal/music/musicmotion"
 	"veritmo/internal/platform/runner"
+	"veritmo/internal/platform/settings"
 	"veritmo/internal/server/assistant"
 	"veritmo/internal/server/modelcat"
 	"veritmo/internal/server/models"
@@ -25,6 +26,25 @@ import (
 	"veritmo/internal/server/workspace"
 	"veritmo/internal/video/videoedit"
 )
+
+// packageConfig is the empty settings folder of the whole package: no test reads the settings of the machine it runs on.
+var packageConfig string
+
+func TestMain(m *testing.M) {
+	dir, err := os.MkdirTemp("", "veritmo-generation-test-")
+	if err != nil {
+		panic(err)
+	}
+	packageConfig = filepath.Join(dir, "config")
+	for name, value := range map[string]string{"HOME": dir, "USERPROFILE": dir, "XDG_CONFIG_HOME": packageConfig, "OLLAMA_HOST": ""} {
+		if err := os.Setenv(name, value); err != nil {
+			panic(err)
+		}
+	}
+	code := m.Run()
+	_ = os.RemoveAll(dir)
+	os.Exit(code)
+}
 
 // The names the tests use for what the workspace and the helpers define.
 type (
@@ -78,9 +98,16 @@ func (h testHost) Models() *models.Handler       { return h.s.Stack.Models }
 func (h testHost) Assistant() *assistant.Handler { return h.s.Stack.Assistant }
 
 // newProjectsServer builds the family over a temp projects root and chdirs into a temp "repo root" holding models/
-// and voices/ so shared-asset linking and validation behave as in production.
+// and voices/ so shared-asset linking and validation behave as in production. The settings are the test's own, with the
+// MiniMax H3 licence accepted in them: a test that needs it unaccepted calls isolateLicences after this.
 func newProjectsServer(t *testing.T) (*testServer, string) {
 	t.Helper()
+	if os.Getenv("XDG_CONFIG_HOME") == packageConfig { // a test that made its own settings keeps them
+		servertest.IsolateSettings(t)
+	}
+	if err := settings.AcceptLicence("minimax-h3-community", "test"); err != nil {
+		t.Fatal(err)
+	}
 	s := &testServer{Stack: stack.New(t, catalogForTest(t))}
 	s.gHandler = New(testHost{s})
 	s.Blender = s.gHandler.BlenderStatus

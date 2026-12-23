@@ -16,6 +16,8 @@ import (
 const (
 	// MaxShotIdeaLen is the longest idea, in characters.
 	MaxShotIdeaLen = 2000
+	// MaxShotNotesLen is the longest text of notes of a video (ShotPromptInput.Notes): eight blocks and the lines of two minutes of speech.
+	MaxShotNotesLen = 24000
 	// MaxShotExamples and MaxShotExampleLen are the examples of the house style a call can carry: a timed shot prompt is long (the owner's own is about 3 000).
 	MaxShotExamples   = 3
 	MaxShotExampleLen = 6000
@@ -45,6 +47,12 @@ type ShotChecker func(text string) ShotCheck
 // ShotPromptInput is what the writer is told.
 type ShotPromptInput struct {
 	Idea string
+	// Video, when set, replaces the idea: what was seen and heard of a real video. The times of the take are written by the program from it and the model
+	// only puts the words of the descriptions (see writeFromVideo).
+	Video *ShotNotes
+	// KeepProblems makes a text that still has problems after the retry an answer, with the problems as warnings, instead of ErrShotPromptInvalid: the
+	// person corrects it in the text (a line of a video can be longer than a clip, and the work of reading the video is not thrown away for it).
+	KeepProblems bool
 	// Language of the headings and of the lines the subject says: "es" or "en"; empty follows the language of the idea.
 	Language string
 	// Seconds is the length of the take (0: the model picks a length that fits the idea, 30 s when it has no reason to choose another).
@@ -204,23 +212,29 @@ func cleanShotText(reply string) string {
 		reply = reply[:i]
 	}
 	reply = codeFenceRe.ReplaceAllString(reply, "")
-	return strings.TrimSpace(reply)
+	return strings.TrimSpace(StripJunk(reply))
 }
 
 // WriteShotPrompt writes a timed shot prompt from an idea. The text is read with in.Check; when it has problems it is written again once with them, and a second
 // failure is ErrShotPromptInvalid with the problems. A refusal is ErrRefused; a reply with no text is ErrEmpty.
 func (a *Assistant) WriteShotPrompt(ctx context.Context, in ShotPromptInput) (ShotPromptResult, error) {
+	fromVideo := in.Video != nil
 	switch {
-	case strings.TrimSpace(in.Idea) == "":
+	case !fromVideo && strings.TrimSpace(in.Idea) == "":
 		return ShotPromptResult{}, fmt.Errorf("%w: the idea is empty", ErrInvalidInput)
-	case len([]rune(in.Idea)) > MaxShotIdeaLen:
+	case !fromVideo && len([]rune(in.Idea)) > MaxShotIdeaLen:
 		return ShotPromptResult{}, fmt.Errorf("%w: the idea is longer than %d characters", ErrInvalidInput, MaxShotIdeaLen)
+	case fromVideo && len([]rune(in.Video.Text())) > MaxShotNotesLen:
+		return ShotPromptResult{}, fmt.Errorf("%w: the notes are longer than %d characters", ErrInvalidInput, MaxShotNotesLen)
 	case in.Language != "" && in.Language != "es" && in.Language != "en":
 		return ShotPromptResult{}, fmt.Errorf("%w: language must be \"es\" or \"en\"", ErrInvalidInput)
 	case in.Seconds != 0 && (in.Seconds < MinShotSeconds || in.Seconds > MaxShotSeconds):
 		return ShotPromptResult{}, fmt.Errorf("%w: seconds must be between %d and %d", ErrInvalidInput, MinShotSeconds, MaxShotSeconds)
 	case in.Check == nil:
 		return ShotPromptResult{}, fmt.Errorf("%w: no reader to check the text", ErrInvalidInput)
+	}
+	if fromVideo {
+		return a.writeFromVideo(ctx, in)
 	}
 	var feedback, previous string
 	var last ShotCheck
@@ -242,6 +256,13 @@ func (a *Assistant) WriteShotPrompt(ctx context.Context, in ShotPromptInput) (Sh
 		}
 		previous = text
 		feedback = "- " + strings.Join(last.Problems, "\n- ")
+	}
+	if in.KeepProblems && previous != "" {
+		warnings := make([]string, len(last.Problems))
+		for i, p := range last.Problems {
+			warnings[i] = "the reader found: " + p + " (correct it in the text before converting it)"
+		}
+		return ShotPromptResult{Text: previous, Blocks: last.Blocks, Seconds: last.Seconds, Model: a.Model, Warnings: warnings}, nil
 	}
 	return ShotPromptResult{}, fmt.Errorf("%w: %s", ErrShotPromptInvalid, strings.Join(last.Problems, "; "))
 }

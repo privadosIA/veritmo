@@ -129,3 +129,23 @@ func TestSongParts_WithSolo(t *testing.T) {
 		t.Error("the original mix was changed")
 	}
 }
+
+// A part is validated with ACE-Step and the installed SFT model, whatever the generator and the model of the project are.
+func TestSongParts_ThePartsDoNotTakeTheProjectsGeneratorOrTurboModel(t *testing.T) {
+	dir := taskProject(t)
+	song := Track{ID: "song", Prompt: "p", Lyrics: "[verse]\nla", Tags: "pop", SongParts: []string{"drums"}}
+	for _, generator := range []string{GeneratorHeartMuLa, GeneratorDiffRhythm2, ""} {
+		c := sftCfg(t, song, partTrack("song-drums", "song", "drums"))
+		c.Defaults.Music.Generator, c.Defaults.Music.SynthModel = generator, ""
+		c.Mixes = []Mix{{ID: "song-parts", PartsOf: "song", Clips: []Clip{{Track: "song-drums"}}}}
+		if err := c.ValidateInDir(linked(dir)); err != nil {
+			t.Fatalf("generator %q: %v", generator, err)
+		}
+		if m := c.ForTrack(c.Tracks[1]).Defaults.Music; m.ResolvedGenerator() != GeneratorACEStep || m.ResolvedSynth() != "acestep-v15-sft-Q8_0.gguf" {
+			t.Errorf("generator %q: the part runs %s with %s", generator, m.ResolvedGenerator(), m.ResolvedSynth())
+		}
+		if c.ForTrack(c.Tracks[0]) != c {
+			t.Errorf("generator %q: the song keeps the project's settings", generator)
+		}
+	}
+}

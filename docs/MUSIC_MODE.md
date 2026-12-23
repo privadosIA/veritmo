@@ -745,33 +745,51 @@ tracks:
 
 A song of a music project can be shown as **parts** (drums, bass, vocals...), each with its own audio, volume, mute and solo, like a stem player. The server owns the tracks, the mix and the sources: a client only asks. Everything is written to the project's definition, so what the routes make is plain `scenes.yaml`:
 
-- a part is a track (`task: extract`, `source: song:<song>/<take>`, `stem: drums`, `part_of: <song>`) named `<song>-<part>`; a new take of the part is `<song>-<part>-2`, `-3`... (the number never changes when other takes are deleted); the whole-song output an `add` makes is `<song>-<part>-<n>-raw` (`part_raw: true`), kept as an intermediate file and never listed as a part or a take;
+- a part is a track with `part_of: <song>`, named `<song>-<part>`: those of a split are `task: separate` with `stem` `vocals`, `drums`, `bass` or `other`; a take made from a prompt is `task: add` (`<song>-<part>`, the next ones `-2`, `-3`...; the number does not change when others are deleted);
 - the parts mix is `<song>-parts` (`parts_of: <song>`), one clip per part with its volume (`gain`), `mute` and `solo`; the song carries `song_parts: [drums, bass]`, the names of its parts. A new song can ask for them in its definition: **the run that makes the song then makes its parts, after it, in the same run**.
 
 | Need | Route |
 |---|---|
-| Split a song | `POST /api/projects/{id}/songs/{track}/parts` `{parts, variant?}`: one run makes the parts and renders the mix (`202`; `200` when everything was already there) |
+| Split a song | `POST /api/projects/{id}/songs/{track}/parts` `{parts, variant?}`: one run makes the four parts and renders the mix (`202`; `200` when everything was already there) |
 | Read | `GET .../songs/{track}/parts`: state (`pending`, `running`, `ready`, `failed` with its reason, `stale`), audio URL, takes, volume, mute, solo, and the mix with the URL of its stems zip |
 | Change a part with a prompt | `POST .../parts/{part}/change` `{prompt, seed?}`: a new take, the current one; the old takes stay |
 | Add parts | `POST .../parts` `{part \| parts, prompt, seed?}` |
 | Remove a part | `DELETE .../parts/{part}` (its audio stays as a take) |
+| Delete them all (undo the split) | `DELETE .../songs/{track}/parts` `{confirm: true, force?}`: the part tracks, their takes, the mix and their files; the song is left as before. Cancelling the run takes out only the ones it did not make |
 | Mix them | `PATCH .../parts/mix` `{drums: {volume, mute, solo}, ...}`: written to the clips and the mix is rendered again |
 | Takes | `PUT .../parts/{part}/current` `{take}`, `POST .../parts/{part}/takes/{take}/keep` `{confirm: true}` |
 | Time before you start | `GET .../parts/estimate?action=split\|change\|add&parts=a,b` (the same `estimate` rides on every `202`) |
 | Download all | `GET /api/projects/{id}/mixes/{song}-parts/stems`: one WAV per part that is not muted, whatever the solo |
 
-**What a part is, honestly.** Read these four notes before showing the parts to a person:
+**A split is a real cut.** demucs does it, on the processor, with no model of the engine and whatever engine made the song (a song the person brought too): `vocals`, `drums`, `bass` and `other` (the rest). Added up they are the song. One separation gives the four, so the four are written even when fewer are named, and asking for another later starts nothing. Strings, synth, brass and the rest cannot be split out: they are in `other`, and they can be **added** with a prompt. It needs `bash scripts/get-demucs.sh --build`.
 
-1. **The parts are regenerated, not cut from the song.** The engine makes each part again from the song as its source; it does not subtract anything. It is not the song's own instrument.
-2. **The sum of the parts is not the song.** Played together they sound like a version of it, not like it.
-3. **There is no residual part ("other").** Nothing is offered for what the parts leave out, because nothing is left out: every part is a new rendering.
-4. **Change and add always use ACE-Step** (the SFT model: with the turbo one the routes answer `422` naming it), whatever engine made the song. The song itself can come from any engine, or be a song the person brought.
+**Parts made by earlier versions** (`task: extract`) gave the whole song again. They show `stale` ("old method") and splitting again replaces them.
 
-An engine asked for a part the song does not have does not answer silence: it makes one. So only ask for parts that are in the song, or add them knowingly.
+**Change and add** make new material with `lego` and an ACE-Step **base** model (`acestep-v15-base-Q8_0.gguf` or the XL base; without it the routes answer `422`; it is in the catalogue as "DiT base"). The server builds the source: the other parts mixed with the volumes and mutes of the parts mix (the song itself when there are no parts). `lego` gives the part alone, so nothing is extracted afterwards. The same `prompt` with the same `seed` is the same take. What comes out is not the song's instrument: it is a new one.
 
-**How a change is made.** The source is built by the server: the other parts mixed with the volumes and mutes of the parts mix (the song itself when there are no other parts). The part is made by an `add` (lego) on it with the prompt. The `add` output holds the **whole song with the new part in it** (listened to, 2026-12-19), so the take is an `extract` of the part from that output, in the same run: both phases show in the run events (`<song>-<part>-<n>-raw` and `<song>-<part>-<n>`). The same `prompt` with the same `seed` is the same take and is not made again. Several new parts at once are one `complete` and an `extract` for each. **One press is one run**: a split, a song that asks for its parts, a change and an add are each a single run that ends with the mix rendered.
+**Guitar and keyboard, for ACE-Step songs.** Ask for them and a second separation (six sources, on the whole song) takes them out of `other`; vocals, drums and bass do not change and the parts still add up to the song. They are offered where the result was listened to and accepted: today, songs made with ACE-Step (`splittable` in `GET .../parts`, `split_parts` in `GET /api/music/engines`); for the rest they stay in `other`. One that the song turns out not to have (under -28 dB of it) is not made and is listed in `absent`. Voice, drums, bass and the rest are judged the same way: one that is practically empty (the voice of an instrumental, say) is listed in `absent` too, but keeps its track so that the parts add up. A song split before this is marked when it is run again, with no new separation. The second separation takes as long as the first. It needs the 6-source weights, which `bash scripts/get-demucs.sh` downloads (55 MB). The piano is the weaker of the two: the authors of Demucs say so.
 
-**How long it takes.** A call of the engine takes the 50 steps of the model, about 12.7 s for a 2-minute song on an RTX 4070 (5 s for 30 s of song); a part is one call (`extract`), a change or an add of one part two (`add` and `extract`). The calls are not faster with the model kept loaded (measured: the same time, and out of memory on a 12 GB card with the default decoder tile), so each run starts the program for each call. Two cards take two parts at once; a part waits for its song. `GET .../parts/estimate` says the seconds before anything is written, from this machine's own history once it has three runs of the same call (`source: history`) or from a table measured elsewhere (`table`; `measured: false` means "about"): on **a card under 10 GB** the model is loaded in pieces and is slower (`device: gpu-small`), on **a machine with no usable card** it runs on the processor (about 4 s of work for each second of song, so 8 minutes a part for 2 minutes of song, `device: cpu`). `notices` carries a plain warning for those two; **nothing is refused for being slow**: ask again with fewer parts and the time falls.
+**The checks.** A take that is the song again fails. In a take of vocals, drums or bass, demucs looks for that instrument: when it barely appears (under 10 % of the take's energy) the take is **kept with a `warning` and is not made the current one** (a new part is left muted).
+
+**How long it takes.** A split: one separation on the processor, about 0.8 s for each second of song (114 s for 2:15) with about 6 GB of RAM, whatever the card. A change or an add: one call of about 7-13 s for each part on an RTX 4070, plus the demucs check for vocals, drums and bass. `GET .../parts/estimate` says it before anything is written; `notices` warns on cards under 10 GB or with none, and **nothing is refused for being slow**.
+
+## Song patterns: a step sequencer
+
+A song can hold **step patterns**, like the step grids of a DAW: rows of sounds, a grid of steps, a pattern that repeats. It is for what a generated drum track does not give: control. The grid draws exactly the hits you want, on the beat.
+
+**Kits.** A pattern plays the sounds of a kit, a named set of short one-shots (`kick`, `snare`, `clap`, `hat`, `tom`, `perc`, `other`) kept in the assets folder (`music-kits/<kit>/`) and usable by any song. A sound comes from one of three places:
+
+- **a prompt**, with Stable Audio 3 (`POST /api/music/kits/{kit}/sounds/generate`; a whole kit from one description with `POST .../kits/{kit}/generate`, the assistant writing one prompt per kind). Only the clips that are a single clean hit are added. "tight", "dry" and "closed" work; "808", "sub" and "open" tend to give a note or a pattern;
+- **the song itself** (`POST /api/projects/{id}/songs/{track}/kit`): its drums part is cut at its onsets and the cleanest kick, snare and hat are kept. Split the song first. A hat is only there when the part has one, which is often not the case: generate it;
+- **an upload** of up to 5 s (`POST .../kits/{kit}/sounds`).
+
+**Patterns.** `PUT /api/projects/{id}/songs/{track}/patterns/{name}` writes one into the definition of the song, so versions and undo cover it: 8 to 64 steps of 1/8, 1/16 or 1/32, up to 16 rows (sound, volume, pan, mute, solo), per step on or off, a velocity and a repeat of 1 to 4, from one bar to another (four beats a bar). It repeats to fill them.
+
+**The grid.** With a drums part, the grid is fitted to the attacks of its kicks and snares (tempo, phase, bar 1 on the kick). Without one, or with drums too loose to fit, it is the regular grid of the tracked beats, which follows the pace of the song but not necessarily its kick. To place it by ear: `offset_steps`, `offset_ms` and `tempo_ratio` (1.5 when the grid took the tempo at 2/3). `GET .../patterns/{name}/grid` says the second of every step.
+
+**Rendering.** `POST .../patterns/{name}/render` writes the part `pattern-<name>` into the parts mix of the song (split it first), so the mixer, mute, solo, stems and export treat it like any part. No GPU; the same pattern and sounds are not placed twice. The part carries the strictest licence among its sounds: your own (uploaded or cut from a song) is free to use, a generated one has the terms of Stable Audio 3.
+
+A pattern **adds** to what is there. Over a song that already has drums, two drum kits play at once and it sounds odd: mute the `drums` part (`PATCH .../parts/mix`) to let the pattern replace it. The mute is for the whole song, not only for the bars of the pattern.
 
 ## Background music in a video
 

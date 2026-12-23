@@ -33,9 +33,54 @@ func TestMain(m *testing.M) {
 	if out, err := build.CombinedOutput(); err != nil {
 		panic("building veritmo: " + err.Error() + "\n" + string(out))
 	}
+	isolate(filepath.Join(dir, "home")) // after the build, which uses the caches of the person
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)
+}
+
+// testHome is the home of these tests and of every program they start.
+var testHome string
+
+// isolate gives the tests, and the children that inherit their environment, a home, settings and caches of their own, and
+// drops the variables that configure the program: nothing of the machine's is read, and the database is the SQLite file of
+// the install folder of each test, never a server.
+func isolate(home string) {
+	testHome = home
+	for _, kv := range os.Environ() {
+		name, _, _ := strings.Cut(kv, "=")
+		for _, prefix := range []string{"VERITMO_", "MO_", "ORCHESTRATOR_", "XDG_"} {
+			// XDG_RUNTIME_DIR is the session's, not a folder of settings
+			if strings.HasPrefix(name, prefix) && name != "XDG_RUNTIME_DIR" {
+				os.Unsetenv(name)
+			}
+		}
+	}
+	for name, value := range map[string]string{
+		"HOME": home, "USERPROFILE": home,
+		"APPDATA": filepath.Join(home, "appdata"), "LOCALAPPDATA": filepath.Join(home, "localappdata"),
+		"XDG_CONFIG_HOME": filepath.Join(home, "config"), "XDG_CACHE_HOME": filepath.Join(home, "cache"), "XDG_DATA_HOME": filepath.Join(home, "data"),
+	} {
+		if err := os.Setenv(name, value); err != nil {
+			panic(err)
+		}
+	}
+}
+
+// The tests, and what they start, never see the settings of the machine nor its database.
+func TestTheTestsHaveTheirOwnSettingsAndDatabase(t *testing.T) {
+	if got := os.Getenv("XDG_CONFIG_HOME"); !strings.HasPrefix(got, testHome) || testHome == "" {
+		t.Fatalf("the settings folder is not the tests' own: %q", got)
+	}
+	dir := install(t)
+	c, err := Start(context.Background(), Plan(veritmo, dir, os.Getpid(), "", Token()), 60*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Kill()
+	if _, err := os.Stat(filepath.Join(dir, ".orchestrator", "orchestrator.db")); err != nil {
+		t.Errorf("the database is the file of the install: %v", err)
+	}
 }
 
 func get(t *testing.T, u, token string) (int, string) {

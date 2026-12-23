@@ -217,6 +217,9 @@ func parseText(text string) (*Prompt, error) {
 	text1 := func(s section) string { return strings.TrimSpace(strings.Join(buf[s], "\n")) }
 	p.Subject, p.Framing, p.Lighting = text1(secSubject), text1(secFraming), text1(secLighting)
 	p.Audio, p.ActingRules = text1(secAudio), text1(secRules)
+	if isBlankSubject(p.Subject) {
+		p.Subject, p.SubjectBlank = "", true
+	}
 	// Restrictions come one to a line or, as in the owner's prompt, several on one line separated by semicolons.
 	for _, l := range buf[secRestrictions] {
 		for _, r := range strings.Split(l, ";") {

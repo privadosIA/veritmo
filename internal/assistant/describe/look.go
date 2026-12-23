@@ -36,6 +36,8 @@ type Look struct {
 	Text     string
 	Model    string
 	Provider string
+	// SubjectUnknown: the age of a person could not be judged and the look says nothing of them.
+	SubjectUnknown bool
 }
 
 // DescribeLook describes the look of a video from some of its key frames (pictures: JPEG or PNG). It has the same
@@ -56,22 +58,31 @@ func (d *Describer) DescribeLook(ctx context.Context, frames [][]byte, opts Opti
 	if err != nil {
 		return Look{}, err
 	}
-	// One age check and one description per frame, and the merge.
-	if err := d.checkCalls(2*len(frames) + 1); err != nil {
+	// One description per frame and the merge (the age checks are the local judge's).
+	if err := d.checkCalls(len(frames) + 1); err != nil {
 		return Look{}, err
 	}
 	defer d.unload(model)
+	defer d.releaseJudge(model)
+	unknown := false
 	for i, f := range frames {
-		if err := d.checkAdults(ctx, model, f, models, i+1, len(frames)); err != nil {
+		u, err := d.checkFrames(ctx, i, len(frames), [][]byte{f})
+		if err != nil {
 			if errors.Is(err, ErrMinor) {
 				return Look{}, &MinorFrameError{Frame: i, Err: err}
 			}
 			return Look{}, err
 		}
+		unknown = unknown || u
+	}
+	d.releaseJudge(model)
+	system, merging := lookSystem, lookMergeSystem
+	if unknown {
+		system, merging = lookSystem+" "+neutralRule, lookMergeSystem+" "+neutralRule
 	}
 	var texts []string
 	for _, f := range frames {
-		out, err := d.chat(ctx, model, lookSystem, "Describe the look of this frame.", f, false, 300)
+		out, err := d.chat(ctx, model, system, "Describe the look of this frame.", f, false, 300)
 		if err != nil {
 			return Look{}, err
 		}
@@ -87,13 +98,13 @@ func (d *Describer) DescribeLook(ctx context.Context, frames [][]byte, opts Opti
 		for i, t := range texts {
 			fmt.Fprintf(&b, "Frame %d of %d: %s\n", i+1, len(texts), t)
 		}
-		if out, err := d.chat(ctx, model, lookMergeSystem, b.String(), nil, false, 400); err == nil {
+		if out, err := d.chat(ctx, model, merging, b.String(), nil, false, 400); err == nil {
 			if merged := assist.Clean(out, false); !isNotADescription(merged) {
 				text = merged
 			}
 		}
 	}
-	return Look{Text: text, Model: model, Provider: d.providerID()}, nil
+	return Look{Text: text, Model: model, Provider: d.providerID(), SubjectUnknown: unknown}, nil
 }
 
 // DescribePicture describes the look of one picture (JPEG or PNG) after the age check: the same safeguards as

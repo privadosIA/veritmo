@@ -1,6 +1,9 @@
 package pipeline
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -175,7 +178,7 @@ func TestSongParts_OnlyNamesSeveralTracksAndMixes(t *testing.T) {
 	if err := CheckOnlyScene(cfg, "song,nobody"); err == nil || !strings.Contains(err.Error(), `"nobody"`) {
 		t.Errorf("an unknown id in the list: %v", err)
 	}
-	if OnlyOwnSongs(cfg, "song,song-drums") {
+	if NeedsNoGenerator(cfg, "song,song-drums") {
 		t.Error("songs to make are not own songs")
 	}
 	bins := RequiredBinariesFor(cfg, "song-drums,song-parts")
@@ -220,5 +223,55 @@ func TestSongParts_ARunMakesThePartsAndTheirMix(t *testing.T) {
 	ms := readMusicManifest(t, env.dir)
 	if len(ms.Mixes) != 1 || ms.Mixes[0].ID != "song-parts" || len(ms.Tracks) < 2 {
 		t.Fatalf("manifest: %+v", ms)
+	}
+}
+
+// The parts of a song made by another generator are ACE-Step's, with the model that extracts: the song keeps its generator, the part runs ace-synth.
+func TestSongParts_APartOfAnotherGeneratorsSongIsMadeByACEStep(t *testing.T) {
+	env := newMusicEnv(t)
+	const sft = "acestep-v15-sft-Q8_0.gguf"
+	if err := os.WriteFile(filepath.Join(env.dir, "models", "music", sft), []byte("stub"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	d := 45.0
+	cfg := audioCppProject(t, env, config.GeneratorACEMusic, []string{"ace-music-v1-flash-q8_0.gguf"},
+		config.Track{ID: "song", Prompt: "folk ballad", Lyrics: "[Verse]\nin the evening light", DurationSeconds: &d, SongParts: []string{"drums"}},
+		config.Track{ID: "song-drums", Prompt: "drums of song", Task: config.TaskExtract, Source: "song:song", Stem: "drums", PartOf: "song"},
+	)
+	if err := cfg.ValidateInDir(env.dir); err != nil {
+		t.Fatalf("a part of an ace-music song: %v", err)
+	}
+	if bins := RequiredBinariesFor(cfg, ""); !slices.Contains(bins, "ace-synth") || !slices.Contains(bins, "audiocpp_cli") {
+		t.Errorf("programs: %v", bins)
+	}
+	if !NeedsNoGenerator(cfg, "song-drums,song-parts") || NeedsNoGenerator(cfg, "song,song-drums") {
+		t.Error("only the parts need no generator")
+	}
+	if _, _, err := env.run(t, cfg, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.Join(engineCalls(env.fr), ","); got != "ace-synth" || audioCppCalls(env) != 1 {
+		t.Fatalf("one audio.cpp song and one ACE-Step part: %s, %d", got, audioCppCalls(env))
+	}
+	ms := readMusicManifest(t, env.dir).Tracks
+	if len(ms) != 2 || ms[1].SynthModel != sft {
+		t.Fatalf("the part records the SFT model: %+v", ms)
+	}
+}
+
+// A run that fails after making a part lists it: the finished part is not lost with the failed one.
+func TestSongParts_AFailedRunKeepsWhatItFinished(t *testing.T) {
+	env := newMusicEnv(t)
+	cfg := twoParts(t, env)
+	*env.failSynth = "bass of song"
+	if _, _, err := env.run(t, cfg, Options{Only: "song-drums,song-bass,song-parts"}); err == nil {
+		t.Fatal("the run succeeded")
+	}
+	var ids []string
+	for _, e := range readMusicManifest(t, env.dir).Tracks {
+		ids = append(ids, e.TrackID)
+	}
+	if !slices.Contains(ids, "song-drums") || slices.Contains(ids, "song-bass") {
+		t.Fatalf("manifest after the failure: %v", ids)
 	}
 }

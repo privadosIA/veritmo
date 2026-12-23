@@ -179,6 +179,21 @@ func capitalize(w string) string {
 
 func quoteLine(s string) string { return strings.ReplaceAll(strings.TrimSpace(s), `"`, "'") }
 
+// The pace of a voice made by the video model. It says about calmWordsPerSecond on its own; asked to speak fast it was measured to say 18 words whole in a 5 s clip
+// (openspec change shot-prompt-from-video), so the lines of a clip that need more than the calm pace ask for it.
+const calmWordsPerSecond, speechBreath = 2.5, 0.3
+
+// fastSpeech says the lines the video model says in this clip do not fit its length at a calm pace.
+func (s *sceneSettings) fastSpeech() bool {
+	words := 0
+	for _, t := range s.timedLines {
+		if t.kind == "dialogue" || (t.kind == "offscreen" && t.voice == "") {
+			words += len(strings.Fields(t.text))
+		}
+	}
+	return s.duration > 0 && float64(words) > calmWordsPerSecond*(s.duration-speechBreath)+1e-6
+}
+
 // takeDialogueText is the narration the timed Dialogue lines of an entry become when the video model does not say them: the lines in order, the times ignored.
 func (s *sceneSettings) takeDialogueText() string {
 	var said []string
@@ -301,6 +316,7 @@ func (r *Result) takeScene(p *parsed, all []parsed, index map[string]int, idx in
 	lines := append([]timedLine(nil), s.timedLines...)
 	sort.SliceStable(lines, func(i, j int) bool { return lines[i].at < lines[j].at })
 	var beats []string
+	fast := s.fastSpeech()
 	for _, t := range lines {
 		switch t.kind {
 		case "action":
@@ -317,7 +333,11 @@ func (r *Result) takeScene(p *parsed, all []parsed, index map[string]int, idx in
 			if s.speechLang != "" {
 				in = ", in " + s.speechLang
 			}
-			beats = append(beats, fmt.Sprintf("%s says clearly%s: \"%s\"", who, in, quoteLine(t.text)))
+			said := "says clearly" + in
+			if fast {
+				said = "speaks very fast, without any pause," + in + " and says"
+			}
+			beats = append(beats, fmt.Sprintf("%s %s: \"%s\"", who, said, quoteLine(t.text)))
 		case "offscreen":
 			switch {
 			case t.voice != "":
@@ -326,7 +346,11 @@ func (r *Result) takeScene(p *parsed, all []parsed, index map[string]int, idx in
 				}
 				sc.OffscreenLines = append(sc.OffscreenLines, config.OffscreenLine{Text: t.text, Voice: t.voice, At: t.at, Effect: t.effect})
 			case s.speech:
-				beats = append(beats, fmt.Sprintf("%s says: \"%s\"", offscreenPhrase(t.gender, t.effect), quoteLine(t.text)))
+				said := "says"
+				if fast {
+					said = "speaks very fast, without any pause, and says"
+				}
+				beats = append(beats, fmt.Sprintf("%s %s: \"%s\"", offscreenPhrase(t.gender, t.effect), said, quoteLine(t.text)))
 			default:
 				rep.Discarded = append(rep.Discarded, fmt.Sprintf("Offscreen at %v %q: it needs Speech: model (or a voice of its own)", t.at, t.text))
 			}

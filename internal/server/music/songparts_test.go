@@ -14,6 +14,7 @@ import (
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
 	"veritmo/internal/project/export"
+	"veritmo/internal/project/pipeline"
 )
 
 const partsSongYAML = `project: faro
@@ -37,8 +38,22 @@ func partsServer(t *testing.T, def string) *testServer {
 	}
 	s.Look = func(name string) (string, error) { return "/usr/bin/" + name, nil }
 	s.MediaRunner = runner.NewFakeRunner()
+	if err := os.WriteFile(filepath.Join("models", "music", "acestep-v15-base-Q8_0.gguf"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s.mHandler.demucsDir = t.TempDir()
+	if err := os.WriteFile(filepath.Join(s.mHandler.demucsDir, "ggml-model-htdemucs-4s-f16.bin"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	createProject(t, s, "faro")
 	if err := s.Workspace.SaveProjectDefinition("faro", []byte(def), "test"); err != nil {
+		t.Fatal(err)
+	}
+	out := filepath.Join(s.Workspace.ProjectDir("faro"), "out", "faro")
+	if err := os.MkdirAll(out, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(out, "song.mp3"), []byte("the song"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	return s
@@ -106,11 +121,11 @@ func TestSongParts_SplitIsOneRunAndAFailureHasItsReason(t *testing.T) {
 	}
 	var started startedBody
 	_ = json.Unmarshal(rec.Body.Bytes(), &started)
-	if started.RunID == "" || !slices.Equal(started.Tracks, []string{"song-drums", "song-bass"}) || started.Mix != "song-parts" {
+	if started.RunID == "" || !slices.Equal(started.Tracks, []string{"song-vocals", "song-drums", "song-bass", "song-other"}) || started.Mix != "song-parts" {
 		t.Fatalf("answer: %+v", started)
 	}
 	cfg, err := config.LoadBytes([]byte(definitionOf(t, s, "faro")))
-	if err != nil || len(cfg.PartTracks("song")) != 2 || mixOf(cfg, "song-parts") == nil {
+	if err != nil || len(cfg.PartTracks("song")) != 4 || mixOf(cfg, "song-parts") == nil {
 		t.Fatalf("definition: %v\n%s", err, definitionOf(t, s, "faro"))
 	}
 	waitRunDone(t, s, started.RunID)
@@ -129,18 +144,55 @@ func TestSongParts_SplitIsOneRunAndAFailureHasItsReason(t *testing.T) {
 	}
 }
 
+// With the SFT model installed the parts use it, whatever the project names for its songs: a turbo model and another generator alike.
+func TestSongParts_SplitOfATurboOrHeartMuLaProject(t *testing.T) {
+	turbo := strings.Replace(partsSongYAML, "acestep-v15-sft-Q8_0.gguf", config.DefaultMusicSynth, 1)
+	heartmula := strings.Replace(partsSongYAML, "synth_model: acestep-v15-sft-Q8_0.gguf", "generator: heartmula", 1)
+	heartmula = strings.Replace(heartmula, "prompt: folk ballad", "prompt: folk ballad\n    tags: folk\n    lyrics: |\n      [verse]\n      la la", 1)
+	for name, def := range map[string]string{"turbo": turbo, "heartmula": heartmula} {
+		s := partsServer(t, def)
+		rec := doJSON(t, s.Handler(), http.MethodPost, partsPath(""), map[string]any{"parts": []string{"drums"}})
+		if rec.Code != http.StatusAccepted {
+			t.Fatalf("%s: %d %s", name, rec.Code, rec.Body)
+		}
+		var started startedBody
+		_ = json.Unmarshal(rec.Body.Bytes(), &started)
+		waitRunDone(t, s, started.RunID)
+	}
+}
+
+// A song that was never made is made by the run of its split, first.
+func TestSongParts_SplitOfASongNotMadeYetMakesItToo(t *testing.T) {
+	s := partsServer(t, partsSongYAML)
+	if err := os.Remove(filepath.Join(s.Workspace.ProjectDir("faro"), "out", "faro", "song.mp3")); err != nil {
+		t.Fatal(err)
+	}
+	rec := doJSON(t, s.Handler(), http.MethodPost, partsPath(""), map[string]any{"parts": []string{"drums"}})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("split: %d %s", rec.Code, rec.Body)
+	}
+	var started startedBody
+	_ = json.Unmarshal(rec.Body.Bytes(), &started)
+	if !slices.Equal(started.Tracks, []string{"song", "song-vocals", "song-drums", "song-bass", "song-other"}) {
+		t.Fatalf("the run makes the song before its part: %v", started.Tracks)
+	}
+	waitRunDone(t, s, started.RunID)
+}
+
 func TestSongParts_SplitRefusals(t *testing.T) {
-	// the turbo model does not extract: 422 and nothing is written
+	// a split needs no model of the engine: a turbo project with no SFT installed splits all the same; adding a part does need the base model
 	turbo := strings.Replace(partsSongYAML, "acestep-v15-sft-Q8_0.gguf", config.DefaultMusicSynth, 1)
 	s := partsServer(t, turbo)
-	before := definitionOf(t, s, "faro")
+	if err := os.Remove(filepath.Join("models", "music", "acestep-v15-sft-Q8_0.gguf")); err != nil {
+		t.Fatal(err)
+	}
 	rec := doJSON(t, s.Handler(), http.MethodPost, partsPath(""), map[string]any{"parts": []string{"drums"}})
-	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(strings.ToLower(rec.Body.String()), "sft") {
+	if rec.Code != http.StatusAccepted {
 		t.Fatalf("turbo: %d %s", rec.Code, rec.Body)
 	}
-	if definitionOf(t, s, "faro") != before {
-		t.Error("the refused split wrote to the project")
-	}
+	var first startedBody
+	_ = json.Unmarshal(rec.Body.Bytes(), &first)
+	waitRunDone(t, s, first.RunID)
 
 	s = partsServer(t, partsSongYAML)
 	for name, tc := range map[string]struct {
@@ -150,6 +202,7 @@ func TestSongParts_SplitRefusals(t *testing.T) {
 	}{
 		"no such track":   {"/api/projects/faro/songs/nope/parts", map[string]any{"parts": []string{"drums"}}, http.StatusNotFound},
 		"not a stem":      {partsPath(""), map[string]any{"parts": []string{"kazoo"}}, http.StatusUnprocessableEntity},
+		"without weights": {partsPath(""), map[string]any{"parts": []string{"guitar"}}, http.StatusServiceUnavailable},
 		"no parts":        {partsPath(""), map[string]any{}, http.StatusUnprocessableEntity},
 		"a take it lacks": {partsPath(""), map[string]any{"parts": []string{"drums"}, "variant": 4}, http.StatusBadRequest},
 		"no such part":    {partsPath("/drums/change"), map[string]any{"prompt": "x"}, http.StatusNotFound},
@@ -232,7 +285,7 @@ func seededParts(t *testing.T) *testServer {
 func TestSongParts_ReadAndMixer(t *testing.T) {
 	s := seededParts(t)
 	v := getPartsView(t, s)
-	if len(v.Parts) != 3 || v.Variant == nil || *v.Variant != 0 {
+	if len(v.Parts) != 4 || v.Variant == nil || *v.Variant != 0 {
 		t.Fatalf("view: %+v", v)
 	}
 	for _, p := range v.Parts {
@@ -335,7 +388,7 @@ func TestSongParts_RemoveAndSplitAgain(t *testing.T) {
 		t.Fatalf("remove: %d %s", rec.Code, rec.Body)
 	}
 	v := getPartsView(t, s)
-	if partOf(v, "bass") != nil || len(v.Parts) != 2 {
+	if partOf(v, "bass") != nil || len(v.Parts) != 3 {
 		t.Fatalf("after removing: %+v", v.Parts)
 	}
 	if rec := doJSON(t, s.Handler(), http.MethodDelete, partsPath("/bass"), nil); rec.Code != http.StatusNotFound {
@@ -360,18 +413,17 @@ func TestSongParts_ChangeAndAddStartOneRun(t *testing.T) {
 	}
 	var st startedBody
 	_ = json.Unmarshal(rec.Body.Bytes(), &st)
-	if !slices.Equal(st.Tracks, []string{"song-bass-2-raw", "song-bass-2"}) || st.Mix != "song-parts" {
+	if !slices.Equal(st.Tracks, []string{"song-bass-2"}) || st.Mix != "song-parts" {
 		t.Fatalf("answer: %s", rec.Body)
 	}
 	cfg, _ := config.LoadBytes([]byte(definitionOf(t, s, "faro")))
-	if raw := trackOf(cfg, "song-bass-2-raw"); raw == nil || raw.Task != config.TaskAdd || raw.Prompt != "a deep fuzz bass" {
-		t.Fatalf("raw: %+v", raw)
+	if take := trackOf(cfg, "song-bass-2"); take == nil || take.Task != config.TaskAdd || take.PartRaw || take.Prompt != "a deep fuzz bass" {
+		t.Fatalf("take: %+v", take)
 	}
 	if cfg.PartTakeOf("song", "bass") != "song-bass-2" {
 		t.Error("the new take must be the current one")
 	}
 	waitRunDone(t, s, st.RunID)
-	// the intermediate output is not listed among the takes
 	if b := partOf(getPartsView(t, s), "bass"); len(b.Takes) != 2 {
 		t.Errorf("takes of the bass: %+v", b.Takes)
 	}
@@ -399,8 +451,8 @@ func TestSongParts_ChangeAndAddStartOneRun(t *testing.T) {
 		t.Fatalf("add several: %d %s", rec.Code, rec.Body)
 	}
 	_ = json.Unmarshal(rec.Body.Bytes(), &st)
-	if len(st.Tracks) != 3 {
-		t.Errorf("one complete and an extract each: %v", st.Tracks)
+	if !slices.Equal(st.Tracks, []string{"song-brass", "song-synth"}) {
+		t.Errorf("one add each: %v", st.Tracks)
 	}
 	waitRunDone(t, s, st.RunID)
 	if rec := doJSON(t, s.Handler(), http.MethodPost, partsPath(""), map[string]any{"part": "drums", "prompt": "x"}); rec.Code != http.StatusConflict {
@@ -489,13 +541,17 @@ func TestSongParts_EstimateBeforeAndWithTheRun(t *testing.T) {
 	s := partsServer(t, partsSongYAML)
 	s.EnvRunner = runner.NewFakeRunner() // nvidia-smi lists no card
 	before := definitionOf(t, s, "faro")
-	five := estimateOf(t, s, "?action=split&parts=drums,bass,vocals,guitar,keyboard")
-	two := estimateOf(t, s, "?action=split&parts=drums,bass")
+	five := estimateOf(t, s, "?action=add&parts=strings,brass,synth,fx,woodwinds")
+	two := estimateOf(t, s, "?action=add&parts=strings,brass")
 	if definitionOf(t, s, "faro") != before {
 		t.Fatal("asking for the estimate wrote to the project")
 	}
 	if five.Device != "cpu" || len(five.Notices) != 1 || five.Notices[0].Code != "cpu_slow" || two.Seconds >= five.Seconds || len(five.PerPartSeconds) != 5 || five.SongSeconds == 0 {
 		t.Fatalf("five: %+v two: %+v", five, two)
+	}
+	split := estimateOf(t, s, "?action=split&parts=drums,bass")
+	if len(split.Notices) != 0 || split.SharedSeconds == 0 {
+		t.Fatalf("split: %+v", split)
 	}
 	for q, want := range map[string]int{"?action=nope&parts=drums": http.StatusBadRequest, "?action=split": http.StatusBadRequest, "?action=split&parts=kazoo": http.StatusBadRequest,
 		"?action=change&parts=drums,bass": http.StatusBadRequest} {
@@ -503,10 +559,10 @@ func TestSongParts_EstimateBeforeAndWithTheRun(t *testing.T) {
 			t.Errorf("%s: %d", q, rec.Code)
 		}
 	}
-	// the 202 carries the same figures, and the slow warning does not refuse it
-	rec := doJSON(t, s.Handler(), http.MethodPost, partsPath(""), map[string]any{"parts": []string{"drums", "bass"}})
+	// the 202 carries the figures of what the run makes, and the slow warning does not refuse it
+	rec := doJSON(t, s.Handler(), http.MethodPost, partsPath(""), map[string]any{"parts": []string{"strings", "brass"}, "prompt": "fanfare"})
 	if rec.Code != http.StatusAccepted {
-		t.Fatalf("split on a machine with no card: %d %s", rec.Code, rec.Body)
+		t.Fatalf("add on a machine with no card: %d %s", rec.Code, rec.Body)
 	}
 	var st struct {
 		RunID    string         `json:"run_id"`
@@ -540,9 +596,144 @@ func TestSongParts_AMadeAgainSongLeavesItsPartsStale(t *testing.T) {
 	if d := partOf(v, "bass"); d.State != PartStale || d.Audio == "" {
 		t.Errorf("bass: %+v", d)
 	}
-	// the second take of the drums was read from its own intermediate output, which did not change
+	// the second take of the drums is new material: the song it was played over does not make it stale
 	d := partOf(v, "drums")
 	if d.State != PartReady || d.Takes[0].State != PartStale {
 		t.Errorf("drums: %+v", d)
+	}
+}
+
+// The parts made with extract are stale, and say why.
+func TestSongParts_AnOldExtractPartIsStale(t *testing.T) {
+	s := seededParts(t)
+	def := strings.Replace(definitionOf(t, s, "faro"), "task: separate", "task: extract", 1)
+	if err := s.Workspace.SaveProjectDefinition("faro", []byte(def), "test"); err != nil {
+		t.Fatal(err)
+	}
+	p := partOf(getPartsView(t, s), "vocals")
+	if p == nil || p.State != PartStale || !strings.Contains(p.Reason, "old method") {
+		t.Errorf("vocals: %+v", p)
+	}
+}
+
+// Without a base model nothing is changed nor added.
+func TestSongParts_ChangeAndAddNeedTheBaseModel(t *testing.T) {
+	s := seededParts(t)
+	if err := os.Remove(filepath.Join("models", "music", "acestep-v15-base-Q8_0.gguf")); err != nil {
+		t.Fatal(err)
+	}
+	before := definitionOf(t, s, "faro")
+	for path, body := range map[string]any{partsPath("/bass/change"): map[string]any{"prompt": "x"}, partsPath(""): map[string]any{"part": "strings", "prompt": "x"}} {
+		rec := doJSON(t, s.Handler(), http.MethodPost, path, body)
+		if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), config.PartBaseModel) {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body)
+		}
+	}
+	if definitionOf(t, s, "faro") != before {
+		t.Error("a refusal wrote to the project")
+	}
+}
+
+// Deleting all the parts needs a confirmation, leaves the definition without them and the song's audio where it was.
+func TestSongParts_DeleteAll(t *testing.T) {
+	s := partsServer(t, partsSongYAML)
+	rec := doJSON(t, s.Handler(), http.MethodPost, partsPath(""), map[string]any{"parts": []string{"drums", "bass"}})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("split: %d %s", rec.Code, rec.Body)
+	}
+	var started startedBody
+	_ = json.Unmarshal(rec.Body.Bytes(), &started)
+	waitRunDone(t, s, started.RunID)
+	v := getPartsView(t, s)
+	if d := partOf(v, "drums"); d == nil || d.State != PartFailed || len(d.Reason) == 0 || len([]rune(d.Reason)) > maxReason || strings.Contains(d.Reason, "\n") {
+		t.Fatalf("a failure in one sentence: %+v", d)
+	}
+	// the run stopped at the first part: the other does not wait for ever
+	if b := partOf(v, "bass"); b == nil || b.State != PartFailed {
+		t.Fatalf("bass is not pending: %+v", b)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, partsPath(""), map[string]any{}); rec.Code != http.StatusBadRequest {
+		t.Fatalf("no confirm: %d %s", rec.Code, rec.Body)
+	}
+	rec = doJSON(t, s.Handler(), http.MethodDelete, partsPath(""), map[string]any{"confirm": true})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete all: %d %s", rec.Code, rec.Body)
+	}
+	cfg, err := config.LoadBytes([]byte(definitionOf(t, s, "faro")))
+	if err != nil || len(cfg.Tracks) != 1 || len(cfg.Mixes) != 0 || len(cfg.Tracks[0].SongParts) != 0 {
+		t.Fatalf("as before the split: %v\n%s", err, definitionOf(t, s, "faro"))
+	}
+	if _, err := os.Stat(filepath.Join(s.Workspace.ProjectDir("faro"), "out", "faro", "song.mp3")); err != nil {
+		t.Errorf("the song is untouched: %v", err)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodDelete, partsPath(""), map[string]any{"confirm": true}); rec.Code != http.StatusNotFound {
+		t.Errorf("no parts left: %d %s", rec.Code, rec.Body)
+	}
+}
+
+func TestShortReason(t *testing.T) {
+	msg := "synth failed: runner: /opt/bin/ace-synth --models models/music --request x.json: exit status 1 (stderr: loading\nout of memory)"
+	short, log := shortReason(msg)
+	if short != "synth failed: the engine program ace-synth failed (exit status 1)" || log != msg {
+		t.Errorf("%q %q", short, log)
+	}
+	if short, log := shortReason("plain"); short != "plain" || log != "" {
+		t.Errorf("%q %q", short, log)
+	}
+}
+
+// Guitar and keyboard are of ACE-Step songs: asked for, they join with the four and the estimate counts the second separation. Another engine, or a song the person
+// brought, keeps them in the rest.
+func TestSongParts_GuitarAndKeyboardByEngine(t *testing.T) {
+	s := partsServer(t, partsSongYAML)
+	if err := os.WriteFile(filepath.Join(s.mHandler.demucsDir, "ggml-model-htdemucs-6s-f16.bin"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if v := getPartsView(t, s); !slices.Contains(v.Splittable, "guitar") || !slices.Contains(v.Splittable, "keyboard") {
+		t.Fatalf("splittable: %v", v.Splittable)
+	}
+	four, six := estimateOf(t, s, "?action=split&parts=drums"), estimateOf(t, s, "?action=split&parts=drums,guitar")
+	if six.SharedSeconds < 2*four.SharedSeconds-1 {
+		t.Errorf("the second separation is not counted: %d and %d", four.SharedSeconds, six.SharedSeconds)
+	}
+	rec := doJSON(t, s.Handler(), http.MethodPost, partsPath(""), map[string]any{"parts": []string{"guitar", "keyboard"}})
+	if rec.Code != http.StatusAccepted {
+		t.Fatalf("split: %d %s", rec.Code, rec.Body)
+	}
+	var started startedBody
+	_ = json.Unmarshal(rec.Body.Bytes(), &started)
+	want := []string{"song-vocals", "song-drums", "song-bass", "song-guitar", "song-keyboard", "song-other"}
+	if !slices.Equal(started.Tracks, want) {
+		t.Fatalf("tracks: %v", started.Tracks)
+	}
+	waitRunDone(t, s, started.RunID)
+
+	heartmula := strings.Replace(partsSongYAML, "synth_model: acestep-v15-sft-Q8_0.gguf", "generator: heartmula", 1)
+	heartmula = strings.Replace(heartmula, "prompt: folk ballad", "prompt: folk ballad\n    tags: folk\n    lyrics: |\n      [verse]\n      la la", 1)
+	s = partsServer(t, heartmula)
+	if v := getPartsView(t, s); slices.Contains(v.Splittable, "guitar") {
+		t.Fatalf("splittable of heartmula: %v", v.Splittable)
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodPost, partsPath(""), map[string]any{"parts": []string{"guitar"}}); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("guitar of a heartmula song: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// A part of the four marked as empty is listed in `absent` and stays among the parts with its audio.
+func TestSongParts_AnEmptyPartIsListedAndKept(t *testing.T) {
+	s := seededParts(t)
+	cfg, err := config.LoadBytes([]byte(definitionOf(t, s, "faro")))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(s.Workspace.ProjectDir("faro"), pipeline.AbsentFile(cfg, "song-bass")), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	v := getPartsView(t, s)
+	if len(v.Parts) != 4 {
+		t.Fatalf("parts: %+v", v.Parts)
+	}
+	if b := partOf(v, "bass"); b == nil || b.Audio == "" || len(v.Absent) != 1 || v.Absent[0].Part != "bass" {
+		t.Fatalf("bass %+v, absent %+v", partOf(v, "bass"), v.Absent)
 	}
 }

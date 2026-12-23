@@ -16,6 +16,7 @@ import (
 	"veritmo/internal/server/music"
 
 	"veritmo/internal/assistant/assist"
+	"veritmo/internal/assistant/describe"
 	"veritmo/internal/assistant/llm"
 	"veritmo/internal/platform/settings"
 	"veritmo/internal/server/api"
@@ -113,13 +114,21 @@ func (s *Server) currentShotPromptModel() shotPromptModelView {
 	return v
 }
 
+// chosenAgeModel is the model chosen to check ages; nil when it is automatic.
+func chosenAgeModel() *settings.AgeModelRef {
+	if c, ok := settings.ChosenAgeModel(); ok {
+		return &c
+	}
+	return nil
+}
+
 // GET /api/settings -> {"ollama": {host, source, remote, saved}, "remote": {"max_calls": N}}
 func (s *Server) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 	api.WriteJSON(w, http.StatusOK, s.settingsBody())
 }
 
 func (s *Server) settingsBody() map[string]any {
-	return map[string]any{"ollama": currentOllamaSettings(), "remote": map[string]int{"max_calls": settings.MaxCalls()}, "browser": currentBrowserSettings(), "motion_model": s.currentMotionModel(), "shot_prompt_model": s.currentShotPromptModel(), "heartmula": music.CurrentHeartMulaSettings(), "diffrhythm2": music.CurrentDiffRhythm2Settings(), "music_motion": map[string]bool{"review_drafts": settings.ReviewDrafts()}, "model3d": map[string]string{"backend": settings.Model3DBackend(), "backend_source": settings.Model3DBackendSource()}, "metadata": map[string]string{"level": settings.MetadataLevel(), "source": settings.MetadataLevelSource()}, "import_hosts": settings.SavedImportHosts(), "import_search": settings.ImportSearch()}
+	return map[string]any{"ollama": currentOllamaSettings(), "remote": map[string]int{"max_calls": settings.MaxCalls()}, "browser": currentBrowserSettings(), "motion_model": s.currentMotionModel(), "shot_prompt_model": s.currentShotPromptModel(), "heartmula": music.CurrentHeartMulaSettings(), "diffrhythm2": music.CurrentDiffRhythm2Settings(), "music_motion": map[string]bool{"review_drafts": settings.ReviewDrafts()}, "model3d": map[string]string{"backend": settings.Model3DBackend(), "backend_source": settings.Model3DBackendSource()}, "metadata": map[string]string{"level": settings.MetadataLevel(), "source": settings.MetadataLevelSource()}, "age_check_model": chosenAgeModel(), "import_hosts": settings.SavedImportHosts(), "import_search": settings.ImportSearch()}
 }
 
 // PUT /api/settings {"ollama_host"?: "192.168.1.50:11434", "browser"?: "/usr/bin/chromium"}
@@ -155,7 +164,8 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 		// Model3DBackend is the same for TripoSR, the 3D generator ("dotnet" or "docker"; '' removes the setting).
 		Model3DBackend *string `json:"model3d_backend"`
 		// MusicMotion holds the settings of the music-motion pieces: review_drafts grades every part draft with the vision model.
-		MusicMotion *struct {
+		AgeCheckModel *settings.AgeModelRef `json:"age_check_model"`
+		MusicMotion   *struct {
 			ReviewDrafts *bool `json:"review_drafts"`
 		} `json:"music_motion"`
 	}
@@ -163,7 +173,7 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, fmt.Sprintf("invalid JSON body: %v", err))
 		return
 	}
-	if req.OllamaHost == nil && req.Browser == nil && req.MotionModel == nil && req.ShotPromptModel == nil && req.Metadata == nil && req.ImportHosts == nil && req.ImportSearch == nil && req.HeartMulaHost == nil && req.HeartMulaToken == nil && !req.HeartMulaAccept && req.DiffRhythm2Host == nil && req.DiffRhythm2Token == nil && !req.DiffRhythm2Accept && req.HeartMulaBackend == nil && req.DiffRhythm2Backend == nil && req.Model3DBackend == nil && (req.MusicMotion == nil || req.MusicMotion.ReviewDrafts == nil) {
+	if req.OllamaHost == nil && req.Browser == nil && req.MotionModel == nil && req.ShotPromptModel == nil && req.Metadata == nil && req.ImportHosts == nil && req.ImportSearch == nil && req.HeartMulaHost == nil && req.HeartMulaToken == nil && !req.HeartMulaAccept && req.DiffRhythm2Host == nil && req.DiffRhythm2Token == nil && !req.DiffRhythm2Accept && req.HeartMulaBackend == nil && req.DiffRhythm2Backend == nil && req.Model3DBackend == nil && req.AgeCheckModel == nil && (req.MusicMotion == nil || req.MusicMotion.ReviewDrafts == nil) {
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, "ollama_host, browser, motion_model, heartmula_host or diffrhythm2_host is required (a value, or an empty text to remove the setting)")
 		return
 	}
@@ -258,6 +268,9 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		setModel3D = true
+	}
+	if req.AgeCheckModel != nil && req.AgeCheckModel.Model != "" && !s.mayChooseAgeModel(w, r, *req.AgeCheckModel) {
+		return
 	}
 	f := settings.Load()
 	if req.OllamaHost != nil {
@@ -381,7 +394,35 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	if req.AgeCheckModel != nil {
+		if err := settings.SetAgeModel(*req.AgeCheckModel); err != nil {
+			api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, fmt.Sprintf("cannot save the settings: %v", err))
+			return
+		}
+	}
 	api.WriteJSON(w, http.StatusOK, s.settingsBody())
+}
+
+// mayChooseAgeModel says whether a model can be chosen to check ages: it passed the test and, on another computer, the person accepted sending pictures
+// there. It answers the error itself.
+func (s *Server) mayChooseAgeModel(w http.ResponseWriter, r *http.Request, ref settings.AgeModelRef) bool {
+	err := describe.CheckAgeCandidate(ref.Provider, ref.Model)
+	if err == nil && ref.ProviderID() != settings.BuiltinID {
+		_, err = llm.Direct(llm.TaskAgeCheck, ref.ProviderID())
+	}
+	if err != nil {
+		if !api.WriteRoutingError(w, err) {
+			api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, err.Error())
+		}
+		return false
+	}
+	for _, m := range describe.FromEnv().AgeModelList(r.Context()) {
+		if m.Provider == ref.ProviderID() && m.Model == ref.Model && m.VerifiedBy != "" {
+			return true
+		}
+	}
+	api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, fmt.Sprintf("%s has not passed the age test: verify it first (POST /api/assist/age-models/verify)", ref.Model))
+	return false
 }
 
 // POST /api/settings/ollama/test {"host"?: "..."}  (default: the address in use)

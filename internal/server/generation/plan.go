@@ -25,6 +25,8 @@ import (
 // planMachine is what the planner knows about the machine: the card that will do the work and the memory.
 type planMachine struct {
 	VRAMMB int
+	// Cards is the memory of each card, when it is known (VRAMMB is that of the largest).
+	Cards []int
 	// RAMGB is 0 when the memory is not known (no entry is then ruled out by its RAM).
 	RAMGB int
 	// Speed is the multiple of the reference machine's times (RTX 5060 Ti 16 GB = 1): 2 is twice as slow.
@@ -72,6 +74,9 @@ func MachineOf(gpus []gpuStatus, ramTotalBytes int64) planMachine {
 		}
 	}
 	m.VRAMMB = mem(best)
+	for _, g := range gpus {
+		m.Cards = append(m.Cards, mem(g))
+	}
 	switch {
 	case best.SpeedFactor > 0 && best.SpeedSamples > 0:
 		m.Speed = best.SpeedFactor // what the machine did in its own runs beats a table of card families
@@ -545,7 +550,18 @@ type videoRequest struct {
 	// RefImages, RefVideos and RefAudios are the references, in sources/: the first picture is the scene's own and
 	// takes the place of Picture (a request has one or the other).
 	RefImages, RefVideos, RefAudios []string
+	// WholePass asks for the whole duration in one pass when it fits (a generation; an import or an extension keeps the option's own clip).
+	WholePass bool
+	// Playback is what to do when it does not fit: config.PlaybackLoop (also when empty) or config.PlaybackForward.
+	Playback string
 }
+
+// How a generation fills its duration.
+const (
+	playbackOnce = "once" // one pass as long as the duration, forward
+	playbackLoop = "loop" // forward and back
+	playbackHold = "hold" // forward once, the last frame held
+)
 
 // videoPlan is what a request becomes.
 type videoPlan struct {
@@ -554,6 +570,17 @@ type videoPlan struct {
 	ClipSeconds float64
 	// Estimate is the seconds the generation takes on this machine.
 	Estimate int
+	// MaxPassFrames is the most frames the option makes in one pass on this machine, at the resolution of this plan (see longestPass).
+	MaxPassFrames int
+	// Playback says how the duration is filled, and Warnings what the person should know about it; both only for a WholePass plan.
+	Playback string
+	Warnings []string
+}
+
+// maxPassSeconds is the longest pass of the plan in seconds, to a tenth, never rounded up.
+func (p *videoPlan) maxPassSeconds() float64 {
+	fps := clipFPS(p.Config.Defaults.Animate)
+	return math.Floor(float64(p.MaxPassFrames)/float64(fps)*10) / 10
 }
 
 // clipFPS and clipFrames give the clip an engine makes by itself.
@@ -737,14 +764,38 @@ func planVideo(id string, req videoRequest, ch videoChoice, cat []catalogEntry, 
 	}
 	cfg.Scenes = []config.Scene{scene}
 
+	pass := longestPass(ch.Engine, entry.VRAMMB, m, a.Resolution, clipFrames(a))
+	playback := ""
+	if req.WholePass {
+		playback = playbackLoop
+		fit, err := a.FitClip(req.Duration, float64(pass)/float64(clipFPS(a)))
+		switch {
+		case err == nil && fit.Parts == 1:
+			a.Frames, a.Playback, playback = fit.Frames, config.PlaybackForward, playbackOnce
+		case req.Playback == config.PlaybackForward:
+			a.Playback, playback = config.PlaybackForward, playbackHold
+		case req.EndPicture != "":
+			playback = playbackHold // a clip that ends on a picture never goes back
+		}
+		cfg.Defaults.Animate = a
+	}
 	clip := clipSeconds(entry, ch.Turbo, a.Resolution, clipFrames(a), a.Steps, clipSteps(entry, ch.Turbo))
 	estimate := int(math.Round((stillSeconds + 4 + clip + 15) * m.Speed))
 	clipSecs := clipSecondsOf(a)
+	forward := math.Round(float64(clipFrames(a))/float64(clipFPS(a))*10) / 10
 	if req.EndPicture != "" {
 		// A clip that ends on a picture plays once, forward (see assemble.Scene.AnimatedHold).
-		clipSecs = math.Round(float64(clipFrames(a))/float64(clipFPS(a))*10) / 10
+		clipSecs = forward
 	}
-	return &videoPlan{Config: cfg, Choice: ch, ClipSeconds: clipSecs, Estimate: estimate}, nil
+	var warnings []string
+	switch playback {
+	case playbackOnce, playbackHold:
+		clipSecs = forward
+	case playbackLoop:
+		clipSecs = math.Round(2*float64(clipFrames(a))/float64(clipFPS(a))*10) / 10
+		warnings = []string{fmt.Sprintf("The model makes %.1f s: the video goes forward and then backwards. A movement with a direction (walking, falling, pouring) will be seen in reverse.", forward)}
+	}
+	return &videoPlan{Config: cfg, Choice: ch, ClipSeconds: clipSecs, Estimate: estimate, MaxPassFrames: pass, Playback: playback, Warnings: warnings}, nil
 }
 
 // applyStyleEntryTo writes the model of a catalog entry (a model set when it has a text encoder and a VAE, a single
@@ -822,13 +873,14 @@ type videoOptionView struct {
 	Available   bool   `json:"available"`
 	Reason      string `json:"reason,omitempty"`
 	// ModelMissing says the option is unavailable because a model is not installed, and Hint how to add it.
-	ModelMissing bool          `json:"model_missing,omitempty"`
-	Hint         string        `json:"hint,omitempty"`
-	ClipSeconds  float64       `json:"clip_seconds"`
-	Duration     durationRange `json:"duration"`
-	Audio        bool          `json:"audio"`
-	// Estimate is the seconds a generation takes on this machine at the best quality, 16:9 and with no start
-	// picture; it does not grow with the duration (the clip loops).
+	ModelMissing bool    `json:"model_missing,omitempty"`
+	Hint         string  `json:"hint,omitempty"`
+	ClipSeconds  float64 `json:"clip_seconds"`
+	// MaxPassSeconds is the longest the option makes in one pass on this machine (16:9, best quality).
+	MaxPassSeconds float64       `json:"max_pass_seconds,omitempty"`
+	Duration       durationRange `json:"duration"`
+	Audio          bool          `json:"audio"`
+	// Estimate is the seconds a generation of the default duration takes on this machine at the best quality, 16:9 and with no start picture.
 	Estimate int  `json:"estimate,omitempty"`
 	Default  bool `json:"default"`
 	// Inputs is what the option takes besides the prompt, and its limits.
@@ -890,7 +942,12 @@ func buildVideoOptions(cat []catalogEntry, m planMachine, voice string) []videoO
 		v.Inputs = inputsOf(ch, m)
 		if ch.Available {
 			if p, err := planVideo("estimate", videoRequest{Option: ch.ID, Duration: defaultGenerationSeconds, AspectRatio: "16:9", Quality: "high"}, ch, cat, m, voice); err == nil {
-				v.ClipSeconds, v.Estimate = p.ClipSeconds, p.Estimate
+				v.ClipSeconds, v.Estimate, v.MaxPassSeconds = p.ClipSeconds, p.Estimate, p.maxPassSeconds()
+				// The estimate is that of a generation of the default duration, which asks for all of it when it fits.
+				whole := videoRequest{Option: ch.ID, Duration: defaultGenerationSeconds, AspectRatio: "16:9", Quality: "high", WholePass: true}
+				if w, err := planVideo("estimate", whole, ch, cat, m, voice); err == nil {
+					v.Estimate = w.Estimate
+				}
 			} else {
 				// A choice that cannot be planned (no image model for its first picture) cannot run.
 				v.Available, v.Reason = false, err.Error()

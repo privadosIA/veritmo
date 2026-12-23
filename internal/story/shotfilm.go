@@ -21,6 +21,10 @@ import (
 // ShotClipSeconds is the longest clip with speech that the 12 GB card makes (measured 2026-12-20, design D5): 121 frames at 24 fps, with room for the last word.
 const ShotClipSeconds = 121.0 / 24
 
+// shotWordsPerSecond is the most the video model says in a clip of a shot prompt, asked to speak fast (measured 2026-12-22: 13, 16 and 18 words in a 5 s clip, in
+// English and in Spanish, all heard by Whisper; openspec change shot-prompt-from-video). The clips of a story keep the calm modelWordsPerSecond.
+const shotWordsPerSecond = 3.6
+
 // shotOffscreenEffects name the effect that an off-screen line takes from what the prompt says of the voice.
 var (
 	radioRe     = regexp.MustCompile(`(?i)\b(radio|altavoz|walkie|intercom|speaker)\b`)
@@ -51,6 +55,9 @@ type ShotOptions struct {
 	// ends on the first picture of the next, so a join is the same picture on both sides) or "chain" (each clip goes on from the last frame of the one before,
 	// refreshed with the subject). Keyframes need the picture of the subject and an editing model; without them the clips are chained, with a warning.
 	Continuity string
+	// Fit is what is done with a take in which more is said than the model can say in its time: "" keeps the times and reports it as blocking, FitStretch
+	// lengthens the take and spreads the lines, without touching the words.
+	Fit string
 }
 
 // The continuity of the clips of a shot prompt.
@@ -99,6 +106,8 @@ type ShotDraft struct {
 	// Warnings are doubts of the preview; Blocking are what stops the project (a line longer than a clip): the dataset is still answered, so it can be fixed.
 	Warnings []string
 	Blocking []string
+	// Duration is the length of the take, longer than the prompt's when it was stretched.
+	Duration float64
 }
 
 // span is where a line of speech is, estimated, in the take.
@@ -109,7 +118,7 @@ type span struct {
 
 // lineSeconds is how long the model takes to say a line, estimated at the measured pace, with the breath after the last word.
 func spokenSeconds(text string) float64 {
-	return float64(len(strings.Fields(text)))/modelWordsPerSecond + modelSpeechTail
+	return float64(len(strings.Fields(text)))/shotWordsPerSecond + modelSpeechTail
 }
 
 // speechSpans is where every line of speech of the take is.
@@ -161,6 +170,9 @@ func BuildShot(p *shotprompt.Prompt, o ShotOptions) (ShotDraft, error) {
 	if p == nil || len(p.Blocks) == 0 {
 		return ShotDraft{}, fmt.Errorf("the shot prompt has no sequence")
 	}
+	if p.SubjectBlank && o.SubjectImage == "" {
+		return ShotDraft{}, fmt.Errorf("the subject is blank: write who is on screen after SUBJECT (SUJETO), or give a picture of the subject")
+	}
 	cfg := o.Base
 	if err := ModelSpeech(&cfg); err != nil {
 		return ShotDraft{}, err
@@ -182,6 +194,21 @@ func BuildShot(p *shotprompt.Prompt, o ShotOptions) (ShotDraft, error) {
 	if separate && o.OffscreenVoice == "" {
 		return ShotDraft{}, fmt.Errorf("offscreen \"separate\" needs offscreen_voice, a Chatbox voice")
 	}
+
+	if o.Fit != "" && o.Fit != FitStretch {
+		return ShotDraft{}, fmt.Errorf("fit must be %q or empty, got %q", FitStretch, o.Fit)
+	}
+	overlapped := false
+	if o.Fit == FitStretch {
+		stretched := stretchShot(p)
+		if stretched.Duration > p.Duration+0.05 {
+			draft.Warnings = append(draft.Warnings, fmt.Sprintf("the take was stretched from %.0f s to %.0f s so that no line steps on the next; the words are the same", p.Duration, math.Ceil(stretched.Duration)))
+		}
+		p = stretched
+	} else if overlapped = tooFast(p); overlapped {
+		draft.Blocking = append(append(draft.Blocking, overlapProblem(p)), longLines(p)...)
+	}
+	draft.Duration = p.Duration
 
 	lang := o.Language
 	if lang == "" {
@@ -221,7 +248,9 @@ func BuildShot(p *shotprompt.Prompt, o ShotOptions) (ShotDraft, error) {
 	var entries []shotEntry
 	for bi, b := range p.Blocks {
 		cuts, blocked := shotCuts(b, spans, bi+1)
-		draft.Blocking = append(draft.Blocking, blocked...)
+		if !overlapped {
+			draft.Blocking = append(draft.Blocking, blocked...)
+		}
 		for ci := 0; ci+1 < len(cuts); ci++ {
 			start, end := cuts[ci], cuts[ci+1]
 			last := ci+2 == len(cuts)

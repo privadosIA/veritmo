@@ -75,6 +75,9 @@ type ManagedInfo struct {
 	Request     json.RawMessage `json:"request"`
 	ClipSeconds float64         `json:"clip_seconds,omitempty"`
 	Estimate    int             `json:"estimate,omitempty"`
+	// Playback and Warnings are how a generation fills its duration, as it was answered.
+	Playback string   `json:"playback,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
 	// Inputs are the files besides the start picture the generation used, in order: kind and name in sources/.
 	Inputs []ManagedInput `json:"inputs,omitempty"`
 }

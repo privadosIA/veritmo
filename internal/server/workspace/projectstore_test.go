@@ -118,6 +118,63 @@ func TestProjectStore_CreateGetExistsAndTheVersionsOfSave(t *testing.T) {
 	}
 }
 
+// The reason column of the versions holds 64 characters (migration 202612211200): "pattern removed" and the reasons of the parts routes fit, and a longer one is cut
+// as a safety net instead of being an error (MariaDB refuses it, SQLite does not).
+func TestProjectStore_ReasonFitsTheColumn(t *testing.T) {
+	long := "song part take chosen and then something else that goes on and on and on, past the sixty-four"
+	if got := clipReason(long); len([]rune(got)) != versionReasonMax || got != string([]rune(long)[:versionReasonMax]) {
+		t.Errorf("%q", got)
+	}
+	if got := clipReason("song part take chosen"); got != "song part take chosen" {
+		t.Errorf("a reason that fits is kept: %q", got)
+	}
+	if got := clipReason(strings.Repeat("ñ", 70)); len([]rune(got)) != versionReasonMax {
+		t.Errorf("cut by characters, not bytes: %d", len([]rune(got)))
+	}
+	ps, _ := memProjects(t)
+	if err := ps.Create("demo", []byte(videoYAML)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ps.Save("demo", []byte(strings.Replace(videoYAML, "client: lab", "client: other", 1)), "song part take chosen"); err != nil {
+		t.Fatal(err)
+	}
+	if vs, _ := ps.Versions("demo"); len(vs) != 1 || vs[0].Reason != "song part take chosen" {
+		t.Errorf("%+v", vs)
+	}
+}
+
+// The migration widens the column of a database that has the old one, keeps its rows, and rolls back to 16 cutting what does not fit.
+func TestProjectVersionReasonMigration_WidensAndRollsBack(t *testing.T) {
+	reg := store.NewRegistry()
+	RegisterStore(reg)
+	st, err := store.OpenMemory(reg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	if err := st.Migrate(); err != nil {
+		t.Fatal(err)
+	}
+	row := ProjectVersion{ProjectID: "demo", Version: 1, Reason: "song part take chosen", Definition: "x"}
+	if err := st.DB.Create(&row).Error; err != nil {
+		t.Fatal(err)
+	}
+	m := projectVersionReasonMigration()
+	if err := m.Rollback(st.DB); err != nil {
+		t.Fatalf("rollback: %v", err)
+	}
+	var got ProjectVersion
+	if err := st.DB.Where("project_id = ?", "demo").Take(&got).Error; err != nil || got.Reason != "song part take c" {
+		t.Fatalf("after the rollback: %q %v", got.Reason, err)
+	}
+	if err := m.Migrate(st.DB); err != nil {
+		t.Fatalf("migrate again: %v", err)
+	}
+	if err := st.DB.Where("project_id = ?", "demo").Take(&got).Error; err != nil || got.Reason != "song part take c" {
+		t.Fatalf("the rows survive: %q %v", got.Reason, err)
+	}
+}
+
 func TestProjectStore_KeepsTheTwentyNewestVersionsAndRestores(t *testing.T) {
 	ps, _ := memProjects(t)
 	_ = ps.Create("demo", []byte(videoYAML))

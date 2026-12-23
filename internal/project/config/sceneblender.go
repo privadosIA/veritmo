@@ -181,7 +181,7 @@ func (c *Config) validateSceneBlender(s Scene, statPath func(string) string) []e
 	for name, set := range map[string]bool{
 		"image": s.Image != "", "init_image": s.InitImage != "", "clip": s.Clip != "", "animate": s.Animate,
 		"motion_graphic": s.MotionGraphic != "", "motion_part": s.MotionPart != "",
-		"motion_prompt": s.MotionPrompt != "", "animation": s.Animation != nil, "render": s.Render != nil,
+		"motion_prompt": s.MotionPrompt != "", "animation": s.Animation != nil, "playback": s.Playback != "", "render": s.Render != nil,
 	} {
 		if set {
 			bad("blender cannot be combined with %s: the scene is rendered by Blender", name)

@@ -39,6 +39,8 @@ var ticketRoutes = []*regexp.Regexp{
 	regexp.MustCompile(`^/api/music-motion/pieces/[^/]+/backgrounds/[^/]+/frame$`),  // a picture of a clip of a piece, in an <img>
 	regexp.MustCompile(`^/api/music-motion/pieces/[^/]+/backgrounds/[^/]+/thumbs$`), // the strip of pictures of a clip, in an <img>
 	regexp.MustCompile(`^/api/models3d/models/[^/]+/[^/]+/file$`),                   // the binary glTF of a model of the library, for a viewer or an <a download>
+	regexp.MustCompile(`^/api/music/kits/[^/]+/sounds/[^/]+/audio$`),                // a sound of a kit, in an <audio>
+	regexp.MustCompile(`^/api/usage/export\.csv$`),                                  // the calls to the models, in an <a download>
 }
 
 // authenticator guards /api/* with an optional shared Bearer token and

@@ -36,6 +36,8 @@ type shotPromptRequest struct {
 	// Continuity is how the clips join: "keyframes" (the default: every clip starts from its own picture, the subject redrawn by the editing model, and ends on the
 	// first picture of the next) or "chain" (each clip goes on from the last frame of the one before).
 	Continuity string `json:"continuity"`
+	// Fit "stretch" lengthens a take in which more is said than the video model can say, without touching the words.
+	Fit string `json:"fit"`
 }
 
 // shotPromptWriter is the assistant that puts a free text in the JSON form: the test seam, else the real one.
@@ -52,7 +54,7 @@ func (h *Handler) shotPromptWriter() shotprompt.Writer {
 	}
 }
 
-// POST /api/import/shot-prompt {text, subject_image?, offscreen?, offscreen_voice?, language?, continuity?}
+// POST /api/import/shot-prompt {text, subject_image?, offscreen?, offscreen_voice?, language?, continuity?, fit?}
 //
 //	-> 200 {"entries": [[id, title, lora_info, full_prompt]], "mode": "video", "clips": [{scene, block, start, end, seconds, frames, lines}], "seconds", "duration",
 //	        "blocks", "used_model", "warnings", "blocking"}
@@ -69,7 +71,7 @@ func (h *Handler) handleShotPrompt(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	api.WriteJSON(w, http.StatusOK, map[string]any{
-		"entries": draft.Entries, "mode": "video", "clips": draft.Clips, "seconds": round1(draft.Seconds), "duration": p.Duration, "blocks": len(p.Blocks),
+		"entries": draft.Entries, "mode": "video", "clips": draft.Clips, "seconds": round1(draft.Seconds), "duration": round1(draft.Duration), "blocks": len(p.Blocks),
 		"used_model": usedModel, "warnings": nonNil(draft.Warnings), "blocking": nonNil(draft.Blocking),
 	})
 }
@@ -107,6 +109,10 @@ func (h *Handler) buildShot(w http.ResponseWriter, r *http.Request, req shotProm
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, `language must be "es" or "en"`)
 		return story.ShotDraft{}, nil, false, false
 	}
+	if req.Fit != "" && req.Fit != story.FitStretch {
+		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, `fit must be "stretch"`)
+		return story.ShotDraft{}, nil, false, false
+	}
 	p, usedModel, err := shotprompt.ParseFree(r.Context(), req.Text, h.shotPromptWriter())
 	if err != nil {
 		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
@@ -123,7 +129,7 @@ func (h *Handler) buildShot(w http.ResponseWriter, r *http.Request, req shotProm
 		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, "the video model that says the lines (LTX 2.3) is not ready: "+err.Error())
 		return story.ShotDraft{}, nil, false, false
 	}
-	opts := story.ShotOptions{Base: *cfg, SubjectImage: req.SubjectImage, Offscreen: req.Offscreen, OffscreenVoice: req.OffscreenVoice, Language: req.Language, Continuity: req.Continuity}
+	opts := story.ShotOptions{Base: *cfg, SubjectImage: req.SubjectImage, Offscreen: req.Offscreen, OffscreenVoice: req.OffscreenVoice, Language: req.Language, Continuity: req.Continuity, Fit: req.Fit}
 	var notes []string
 	if req.SubjectImage != "" {
 		if _, err := h.RetouchEngine(RetouchEngineKontext); err == nil {

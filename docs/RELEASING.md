@@ -125,12 +125,16 @@ with `scripts/build-dashboard.sh` (clone at the pin, `ng build dashboard-full`, 
 release archive adds as its `web/` (`release-binaries.yml` builds it again for the archives, from the same pin). If `dashboards-labs` is private, the repository needs a secret `DASHBOARDS_READ_TOKEN` that can read it.
 The server serves `web/dashboard-full/` next to its binary by default.
 
-**Only the public dashboard.** All of `dashboard-full` is public, with every one of its panels (Animation, Video, Music, Guided flow, Dataset, Assistant). What is
-not public is the other dashboards of `dashboards-labs`, the compression service and the edition without censorship, and none of them goes in a release.
-`web/DASHBOARD_COMMIT` therefore pins a commit of the **public branch** of `dashboards-labs`, never one of its private `main`. `scripts/build-dashboard.sh`
-refuses a checkout in which (a) `apps/` holds anything besides `dashboard-full`, or there is `templates/dashboard` or the generator of dashboards (`scripts/new-dashboard.mjs` and its test; `scripts/generate-client.mjs` is the API client's and stays), or (b) a text file outside `node_modules`, `.git` and `dist` names the compression
-service (any case), so a pin on the wrong branch stops the build instead of shipping it; `scripts/test/build_dashboard_test.sh` covers it.
-The pin must be a commit the workflow can fetch from GitHub: push the public branch of `dashboards-labs` **before** the commit of this repository that records it. The guard `scripts/check-bundle.sh` also looks inside the **built** dashboard for the name of the compression service (any case) and fails the release if it finds it; the panels are not looked for, because they are public.
+**Only the public edition of the dashboard.** A release carries the public edition of `dashboards-labs` and nothing else. Not all of the private
+`dashboard-full` is public: some of its sections are never published, and neither are the other dashboards of that repository, the compression service
+or the edition without censorship. `web/DASHBOARD_COMMIT` therefore pins a commit of the **public edition** of `dashboards-labs`, never one of its
+private `main`. Two scripts guard it: `scripts/build-dashboard.sh` refuses a checkout in which (a) `apps/` holds anything besides `dashboard-full`, or
+there is `templates/dashboard` or the generator of dashboards (`scripts/new-dashboard.mjs` and its test; `scripts/generate-client.mjs` is the API
+client's and stays), or (b) a text file outside `node_modules`, `.git` and `dist` names the compression service (any case); and `scripts/check-bundle.sh`
+looks inside the **built** dashboard for that name and, when it is given a list of marks (`CHECK_BUNDLE_MARKS`), for the sections that are never
+published. `scripts/test/build_dashboard_test.sh` and `scripts/test/check_bundle_test.sh` cover both.
+The pin must be a commit the workflow can fetch from GitHub: publish the public edition of `dashboards-labs` **before** the commit of this repository
+that records it.
 
 ## Components releases
 

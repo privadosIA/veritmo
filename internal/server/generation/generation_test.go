@@ -251,6 +251,19 @@ func TestGenerations_AValidRequestIsAcceptedAndRuns(t *testing.T) {
 	}
 }
 
+// Without the acceptance of the MiniMax H3 licence on this server, a generation with H3 is refused and nothing is created.
+func TestGenerations_H3WithoutItsLicenceAcceptedIsRefused(t *testing.T) {
+	s := genServer(t, fullCatalog())
+	isolateLicences(t)
+	rec := postGeneration(t, s, map[string]any{"prompt": "a dog", "option": "h3-full"})
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "has not been accepted") {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	if n := countGenerations(t, s); n != 0 {
+		t.Errorf("%d generations created", n)
+	}
+}
+
 func TestGenerations_TheDefaultsAreFilledIn(t *testing.T) {
 	s := genServer(t, fullCatalog())
 	rec := postGeneration(t, s, map[string]any{"prompt": "a dog"})

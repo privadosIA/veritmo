@@ -44,9 +44,10 @@ fi
 HAVE="$(git -C "${SRC}" rev-parse HEAD 2>/dev/null || true)"
 [[ "${HAVE}" == "${COMMIT}" ]] || { echo "[build-dashboard] ${SRC} is at ${HAVE:-nothing}, not at the commit of web/DASHBOARD_COMMIT (${COMMIT})" >&2; exit 1; }
 
-# The whole of dashboard-full is public: its panels (Animation, Video, Music, Guided flow, Dataset, Assistant) go in the release. What is not public is the
-# other dashboards of dashboards-labs, the compression service and the edition without censorship. A checkout that holds any of them is the private one,
-# whatever commit it is at: refuse it here, before anything is built.
+# Only the public edition of dashboards-labs goes in a release: some sections of dashboard-full are never published, and neither are the other dashboards, the
+# compression service or the edition without censorship. A checkout that holds another dashboard or names the service is the private one, whatever commit
+# it is at: refuse it here, before anything is built. The sections are not listed in this public file: scripts/check-bundle.sh looks for them in the built
+# dashboard when it is given their marks (CHECK_BUNDLE_MARKS).
 #   (a) apps/ holds nothing but dashboard-full (the other dashboards are apps/<name> of the private main), and the way to make more is not there either:
 #       templates/dashboard and the generator of dashboards, scripts/new-dashboard.mjs and its test (scripts/generate-client.mjs is the API client's, it stays);
 #   (b) no text file outside node_modules, .git and dist names the compression service (any case; its two names are spelled in pieces below, because

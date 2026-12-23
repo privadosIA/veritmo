@@ -3,11 +3,13 @@ package pipeline
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"math"
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -64,6 +66,12 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 			budget = nil // a resident server holds its memory for the whole run: nothing to reserve per phase
 		}
 	}
+	// The parts of the songs of another generator are made by ACE-Step, with an engine of their own.
+	var partEngine music.Engine
+	if (heartMuLa || audioCpp) && runMakesParts(cfg, onlyFilter) {
+		partEngine = newACEEngine(cfg.ForTrack(config.Track{PartOf: "song"}), execRunner, base)
+		defer func() { _ = partEngine.Close() }()
+	}
 	st := &runState{emitter: emitter, manifest: manifest, budget: budget}
 	// Each engine program is its own process, so the language model and the
 	// synthesis model are reserved separately.
@@ -75,7 +83,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 	// scheduled.
 	seedsBy := make([][]int64, len(cfg.Tracks))
 	for i, t := range cfg.Tracks {
-		if onlyFilter.ShouldProcess(t.ID) && !t.IsOwn() {
+		if onlyFilter.ShouldProcess(t.ID) && t.NeedsEngine() {
 			seedsBy[i] = music.VariantSeeds(t, t.EffectiveVariants(), rng)
 		}
 	}
@@ -103,6 +111,32 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 			}
 			entriesBy[idx] = append(entriesBy[idx], entry)
 			return nil
+		}
+		if track.Task == config.TaskSeparate { // cut out of the song by demucs: no engine
+			entry, err := separatePart(ctx, st, cfg, execRunner, emitter, base, manifest, track, force)
+			if errors.Is(err, errAbsentPart) {
+				return nil
+			}
+			if err != nil {
+				return st.fail(track.ID, fmt.Sprintf("separate failed: %v", err))
+			}
+			entriesBy[idx] = append(entriesBy[idx], entry)
+			return nil
+		}
+		// The part of a song has its own settings (ACE-Step with a model that extracts), whatever made the song: from here the run reads those.
+		cfg, m, engine := cfg, m, engine
+		synthModel, lmModel, vae, synthModelBytes, composeBytes := synthModel, lmModel, vae, synthModelBytes, composeBytes
+		heartMuLa, audioCpp := heartMuLa, audioCpp
+		if tcfg := cfg.ForTrack(track); tcfg != cfg {
+			if partEngine != nil {
+				engine, heartMuLa, audioCpp = partEngine, false, false
+			}
+			cfg, m = tcfg, tcfg.Defaults.Music
+			synthModel, lmModel = m.ResolvedSynth(), m.ResolvedLM()
+			partEncoder := music.FindSupport(ws, modelsDir, config.MusicTextEncoderGlob)
+			vae = music.FindSupport(ws, modelsDir, config.MusicVAEGlob)
+			composeBytes = sched.Estimate(modelBytes(base, filepath.Join(modelsDir, lmModel)))
+			synthModelBytes = modelBytes(base, filepath.Join(modelsDir, synthModel), filepath.Join(modelsDir, partEncoder), filepath.Join(modelsDir, vae))
 		}
 		n := track.EffectiveVariants()
 		// The variants a run makes: all of them, or only the best take of a track that keeps just that one (the others were deleted on purpose).
@@ -374,6 +408,18 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 					entry.SourceSHA, _ = cache.FileSHA256(ws.Path(prep.Src.Path))
 				}
 			}
+			if track.Task == config.TaskAdd && track.PartOf != "" && !track.PartRaw {
+				if old, ok := previousEntry(base, exportDir, track.ID); ok && !anyMiss && old.SynthSHA256 != "" {
+					entry.Warning = old.Warning // the same take as last time: judged then
+				} else {
+					warning, err := checkNewTake(ctx, st, execRunner, emitter, cfg, base, track, file)
+					if err != nil {
+						_ = os.Remove(ws.Path(file))
+						return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
+					}
+					entry.Warning = warning
+				}
+			}
 			entry.Reference = track.Reference
 			if !track.Instrumental {
 				entry.LyricsRequested = track.Lyrics
@@ -400,6 +446,8 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 		return nil
 	})
 	if err != nil {
+		// What did finish is listed: a cancelled or failed run keeps the songs and parts it made.
+		keepFinished(base, exportDir, cfg, manifest, entriesBy)
 		// The tracks that were not even started because a song they read failed say so, so each part reads as failed.
 		for _, u := range gate.unreached(cfg) {
 			emitter.Error(u[0], fmt.Sprintf("the song %q did not finish, so %q cannot be made from it", u[1], u[0]))
@@ -462,10 +510,62 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 	return manifestPath, nil
 }
 
+// previousEntry is what the last run listed for a track.
+func previousEntry(base, exportDir, track string) (export.MusicEntry, bool) {
+	mm, err := export.ReadMusicManifest(joinDir(base, path.Join(exportDir, "manifest.json")))
+	if err == nil {
+		for _, e := range mm.Tracks {
+			if e.TrackID == track {
+				return e, true
+			}
+		}
+	}
+	return export.MusicEntry{}, false
+}
+
 // runNeedsMusicEngine reports whether a run has any song to make: a track it processes that is not one the person brought.
 func runNeedsMusicEngine(cfg *config.Config, only cache.OnlyFilter) bool {
 	for _, t := range cfg.Tracks {
-		if only.ShouldProcess(t.ID) && !t.IsOwn() {
+		if only.ShouldProcess(t.ID) && t.NeedsEngine() {
+			return true
+		}
+	}
+	return false
+}
+
+// keepFinished writes what a run that did not end well made: its entries join those of the manifest, which keeps the rest.
+func keepFinished(base, exportDir string, cfg *config.Config, manifest *cache.Manifest, entriesBy [][]export.MusicEntry) {
+	_ = cache.SaveManifest(joinDir(base, cache.ManifestPath()), manifest)
+	if !slices.ContainsFunc(entriesBy, func(e []export.MusicEntry) bool { return len(e) > 0 }) {
+		return
+	}
+	manifestPath := joinDir(base, path.Join(exportDir, "manifest.json"))
+	old, err := export.ReadMusicManifest(manifestPath)
+	if err != nil {
+		old = export.MusicManifest{Project: cfg.Project, Mode: string(config.ModeMusic)}
+	}
+	byTrack := map[string][]export.MusicEntry{}
+	for _, e := range old.Tracks {
+		byTrack[e.TrackID] = append(byTrack[e.TrackID], e)
+	}
+	var entries []export.MusicEntry
+	for idx, track := range cfg.Tracks {
+		if len(entriesBy[idx]) > 0 {
+			entries = append(entries, entriesBy[idx]...)
+		} else {
+			entries = append(entries, keptEntries(base, byTrack[track.ID])...)
+		}
+	}
+	old.Tracks, old.GeneratedAt = entries, time.Now().UTC().Format(time.RFC3339)
+	if err := os.MkdirAll(joinDir(base, exportDir), 0o755); err == nil {
+		_ = export.WriteMusicManifest(manifestPath, old)
+	}
+}
+
+// runMakesParts reports whether a run has the part of a song to make.
+func runMakesParts(cfg *config.Config, only cache.OnlyFilter) bool {
+	for _, t := range cfg.Tracks {
+		if t.PartOf != "" && t.NeedsEngine() && only.ShouldProcess(t.ID) {
 			return true
 		}
 	}

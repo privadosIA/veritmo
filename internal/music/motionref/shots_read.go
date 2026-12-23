@@ -37,7 +37,8 @@ const readWidth = 640
 // ShotAsker is what the reading of the shots needs of the vision model: the age check of a picture, a closed question
 // about some pictures, and giving the model back at the end. describe.Session is one.
 type ShotAsker interface {
-	// Check is nil when nobody in the picture is, or may be, a minor.
+	// Check is nil when nobody in the picture is, or may be, a minor, and describe.ErrAgeUnclear when an age cannot be judged in a picture with no nudity: the
+	// shot is then read without the person and the reading goes on.
 	Check(ctx context.Context, picture []byte) error
 	// Ask returns the model's text about the pictures; a refusal is an error that is a describe.ErrRefused.
 	Ask(ctx context.Context, system, user string, pictures [][]byte, asJSON bool, maxTokens int) (string, error)
@@ -156,8 +157,11 @@ func (a *Analyser) ReadShots(ctx context.Context, video, shotsDir string, an *An
 			}
 			pics = append(pics, b)
 		}
+		unknown := false
 		for _, b := range pics {
-			if err := asker.Check(ctx, b); err != nil {
+			if err := asker.Check(ctx, b); errors.Is(err, describe.ErrAgeUnclear) {
+				unknown = true
+			} else if err != nil {
 				if ctx.Err() != nil {
 					return ctx.Err()
 				}
@@ -165,7 +169,7 @@ func (a *Analyser) ReadShots(ctx context.Context, video, shotsDir string, an *An
 				return nil
 			}
 		}
-		reading, err := a.readOne(ctx, asker, pics)
+		reading, err := a.readOne(ctx, asker, pics, unknown)
 		if err != nil {
 			if ctx.Err() != nil {
 				return ctx.Err()
@@ -213,11 +217,15 @@ func (a *Analyser) stopReading(shotsDir string, an *Analysis, idx int, err error
 // readOne asks the closed question about the two pictures of a shot. An answer that is not the JSON asked for is asked
 // again once, with the error; if it still is not, the shot is recorded as unknown. A refusal or a failure of the model is
 // an error.
-func (a *Analyser) readOne(ctx context.Context, asker ShotAsker, pics [][]byte) (*ShotReading, error) {
+func (a *Analyser) readOne(ctx context.Context, asker ShotAsker, pics [][]byte, unknown bool) (*ShotReading, error) {
+	system := shotSystem
+	if unknown {
+		system += " " + describe.NeutralRule
+	}
 	user := shotUser
 	var lastErr error
 	for attempt := 0; attempt < 2; attempt++ {
-		text, err := asker.Ask(ctx, shotSystem, user, pics, true, 200)
+		text, err := asker.Ask(ctx, system, user, pics, true, 200)
 		if err != nil {
 			return nil, err
 		}

@@ -146,12 +146,15 @@ var modelWords = regexp.MustCompile(`(?i)(^|[^a-z])(abliterated|uncensored|unfil
 var denyListTestFiles = map[string]bool{
 	"internal/platform/edition/tree_test.go":       true,
 	"internal/assistant/describe/describe_test.go": true,
+	// The age check refuses as a judge the models with their judgement removed, by these words, in both editions.
+	"internal/assistant/describe/agecheck.go":      true,
+	"internal/assistant/describe/agecheck_test.go": true,
 }
 
 // denyListTest says whether a file may name the models of the deny list.
 func denyListTest(rel string) bool {
 	base := filepath.Base(rel)
-	return strings.HasSuffix(base, "_test.go") && (strings.Contains(base, "edition") || denyListTestFiles[rel])
+	return denyListTestFiles[rel] || strings.HasSuffix(base, "_test.go") && strings.Contains(base, "edition")
 }
 
 func TestModelWordsOnlyInTheDenyList(t *testing.T) {
@@ -210,18 +213,18 @@ func TestAgeCheckHasNoEditionBranch(t *testing.T) {
 		t.Skip("no describe package in this tree")
 	}
 	src := string(b)
-	i := strings.Index(src, "func (d *Describer) checkAdults(")
+	i := strings.Index(src, "func (d *Describer) checkPeople(")
 	if i < 0 {
-		t.Fatal("checkAdults is gone: update this test")
+		t.Fatal("checkPeople is gone: update this test")
 	}
 	body := src[i:]
 	if j := strings.Index(body[1:], "\nfunc "); j >= 0 {
 		body = body[:j+1]
 	}
 	if strings.Contains(body, "edition.") {
-		t.Error("checkAdults depends on the edition")
+		t.Error("checkPeople depends on the edition")
 	}
-	for _, c := range []string{"ageSystem", "ErrMinor"} {
+	for _, c := range []string{"ageSystem", "ageDoubtSystem", "ErrMinor"} {
 		if !strings.Contains(src, c) {
 			t.Errorf("describe.go lost %s", c)
 		}

@@ -111,7 +111,7 @@ func TestDescribePictureIsOneFrameWithTheSameSafeguards(t *testing.T) {
 		t.Fatalf("one age check, one description, no merge: %d %d %d", checks, looks, merges)
 	}
 	f = newFake()
-	f.age = `{"people":1,"minor":false,"unclear":true}`
+	f.age, f.nudityReply = `{"people":1,"minor":false,"unclear":true}`, `{"nudity":true}`
 	var minor *MinorFrameError
 	if _, err := f.server(t).DescribePicture(context.Background(), []byte("p"), Options{}); !errors.As(err, &minor) || minor.Frame != 0 {
 		t.Fatalf("%v", err)

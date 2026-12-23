@@ -38,7 +38,7 @@ func TestEnsureSongParts_WritesAndRepeats(t *testing.T) {
 	if lerr != nil {
 		t.Fatal(lerr)
 	}
-	if string(previous) != songPartsDef || !slices.Equal(plan.Tracks, []string{"song-drums", "song-bass"}) {
+	if string(previous) != songPartsDef || !slices.Equal(plan.Tracks, []string{"song-vocals", "song-drums", "song-bass", "song-other"}) {
 		t.Fatalf("previous=%q plan=%+v", previous, plan)
 	}
 	saved, _ := s.ProjectDefinition(id)
@@ -92,11 +92,11 @@ func TestLaunch_SongPartsGetTheirTracks(t *testing.T) {
 	if lerr != nil {
 		t.Fatal(lerr)
 	}
-	if rn.Only != "song,song-drums,song-parts" {
+	if rn.Only != "song,song-vocals,song-drums,song-bass,song-other,song-parts" {
 		t.Errorf("only = %q", rn.Only)
 	}
 	cfg, err := s.ProjectConfig(id)
-	if err != nil || len(cfg.PartTracks("song")) != 1 {
+	if err != nil || len(cfg.PartTracks("song")) != 4 {
 		t.Fatalf("the project after the launch: %v %v", cfg, err)
 	}
 	if _, err := os.Stat(filepath.Join(s.ProjectDir(id), "scenes.yaml")); err != nil {

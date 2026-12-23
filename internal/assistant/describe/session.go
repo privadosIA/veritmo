@@ -37,16 +37,25 @@ func (s *Session) Model() string { return s.model }
 
 // Close gives the model back (it is unloaded from memory) and ends the session.
 func (s *Session) Close() {
+	s.d.releaseJudge(s.model)
 	s.d.unload(s.model)
 }
 
-// Check asks the age question for one picture: nil when nobody in it is, or may be, a minor; an error that is an ErrMinor
-// when somebody is or the age cannot be confirmed; a refusal is ErrRefused.
+// Check asks the age question for one picture: nil when it may be read; an ErrAgeUnclear when the age of somebody cannot be judged and there is no nudity (it
+// may be read without the person: add NeutralRule to the question); any other ErrMinor when somebody is, or looks, under 18, or an unjudged picture has nudity.
+// A refusal is ErrRefused.
 func (s *Session) Check(ctx context.Context, picture []byte) error {
 	ctx, cancel := s.bound(ctx)
 	defer cancel()
-	return s.d.checkAdults(ctx, s.model, picture, s.models, 1, 1)
+	unknown, err := s.d.checkPeople(ctx, picture)
+	if err == nil && unknown {
+		return ErrAgeUnclear
+	}
+	return err
 }
+
+// NeutralRule is what a question about a picture says more when the age of a person in it cannot be judged.
+const NeutralRule = neutralRule
 
 // Ask puts a question to the model about some pictures (JPEG or PNG) and returns its text. The pictures are not checked
 // here: Check them first. An answer that is a refusal is ErrRefused, never replaced.

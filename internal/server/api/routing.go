@@ -17,7 +17,10 @@ import (
 // WriteRoutingError answers the errors of resolving a provider (no consent, no model,
 // unknown provider, too many calls). It reports whether it wrote one.
 func WriteRoutingError(w http.ResponseWriter, err error) bool {
+	var age *describe.AgeCheckError
 	switch {
+	case errors.As(err, &age): // whatever made it unable to run, what did not happen is the check
+		WriteError(w, http.StatusServiceUnavailable, CodeAgeModelUnavailable, err.Error())
 	case errors.Is(err, llm.ErrConsentRequired):
 		WriteError(w, http.StatusBadRequest, CodeConsentRequired, err.Error())
 	case errors.Is(err, edition.ErrModelNotAllowed):
@@ -43,7 +46,11 @@ func WriteRoutingError(w http.ResponseWriter, err error) bool {
 // NeedsLocalMemory says whether the task, on the provider it resolves to, loads a model
 // into this machine's memory (an Ollama on this machine): only then must it wait for a
 // run in progress. A remote provider, or an Ollama on another machine, needs none of it.
+// Describing a picture or a video always does: the age check is a model of the built-in Ollama, whatever provider describes.
 func NeedsLocalMemory(ctx context.Context, task string) bool {
+	if (task == settings.TaskDescribeImage || task == settings.TaskDescribeVideo) && !describe.JudgeIsElsewhere() {
+		ctx = llm.WithProvider(ctx, settings.BuiltinID)
+	}
 	res, err := llm.ForContext(ctx, task)
 	if err != nil {
 		return true // the call will fail on its own terms; keep the safe behaviour

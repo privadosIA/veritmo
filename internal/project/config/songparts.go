@@ -9,6 +9,77 @@ import (
 // songparts.go: the parts of a song (change add-song-parts). A part is a track marked with part_of, the parts of a song are in one mix, and a song that asks for
 // parts lists them in song_parts. The routes of the server write all of it into the definition, so a client that reads the definition sees what the routes made.
 
+// PartOther is what a split leaves out of the voice, the drums and the bass (guitar and keyboard are in it).
+const PartOther = "other"
+
+// SeparateStems are the parts a split gives: the sources of demucs. PartNames are every name a part of a song can have.
+var SeparateStems = []string{"vocals", "drums", "bass", PartOther}
+
+// MusicGenerators are the generators a song can be made with.
+var MusicGenerators = []string{GeneratorACEStep, GeneratorHeartMuLa, GeneratorDiffRhythm2, GeneratorACEMusic, GeneratorYuE2, GeneratorStableAudio}
+
+// ExtraStems are the parts some engines' songs can give on top of SeparateStems, only when they are asked for: they are cut out of the rest.
+var ExtraStems = []string{"guitar", "keyboard"}
+
+// extraByEngine says which of them the songs of an engine give. An engine gets a line once its separation was listened to and accepted: ACE-Step on 2026-12-22, with
+// the six-source model on the whole song (openspec split-six-by-engine).
+var extraByEngine = map[string][]string{GeneratorACEStep: ExtraStems}
+
+// SplitPartsOf are the parts a split of a song of that generator can give.
+func SplitPartsOf(generator string) []string {
+	return append(slices.Clone(SeparateStems), extraByEngine[generator]...)
+}
+
+// Splittable are the parts the split of this song can give. A song the person brought has no engine; a repaint keeps that of the song it was made from.
+func (c *Config) Splittable(song Track) []string {
+	for range c.Tracks { // bounded: a chain of repaints cannot be longer than the tracks
+		ref, err := ParseSource(song.Source)
+		if song.Task != TaskRepaint || err != nil || ref.Kind != SourceSong {
+			break
+		}
+		from, err := c.songOf(ref.Name)
+		if err != nil {
+			break
+		}
+		song = from
+	}
+	if song.IsOwn() {
+		return slices.Clone(SeparateStems)
+	}
+	return SplitPartsOf(c.ForTrack(song).Defaults.Music.ResolvedGenerator())
+}
+
+// IsExtraCut reports whether the track is a part cut out of the rest (guitar or keyboard of a split).
+func (t Track) IsExtraCut() bool {
+	return t.Task == TaskSeparate && slices.Contains(ExtraStems, t.Stem)
+}
+
+// TakenFromRest are the parts to leave out of the track when it is the rest of a split: the extra ones cut from the song that are still among its parts.
+func (c *Config) TakenFromRest(track Track) []string {
+	if track.Task != TaskSeparate || track.Stem != PartOther {
+		return nil
+	}
+	var asked []string
+	for _, t := range c.Tracks {
+		if t.ID == track.PartOf {
+			asked = t.SongParts
+		}
+	}
+	var out []string
+	for _, p := range ExtraStems {
+		for _, t := range c.PartTracks(track.PartOf) {
+			if t.IsExtraCut() && t.Stem == p && slices.Contains(asked, p) {
+				out = append(out, p)
+				break
+			}
+		}
+	}
+	return out
+}
+
+// PartNames are the names a part of a song can have: the instruments of the engine and `other`.
+func PartNames() []string { return append(slices.Clone(MusicStems), PartOther) }
+
 // PartTrackID is the id of the take n (1-based) of a part of a song: the first take is "<song>-<part>", the next ones "<song>-<part>-<n>".
 func PartTrackID(song, part string, n int) string {
 	if n <= 1 {
@@ -34,7 +105,7 @@ func (t Track) PartName() string {
 	switch {
 	case t.PartOf == "":
 		return ""
-	case t.Task == TaskExtract:
+	case t.Task == TaskExtract || t.Task == TaskSeparate:
 		return t.Stem
 	case t.Task == TaskAdd:
 		return t.Part
@@ -90,8 +161,8 @@ func (c *Config) validateSongParts() []error {
 			seen := map[string]bool{}
 			for _, p := range t.SongParts {
 				switch {
-				case !slices.Contains(MusicStems, p):
-					bad("song_parts: part %q is invalid: use one of %s", p, strings.Join(MusicStems, ", "))
+				case !slices.Contains(PartNames(), p):
+					bad("song_parts: part %q is invalid: use one of %s", p, strings.Join(PartNames(), ", "))
 				case seen[p]:
 					bad("song_parts: part %q is repeated", p)
 				}
@@ -119,9 +190,9 @@ func (c *Config) validateSongParts() []error {
 			bad("part_of does not apply to a song the person brought")
 		}
 		switch t.Task {
-		case TaskExtract, TaskAdd, TaskComplete:
+		case TaskExtract, TaskAdd, TaskComplete, TaskSeparate:
 		default:
-			bad("part_of needs a task of extract, add or complete (a part is made from the song)")
+			bad("part_of needs a task of separate, add, extract or complete (a part is made from the song)")
 		}
 	}
 	for _, m := range c.Mixes {

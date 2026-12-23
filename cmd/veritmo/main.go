@@ -112,6 +112,9 @@ func main() {
 	if len(os.Args) > 1 && os.Args[1] == "describe" {
 		os.Exit(runDescribe(os.Args[2:], os.Stdout, os.Stderr))
 	}
+	if len(os.Args) > 1 && os.Args[1] == "age-model" {
+		os.Exit(runAgeModel(os.Args[2:], os.Stdout, os.Stderr))
+	}
 	if len(os.Args) > 1 && os.Args[1] == "cache" {
 		os.Exit(runCache(os.Args[2:], os.Stdout, os.Stderr))
 	}

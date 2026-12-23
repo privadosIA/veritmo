@@ -106,6 +106,54 @@ func modelRank(name string) int {
 	return 3
 }
 
+// sixNames are the two files only the 6-source weights write.
+var sixNames = map[string]string{"guitar": "target_4_guitar.wav", "keyboard": "target_5_piano.wav"}
+
+// SixModel finds the 6-source weights in modelDir. ErrNotInstalled, saying what downloads them, when they are not there.
+func SixModel(modelDir string) (string, error) {
+	found, _ := filepath.Glob(filepath.Join(modelDir, "*htdemucs-6s*.bin"))
+	if len(found) == 0 {
+		return "", fmt.Errorf("%w: run `bash scripts/get-demucs.sh` (guitar and keyboard need the 6-source weights in %s)", ErrNotInstalled, modelDir)
+	}
+	sort.Strings(found)
+	return found[0], nil
+}
+
+// SixStemFiles are the paths the guitar and the piano of a 6-source separation have in dir, by the name of the part.
+func SixStemFiles(dir string) map[string]string {
+	out := make(map[string]string, len(sixNames))
+	for name, file := range sixNames {
+		out[name] = filepath.Join(dir, file)
+	}
+	return out
+}
+
+// Extra separates a 44.1 kHz stereo wav with the 6-source weights into outDir and keeps only the guitar and the piano: the other four come from the 4-source ones.
+func (t Tool) Extra(ctx context.Context, wav44k, outDir string) error {
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return err
+	}
+	if _, err := t.Runner.Run(ctx, t.Binary, []string{t.Model, wav44k, outDir, strconv.Itoa(Threads)}); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		return fmt.Errorf("demucs failed: %w", err)
+	}
+	keep := SixStemFiles(outDir)
+	for name, f := range keep {
+		if fi, err := os.Stat(f); err != nil || fi.Size() == 0 {
+			return fmt.Errorf("demucs wrote no %s stem", name)
+		}
+	}
+	all, _ := filepath.Glob(filepath.Join(outDir, "target_*.wav"))
+	for _, f := range all {
+		if f != keep["guitar"] && f != keep["keyboard"] {
+			_ = os.Remove(f)
+		}
+	}
+	return nil
+}
+
 // vocalsStem is the file demucs writes for the voice: the fourth source, after the drums, the bass and the rest.
 const vocalsStem = "target_3_vocals.wav"
 
@@ -132,4 +180,36 @@ func (t Tool) Run(ctx context.Context, wav44k, outDir string) (string, error) {
 		}
 	}
 	return vocals, nil
+}
+
+// stemNames are the files demucs writes with the 4-source weights, by the name of what each holds.
+var stemNames = map[string]string{"drums": "target_0_drums.wav", "bass": "target_1_bass.wav", "other": "target_2_other.wav", "vocals": "target_3_vocals.wav"}
+
+// StemFiles are the paths the four stems of a separation have in dir, by name.
+func StemFiles(dir string) map[string]string {
+	out := make(map[string]string, len(stemNames))
+	for name, file := range stemNames {
+		out[name] = filepath.Join(dir, file)
+	}
+	return out
+}
+
+// Stems separates a 44.1 kHz stereo wav into outDir and keeps the four stems: the voice, the drums, the bass and the rest, which add up to the song.
+func (t Tool) Stems(ctx context.Context, wav44k, outDir string) (map[string]string, error) {
+	if err := os.MkdirAll(outDir, 0o755); err != nil {
+		return nil, err
+	}
+	if _, err := t.Runner.Run(ctx, t.Binary, []string{t.Model, wav44k, outDir, strconv.Itoa(Threads)}); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		return nil, fmt.Errorf("demucs failed: %w", err)
+	}
+	files := StemFiles(outDir)
+	for name, f := range files {
+		if fi, err := os.Stat(f); err != nil || fi.Size() == 0 {
+			return nil, fmt.Errorf("demucs wrote no %s stem (the split needs the 4-source weights)", name)
+		}
+	}
+	return files, nil
 }

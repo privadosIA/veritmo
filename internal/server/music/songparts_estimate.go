@@ -21,11 +21,15 @@ type PartsEstimate = workspace.PartsEstimate
 
 // partsEstimate is the estimate of an action on the parts of a song, from the project as it is now (the song, its length, whether it is made).
 func (h *Handler) partsEstimate(id, song, action string, parts []string) *PartsEstimate {
-	cfg, err := h.ws.ProjectConfig(id)
+	cfg, err := h.ws.InstalledProjectConfig(id)
 	if err != nil {
 		return nil
 	}
-	in := workspace.PartsEstimateInput{Action: action, Parts: parts, Model: cfg.Defaults.Music.ResolvedSynth()}
+	model := cfg.PartsMusic().ResolvedSynth()
+	if action != "split" {
+		model = cfg.ForTrack(config.Track{PartOf: song, Task: config.TaskAdd}).Defaults.Music.ResolvedSynth()
+	}
+	in := workspace.PartsEstimateInput{Action: action, Parts: parts, Model: model}
 	var track config.Track
 	for _, t := range cfg.Tracks {
 		if t.ID == song {
@@ -75,8 +79,15 @@ func (h *Handler) handlePartsEstimate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for _, p := range parts {
-		if !slices.Contains(config.MusicStems, p) {
-			api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, "part "+p+" is invalid: use one of "+strings.Join(config.MusicStems, ", "))
+		names := config.MusicStems
+		if action == "split" {
+			names = append(slices.Clone(config.SeparateStems), config.ExtraStems...)
+			if cfg, err := h.ws.ProjectConfig(id); err == nil {
+				names = cfg.Splittable(song)
+			}
+		}
+		if !slices.Contains(names, p) {
+			api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, "part "+p+" is invalid: use one of "+strings.Join(names, ", "))
 			return
 		}
 	}

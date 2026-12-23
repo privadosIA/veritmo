@@ -79,7 +79,7 @@ type ProjectVersion struct {
 	ProjectID string `gorm:"size:191;uniqueIndex:idx_project_version,priority:1"`
 	// Version is the number of the version inside its project, from 1.
 	Version    int    `gorm:"uniqueIndex:idx_project_version,priority:2"`
-	Reason     string `gorm:"size:16"`
+	Reason     string `gorm:"size:64"`
 	Bytes      int
 	CreatedAt  time.Time `gorm:"autoCreateTime:false"`
 	Definition store.Text
@@ -288,6 +288,51 @@ type projectSongColumns struct {
 }
 
 func (projectSongColumns) TableName() string { return "projects" }
+
+// projectVersionReasonMigration widens the reason of a version of a definition from 16 to 64 characters: the reasons the routes give ("song part removed") are longer
+// than 16 and MariaDB refused them.
+func projectVersionReasonMigration() *store.Migration {
+	return &store.Migration{
+		ID: "202612211200_project_versions_reason_64",
+		Migrate: func(tx *gorm.DB) error {
+			if err := tx.Migrator().AlterColumn(&projectVersionReason64{}, "Reason"); err != nil {
+				return err
+			}
+			return keepVersionIndex(tx)
+		},
+		Rollback: func(tx *gorm.DB) error {
+			// what does not fit again is cut, so the narrower column takes the rows
+			if err := tx.Exec("UPDATE project_versions SET reason = SUBSTR(reason, 1, 16)").Error; err != nil {
+				return err
+			}
+			if err := tx.Migrator().AlterColumn(&projectVersionReason16{}, "Reason"); err != nil {
+				return err
+			}
+			return keepVersionIndex(tx)
+		},
+	}
+}
+
+// keepVersionIndex puts back the unique index of (project, version): SQLite rebuilds the table to change a column and the rebuild loses it.
+func keepVersionIndex(tx *gorm.DB) error {
+	if m := tx.Migrator(); !m.HasIndex(&ProjectVersion{}, "idx_project_version") {
+		return m.CreateIndex(&ProjectVersion{}, "idx_project_version")
+	}
+	return nil
+}
+
+// projectVersionReason64 and projectVersionReason16 are the column of project_versions at each width.
+type projectVersionReason64 struct {
+	Reason string `gorm:"size:64"`
+}
+
+func (projectVersionReason64) TableName() string { return "project_versions" }
+
+type projectVersionReason16 struct {
+	Reason string `gorm:"size:16"`
+}
+
+func (projectVersionReason16) TableName() string { return "project_versions" }
 
 // projectHasStoryMigration adds the column that says that a project has a story (the reconcile at the start of the server fills it in for the ones that had one).
 func projectHasStoryMigration() *store.Migration {
@@ -500,7 +545,19 @@ func (p *projectStore) Save(id string, definition []byte, reason string) (change
 	return p.save(p.db, id, definition, reason)
 }
 
+// versionReasonMax is the size of the reason column of project_versions (64 since projectVersionReasonMigration; it was 16). A longer one is an error on MariaDB
+// (SQLite does not mind), so it is cut as a safety net: the reason is a label of the change, not a message.
+const versionReasonMax = 64
+
+func clipReason(reason string) string {
+	if r := []rune(reason); len(r) > versionReasonMax {
+		return string(r[:versionReasonMax])
+	}
+	return reason
+}
+
 func (p *projectStore) save(st *store.Store, id string, definition []byte, reason string) (changed bool, err error) {
+	reason = clipReason(reason)
 	err = st.Tx(func(tx *store.Store) error {
 		var old ProjectRow
 		if e := tx.DB.Where("id = ?", id).Take(&old).Error; e != nil {

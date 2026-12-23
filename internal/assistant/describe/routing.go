@@ -26,7 +26,7 @@ func FromResolved(res llm.Resolved) *Describer {
 	d := &Describer{
 		Host: res.Host, HTTP: httpclient.Long, CPU: legacyname.Getenv("DESCRIBE_CPU") == "1",
 		ProviderID: res.ID, ProviderName: res.Name, ModelName: res.Model,
-		Others: othersFor(res.ID),
+		Others: othersFor(res.ID), JudgeHost: settings.OllamaURL(),
 	}
 	if res.Type == settings.TypeOpenAI {
 		d.Generic = res.Provider

@@ -746,33 +746,51 @@ tracks:
 
 Una canción de un proyecto de música se puede mostrar como **partes** (batería, bajo, voz...), cada una con su audio, su volumen, su silencio y su solo, como un reproductor de pistas. El servidor es el dueño de las pistas, la mezcla y las fuentes: el cliente solo pide. Todo se escribe en la definición del proyecto, así que lo que hacen las rutas es un `scenes.yaml` normal:
 
-- una parte es una pista (`task: extract`, `source: song:<canción>/<toma>`, `stem: drums`, `part_of: <canción>`) llamada `<canción>-<parte>`; una toma nueva de la parte es `<canción>-<parte>-2`, `-3`... (el número no cambia cuando se borran otras tomas); la salida con la canción entera que hace un `add` es `<canción>-<parte>-<n>-raw` (`part_raw: true`), se guarda como fichero intermedio y nunca se lista como parte ni como toma;
+- una parte es una pista con `part_of: <canción>`, llamada `<canción>-<parte>`: las de una división son `task: separate` con `stem` `vocals`, `drums`, `bass` u `other`; una toma hecha con un prompt es `task: add` (`<canción>-<parte>`, y las siguientes `-2`, `-3`...; el número no cambia cuando se borran otras);
 - la mezcla de las partes es `<canción>-parts` (`parts_of: <canción>`), un clip por parte con su volumen (`gain`), `mute` y `solo`; la canción lleva `song_parts: [drums, bass]`, los nombres de sus partes. Una canción nueva puede pedirlas en su definición: **el run que hace la canción hace entonces sus partes, después de ella, en el mismo run**.
 
 | Necesidad | Ruta |
 |---|---|
-| Dividir una canción | `POST /api/projects/{id}/songs/{track}/parts` `{parts, variant?}`: un run hace las partes y renderiza la mezcla (`202`; `200` si ya estaba todo) |
+| Dividir una canción | `POST /api/projects/{id}/songs/{track}/parts` `{parts, variant?}`: un run hace las cuatro partes y renderiza la mezcla (`202`; `200` si ya estaba todo) |
 | Leer | `GET .../songs/{track}/parts`: estado (`pending`, `running`, `ready`, `failed` con su motivo, `stale`), URL del audio, tomas, volumen, mute, solo, y la mezcla con la URL del zip de sus pistas |
 | Cambiar una parte con un prompt | `POST .../parts/{part}/change` `{prompt, seed?}`: una toma nueva, que pasa a ser la actual; las anteriores se quedan |
 | Añadir partes | `POST .../parts` `{part \| parts, prompt, seed?}` |
 | Quitar una parte | `DELETE .../parts/{part}` (su audio queda como toma) |
+| Borrarlas todas (deshacer la división) | `DELETE .../songs/{track}/parts` `{confirm: true, force?}`: las pistas de las partes, sus tomas, la mezcla y sus ficheros; la canción queda como antes. Cancelar la ejecución quita solo las que no se llegaron a hacer |
 | Mezclarlas | `PATCH .../parts/mix` `{drums: {volume, mute, solo}, ...}`: se escribe en los clips y la mezcla se renderiza de nuevo |
 | Tomas | `PUT .../parts/{part}/current` `{take}`, `POST .../parts/{part}/takes/{take}/keep` `{confirm: true}` |
 | El tiempo antes de empezar | `GET .../parts/estimate?action=split\|change\|add&parts=a,b` (la misma `estimate` va en cada `202`) |
 | Descargar todo | `GET /api/projects/{id}/mixes/{canción}-parts/stems`: un WAV por parte que no esté en silencio, sea cual sea el solo |
 
-**Qué es una parte, con honestidad.** Lee estas cuatro notas antes de enseñar las partes a una persona:
+**Dividir es un corte de verdad.** Lo hace demucs, en el procesador, sin ningún modelo del motor y sea cual sea el motor que hizo la canción (también una que trajo la persona): `vocals` (voz), `drums` (batería), `bass` (bajo) y `other` (resto). Sumadas son la canción. Una sola separación da las cuatro, así que se escriben las cuatro aunque se nombren menos, y pedir otra después no lanza nada. Cuerdas, sintetizador, metales y demás no se pueden separar: están en `other`, y sí se pueden **añadir** con un prompt. Necesita `bash scripts/get-demucs.sh --build`.
 
-1. **Las partes se regeneran, no se cortan de la canción.** El motor hace cada parte de nuevo tomando la canción como fuente; no resta nada. No es el instrumento de la canción.
-2. **La suma de las partes no es la canción.** Juntas suenan como una versión de ella, no como ella.
-3. **No hay parte residual («otros»).** No se ofrece nada para lo que las partes dejan fuera, porque no se deja nada fuera: cada parte es una interpretación nueva.
-4. **Cambiar y añadir usan siempre ACE-Step** (el modelo SFT: con el turbo las rutas responden `422` diciéndolo), sea cual sea el motor que hizo la canción. La canción puede venir de cualquier motor o ser una que trajo la persona.
+**Las partes hechas por versiones anteriores** (`task: extract`) daban la canción entera otra vez. Se muestran `stale` («método antiguo») y volver a dividir las sustituye.
 
-Si se le pide a un motor una parte que la canción no tiene, no responde con silencio: la inventa. Pide solo partes que estén en la canción, o añádelas sabiéndolo.
+**Cambiar y añadir** generan material nuevo con `lego` y un modelo ACE-Step **base** (`acestep-v15-base-Q8_0.gguf` o el XL base; sin él las rutas responden `422`; está en el catálogo como «DiT base»). La fuente la construye el servidor: las demás partes mezcladas con los volúmenes y silencios de la mezcla (la propia canción si no hay partes). `lego` devuelve la parte sola, así que no se extrae nada después. El mismo `prompt` con la misma `seed` es la misma toma. Lo que sale no es el instrumento de la canción: es uno nuevo.
 
-**Cómo se hace un cambio.** La fuente la construye el servidor: las demás partes mezcladas con los volúmenes y silencios de la mezcla de partes (la propia canción si no hay otras). La parte la hace un `add` (lego) sobre ella con el prompt. La salida del `add` es **la canción entera con la parte nueva dentro** (escuchado, 2026-12-19), así que la toma es un `extract` de la parte sobre esa salida, en el mismo run: las dos fases salen en los eventos del run (`<canción>-<parte>-<n>-raw` y `<canción>-<parte>-<n>`). El mismo `prompt` con la misma `seed` es la misma toma y no se rehace. Varias partes nuevas a la vez son un `complete` y un `extract` por parte. **Una pulsación es un run**: dividir, una canción que pide sus partes, un cambio y un añadido son cada uno un solo run que acaba con la mezcla renderizada.
+**Guitarra y teclado, en las canciones de ACE-Step.** Si se piden, una segunda separación (de seis fuentes, sobre la canción entera) las saca de `other`; la voz, la batería y el bajo no cambian y las partes siguen sumando la canción. Se ofrecen donde el resultado se ha oído y aceptado: hoy, las canciones hechas con ACE-Step (`splittable` en `GET .../parts`, `split_parts` en `GET /api/music/engines`); en las demás se quedan en `other`. La que la canción resulta no tener (por debajo de -28 dB de ella) no se hace y sale en `absent`. La voz, la batería, el bajo y el resto se juzgan igual: la que sale prácticamente vacía (la voz de una instrumental, por ejemplo) también sale en `absent`, pero conserva su pista para que las partes sumen. Una canción separada antes de esto se marca al volver a ejecutarla, sin separar de nuevo. La segunda separación tarda lo mismo que la primera. Necesita los pesos de seis fuentes, que descarga `bash scripts/get-demucs.sh` (55 MB). El teclado es el más flojo de los dos: lo dicen los autores de Demucs.
 
-**Cuánto tarda.** Una llamada al motor son los 50 pasos del modelo: unos 12,7 s para una canción de 2 minutos en una RTX 4070 (5 s para 30 s de canción); una parte es una llamada (`extract`), un cambio o un añadido de una parte son dos (`add` y `extract`). Las llamadas no van más rápido con el modelo cargado (medido: el mismo tiempo, y sin memoria en una tarjeta de 12 GB con la tesela por defecto del decodificador), así que cada run arranca el programa en cada llamada. Dos tarjetas hacen dos partes a la vez; una parte espera a su canción. `GET .../parts/estimate` dice los segundos antes de escribir nada, con el historial de esta máquina cuando tiene tres runs de la misma llamada (`source: history`) o con una tabla medida en otra (`table`; `measured: false` significa «más o menos»): en **una tarjeta de menos de 10 GB** el modelo se carga por trozos y va más lento (`device: gpu-small`), en **una máquina sin tarjeta que sirva** va en el procesador (unos 4 s de trabajo por cada segundo de canción, o sea 8 minutos por parte para 2 minutos de canción, `device: cpu`). `notices` trae un aviso claro para esos dos casos; **nada se rechaza por ser lento**: vuelve a pedir con menos partes y el tiempo baja.
+**Las comprobaciones.** Una toma que es la canción otra vez falla. En una toma de voz, batería o bajo, demucs mira si ese instrumento está: si apenas aparece (menos del 10 % de la energía de la toma), la toma **se guarda con un `warning` y no pasa a ser la actual** (una parte nueva queda silenciada).
+
+**Cuánto tarda.** Dividir: una separación en el procesador, unos 0,8 s por segundo de canción (114 s para 2:15) con unos 6 GB de RAM, sea cual sea la tarjeta. Cambiar o añadir: una llamada de unos 7-13 s por parte en una RTX 4070, más la comprobación con demucs para voz, batería y bajo. `GET .../parts/estimate` lo dice antes de escribir nada; `notices` avisa en tarjetas de menos de 10 GB o sin tarjeta, y **nada se rechaza por ser lento**.
+
+## Patrones de una canción: un secuenciador por pasos
+
+Una canción puede tener **patrones por pasos**, como las rejillas de un DAW: filas de sonidos, una rejilla de pasos, un patrón que se repite. Sirve para lo que una batería generada no da: control. La rejilla dibuja exactamente los golpes que quieres, a tempo.
+
+**Kits.** Un patrón toca los sonidos de un kit, un conjunto con nombre de golpes cortos (`kick`, `snare`, `clap`, `hat`, `tom`, `perc`, `other`) guardado en la carpeta de recursos (`music-kits/<kit>/`) y utilizable por cualquier canción. Un sonido sale de uno de tres sitios:
+
+- **un prompt**, con Stable Audio 3 (`POST /api/music/kits/{kit}/sounds/generate`; un kit entero desde una descripción con `POST .../kits/{kit}/generate`, con el asistente escribiendo un prompt por tipo). Solo se añaden los clips que son un golpe único y limpio. «tight», «dry» y «closed» funcionan; «808», «sub» y «open» suelen dar una nota o un patrón;
+- **la propia canción** (`POST /api/projects/{id}/songs/{track}/kit`): su parte de batería se corta en los ataques y se guardan el bombo, la caja y el hi-hat más limpios. Primero hay que dividir la canción. Solo hay hi-hat si la parte lo tiene, y muchas veces no: genéralo;
+- **una subida** de hasta 5 s (`POST .../kits/{kit}/sounds`).
+
+**Patrones.** `PUT /api/projects/{id}/songs/{track}/patterns/{nombre}` escribe uno en la definición de la canción, así que las versiones y el deshacer lo cubren: de 8 a 64 pasos de 1/8, 1/16 o 1/32, hasta 16 filas (sonido, volumen, panorama, mute, solo), en cada paso activado o no, una intensidad y una repetición de 1 a 4, de un compás a otro (cuatro pulsos por compás). Se repite hasta llenarlos.
+
+**La rejilla.** Con parte de batería, la rejilla se ajusta a los ataques de sus bombos y cajas (tempo, fase, compás 1 en el bombo). Sin ella, o con una batería demasiado suelta, es la rejilla regular de los pulsos seguidos, que sigue el ritmo de la canción pero no necesariamente su bombo. Para colocarla de oído: `offset_steps`, `offset_ms` y `tempo_ratio` (1.5 cuando la rejilla tomó el tempo a 2/3). `GET .../patterns/{nombre}/grid` dice el segundo de cada paso.
+
+**Renderizado.** `POST .../patterns/{nombre}/render` escribe la parte `pattern-<nombre>` en la mezcla de partes de la canción (hay que dividirla antes), así que el mezclador, el mute, el solo, las pistas y la exportación la tratan como a cualquier parte. Sin GPU; el mismo patrón con los mismos sonidos no se coloca dos veces. La parte lleva la licencia más estricta de sus sonidos: los tuyos (subidos o cortados de una canción) son de uso libre, uno generado tiene las condiciones de Stable Audio 3.
+
+Un patrón **se suma** a lo que hay. Sobre una canción que ya tiene batería suenan dos a la vez y queda raro: silencia la parte `drums` (`PATCH .../parts/mix`) para que el patrón la sustituya. El silencio es para toda la canción, no solo para los compases del patrón.
 
 ## Música de fondo en un vídeo
 

@@ -11,6 +11,7 @@ import (
 	"math"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -50,13 +51,18 @@ var partsTable = map[string]struct {
 	DeviceCPU:      {Fixed: 2.4, PerSecond: 4.12, Measured: true, Machine: "14 threads of a desktop processor: a 30 s extract took 126 s, 2026-12-19"},
 }
 
+// separatePerSecond and separateFixedSeconds are what demucs takes: 114 s for a song of 135 s with 4 threads (measured on 2026-12-22).
+const (
+	separateFixedSeconds = 5
+	separatePerSecond    = 0.8
+)
+
 // songFromScratchFactor is how many calls of a part a whole song costs (the language model, the 50 steps and the decoder); it is not measured.
 const songFromScratchFactor = 3
 
 // PartsEstimateInput says what a run is going to make.
 type PartsEstimateInput struct {
-	// Action is "split" (an extract for each part), "change" (an add and an extract of one part), "add" (an add and an extract for one part, or a complete and an
-	// extract each for several).
+	// Action is "split" (one separation by demucs for all the parts), "change" (a lego call for one part) or "add" (a lego call for each part).
 	Action string
 	Parts  []string
 	// SongSeconds is the length of the song the parts are made from; MakesSong adds the time of making the song first.
@@ -75,7 +81,7 @@ type PartsNotice struct {
 type PartsEstimate struct {
 	Seconds        int            `json:"seconds"`
 	PerPartSeconds map[string]int `json:"per_part_seconds"`
-	// SharedSeconds is the time of the call that serves several parts at once (the complete of an add of several parts).
+	// SharedSeconds is the time of the call that serves several parts at once (the separation of a split).
 	SharedSeconds int `json:"shared_seconds,omitempty"`
 	// SongSeconds is the time of making the song first, when the run does.
 	SongSeconds int    `json:"song_seconds,omitempty"`
@@ -148,55 +154,45 @@ func (h *Handler) EstimateParts(ctx context.Context, in PartsEstimateInput) Part
 		fromTable++
 		return table.Fixed + table.PerSecond*secs
 	}
-	// a call is counted (and read from the history) only when the action makes it
-	extractCall, addCall, completeCall := func() float64 { return call(kindPartExtract) }, func() float64 { return call(kindPartAdd) }, func() float64 { return call(kindPartComplete) }
-	var extract, add, complete float64
-	switch in.Action {
-	case "split":
-		extract = extractCall()
-	case "change":
-		extract, add = extractCall(), addCall()
-	case "add":
-		extract = extractCall()
-		if len(in.Parts) == 1 {
-			add = addCall()
-		} else {
-			complete = completeCall()
-		}
-	}
+	// A split is one separation by demucs, on the processor, for all the parts. A change or an add is a lego call for each part, and a take of the voice, the drums or
+	// the bass is checked with demucs afterwards.
+	separation := separateFixedSeconds + separatePerSecond*secs
 	const mixSeconds = 3 // the render of the parts mix
 	total := float64(mixSeconds)
+	var perPart float64
 	switch in.Action {
 	case "split":
-		for _, p := range in.Parts {
-			est.PerPartSeconds[p] = int(math.Round(extract))
-			total += extract
+		// guitar and keyboard are a second separation, with the 6-source weights, which takes as long as the first
+		if slices.ContainsFunc(in.Parts, func(p string) bool { return slices.Contains(config.ExtraStems, p) }) {
+			separation *= 2
 		}
-	case "change":
+		est.SharedSeconds = int(math.Round(separation))
+		total += separation
 		for _, p := range in.Parts {
-			est.PerPartSeconds[p] = int(math.Round(add + extract))
-			total += add + extract
+			est.PerPartSeconds[p] = 1
+			total++
 		}
-	case "add":
-		if len(in.Parts) == 1 {
-			est.PerPartSeconds[in.Parts[0]] = int(math.Round(add + extract))
-			total += add + extract
-			break
-		}
-		est.SharedSeconds = int(math.Round(complete))
-		total += complete
+	default:
+		add := call(kindPartAdd)
 		for _, p := range in.Parts {
-			est.PerPartSeconds[p] = int(math.Round(extract))
-			total += extract
+			cost := add
+			if p == "vocals" || p == "drums" || p == "bass" {
+				cost += separation
+			}
+			perPart = cost
+			est.PerPartSeconds[p] = int(math.Round(cost))
+			total += cost
 		}
 	}
 	if in.MakesSong {
-		song := extract * songFromScratchFactor
+		song := (table.Fixed + table.PerSecond*secs) * songFromScratchFactor
 		est.SongSeconds = int(math.Round(song))
 		total += song
 	}
 	est.Seconds = int(math.Round(total))
 	switch {
+	case in.Action == "split":
+		est.Source = sourceTable
 	case fromHistory > 0 && fromTable > 0:
 		est.Source = sourceMixed
 	case fromHistory > 0:
@@ -204,18 +200,21 @@ func (h *Handler) EstimateParts(ctx context.Context, in PartsEstimateInput) Part
 	default:
 		est.Source = sourceTable
 	}
-	est.Measured = est.Source != sourceTable || table.Measured
+	est.Measured = in.Action == "split" || est.Source != sourceTable || table.Measured
 	if in.MakesSong && est.Source != sourceHistory {
 		est.Measured = false // the time of a whole song is not measured
+	}
+	if in.Action == "split" { // it runs on the processor whatever the card
+		return est
 	}
 	switch est.Device {
 	case DeviceCPU:
 		est.Notices = append(est.Notices, PartsNotice{Code: "cpu_slow", Message: fmt.Sprintf(
-			"No graphics card can be used, so the parts are made on the processor: this will be slow, about %s for each part. You can ask for fewer parts.", plainDuration(extract))})
+			"No graphics card can be used, so the parts are made on the processor: this will be slow, about %s for each part. You can ask for fewer parts.", plainDuration(perPart))})
 	case DeviceGPUSmall:
 		est.Notices = append(est.Notices, PartsNotice{Code: "gpu_small_slow", Message: fmt.Sprintf(
 			"The graphics card has %.0f GB, so the model is loaded in pieces and this will be slower than on a bigger one: about %s for each part. You can ask for fewer parts.",
-			float64(card.TotalVRAMMB)/1024, plainDuration(extract))})
+			float64(card.TotalVRAMMB)/1024, plainDuration(perPart))})
 	}
 	return est
 }
@@ -238,7 +237,6 @@ func partSamples(runID, gpu string, names map[string]string, cfg *config.Config,
 	for _, t := range cfg.Tracks {
 		tracks[t.ID] = t
 	}
-	model := path.Base(cfg.Defaults.Music.ResolvedSynth())
 	var out []CalibrationSample
 	for _, line := range lines {
 		var ev struct {
@@ -275,6 +273,7 @@ func partSamples(runID, gpu string, names map[string]string, cfg *config.Config,
 			continue
 		}
 		actual := float64(ev.DurationMS) / 1000
+		model := path.Base(cfg.ForTrack(t).Defaults.Music.ResolvedSynth())
 		out = append(out, CalibrationSample{RunID: runID, GPU: card, Kind: kind, Actual: actual, Model: model, Resolution: "song", Frames: int(math.Round(secs)),
 			Units: 1, Succeeded: succeeded, At: time.Now().UTC()})
 	}
