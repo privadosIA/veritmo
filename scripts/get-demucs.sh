@@ -41,6 +41,7 @@ BUILD_ONLY=0
 HF="https://huggingface.co"
 MODELS=(
     "ggml-model-htdemucs-4s-f16.bin|${HF}/datasets/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-4s-f16.bin|83994361|72b17c42d308982ddb5069bc3bf48b81a5aac4cb6516e4366c0fa7cef6df0064"
+    "ggml-model-htdemucs-6s-f16.bin|${HF}/datasets/Retrobear/demucs.cpp/resolve/main/ggml-model-htdemucs-6s-f16.bin|54855129|09704f4ceae204e56e77d5eefd6ac71d7275be81fd507e6913371d59abcee856"
 )
 [[ "${BUILD_ONLY}" == 1 ]] && MODELS=()
 

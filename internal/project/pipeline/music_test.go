@@ -30,6 +30,8 @@ type musicEnv struct {
 	peak *string
 	// failSynth makes the fake synthesis fail for a request whose caption contains it (empty: never).
 	failSynth *string
+	// hook, when set, answers a call before the fake programs do (nil: not its call).
+	hook *func(runner.Invocation) *runner.ScriptedResult
 }
 
 // newMusicEnv builds a project directory with stub model files and a fake
@@ -48,7 +50,13 @@ func newMusicEnv(t *testing.T) *musicEnv {
 	failSynth := new(string)
 	peak := new(string)
 	*peak = "-3.0"
+	hook := new(func(runner.Invocation) *runner.ScriptedResult)
 	fr.SetHandler(func(inv runner.Invocation) runner.ScriptedResult {
+		if *hook != nil {
+			if r := (*hook)(inv); r != nil {
+				return *r
+			}
+		}
 		switch inv.Name {
 		case "ffprobe": // every audio lasts 20 s
 			if strings.Contains(inv.Args[len(inv.Args)-1], dirOf(inv)) {
@@ -115,7 +123,7 @@ func newMusicEnv(t *testing.T) *musicEnv {
 		}
 		return runner.ScriptedResult{}
 	})
-	return &musicEnv{dir: dir, fr: fr, failSD: failSD, peak: peak, failSynth: failSynth}
+	return &musicEnv{dir: dir, fr: fr, failSD: failSD, peak: peak, failSynth: failSynth, hook: hook}
 }
 
 // enriched is what the fake language model writes: the caption it was given

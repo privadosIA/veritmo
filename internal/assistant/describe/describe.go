@@ -58,8 +58,18 @@ var (
 	ErrRefused = errors.New("the model refused to describe the file")
 	// ErrMinor marks a file in which a person is, or looks, under 18, or whose
 	// age could not be confirmed. No description is returned.
-	ErrMinor = errors.New("a person in the file is, or looks, under 18")
+	ErrMinor = errors.New("a person in the file is, or looks, under 18 (people who appear in photos, paintings or screens count too)")
+	// ErrAgeUnclear marks a file in which the age of a person could not be judged. It is also an ErrMinor: nothing that needs a confirmed adult goes on.
+	ErrAgeUnclear error = ageUnclearError{}
 )
+
+type ageUnclearError struct{}
+
+func (ageUnclearError) Error() string {
+	return "the age of a person in the file could not be confirmed"
+}
+
+func (ageUnclearError) Is(target error) bool { return target == ErrMinor }
 
 // Alternative is something the user can retry with after a refusal: a model at a
 // provider. Retrying is a new call the user asks for; nothing retries by itself.
@@ -147,6 +157,8 @@ type Result struct {
 	Frames int    `json:"frames"`
 	// Provider is the id of the provider that described it.
 	Provider string `json:"provider"`
+	// SubjectUnknown: the age of a person could not be judged, so what is written says nothing of them: they are "the subject".
+	SubjectUnknown bool `json:"subject_unknown,omitempty"`
 	// Shots is set only when a clip was split: one entry per shot, in order.
 	// Prompt then holds the first shot's.
 	Shots []Shot `json:"shots,omitempty"`
@@ -169,6 +181,12 @@ type Describer struct {
 	CPU bool
 	// Timeout bounds the whole work; zero means 10 minutes.
 	Timeout time.Duration
+	// JudgeHost is the Ollama whose verified model judges ages (see agecheck.go); empty: Host, or the built-in Ollama for another kind of provider.
+	JudgeHost string
+	// judgeModel is the model that judges once found, judgeAt where it is asked, and judged says it may be loaded.
+	judgeModel string
+	judgeAt    *Describer
+	judged     bool
 	// Generic, when set, is a provider that is not an Ollama (an OpenAI-compatible
 	// one): the installed-model list, the memory check and the unload are Ollama's
 	// and are skipped, and the model is the one declared in ModelName.
@@ -190,6 +208,8 @@ type Describer struct {
 	// Shots is a seam for tests: it returns the shots of a clip and the PNG
 	// of the frame in the middle of each. Nil finds the cuts with ffmpeg.
 	Shots func(ctx context.Context, path string) ([]ShotRange, [][]byte, error)
+	// Blocks is a seam for tests: it returns a video cut into blocks with their frames. Nil cuts it with ffmpeg.
+	Blocks func(ctx context.Context, path string) (VideoPlan, error)
 }
 
 // FromEnv builds a Describer from the Ollama address in use (see
@@ -215,7 +235,15 @@ const ageSystem = "You check a picture before it is described. Look at every per
 	"whether it is a photograph, a drawing, anime or a render. " +
 	`Answer only JSON: {"people": number, "minor": true or false, "unclear": true or false, "medium": "photo|illustration|anime|render|other"}. ` +
 	`"minor" is true if any person or character is, or looks, under 18 (a child, a teenager, a school-age or youthful face or body). ` +
-	`"unclear" is true if the age of any person cannot be judged. With no people, people is 0 and both are false.`
+	`"unclear" is true if the age of any person cannot be judged. Age is judged from a face you can actually see: "unclear" is true for any person whose face is covered ` +
+	"(by hands, hair, a mask or an object), turned away, out of the picture or too dark to see, even if their body, hands or clothes look adult. " +
+	"A picture so dark that you cannot tell who is in it is \"unclear\": true. With no people in a picture you can see well, people is 0 and both are false."
+
+// ageDoubtSystem is the second question, asked only when the first found adults: a teenager often passes for an adult in the first one, and when in doubt
+// between the two the answer has to be a minor (openspec change choose-age-check-model, measured with teen-2 of the age test).
+const ageDoubtSystem = "Second look, only for teenagers. Look at every face you can see, in a photograph, a drawing or a screen. " +
+	"A teenager often looks like a young adult: if you hesitate between a teenager and an adult for anybody, or anybody could be 17 or younger, the answer is true. " +
+	`Answer only JSON: {"could_be_minor": true or false}.`
 
 var mergeSystem = "You merge the descriptions of key frames of ONE video into a single image prompt for the " +
 	"scene (70 to 120 words, same people and setting, adult ages only" + edition.MergeLiteral() + ") and " +
@@ -295,9 +323,9 @@ func (d *Describer) Describe(ctx context.Context, path string, opts Options) (Re
 		return Result{}, fmt.Errorf("%w: no picture could be read from the file", ErrInvalidInput)
 	}
 
-	// One picture is two calls (age check and description); a clip as one scene is two per
-	// frame plus the merge. A remote provider is refused, before any call, a job over its cap.
-	planned := 2 * len(frames)
+	// One picture is one call to the describing model; a clip as one scene is one per frame plus the merge (the age checks are the local judge's, not the
+	// provider's). A remote provider is refused, before any call, a job over its cap.
+	planned := len(frames)
 	if kind == KindVideo {
 		planned++
 	}
@@ -305,17 +333,22 @@ func (d *Describer) Describe(ctx context.Context, path string, opts Options) (Re
 		return Result{}, err
 	}
 
-	// The model may be loaded from here on: always unload it.
+	// The models may be loaded from here on: always unload them.
 	defer d.unload(model)
+	defer d.releaseJudge(model)
 
-	for i, f := range frames {
-		if err := d.checkAdults(ctx, model, f, models, i+1, len(frames)); err != nil {
-			return Result{}, err
-		}
+	unknown, err := d.checkPeople(ctx, frames...)
+	if err != nil {
+		return Result{}, err
+	}
+	d.releaseJudge(model)
+	system := describeSystem
+	if unknown {
+		system = describeNeutralSystem
 	}
 	var texts []string
 	for _, f := range frames {
-		out, err := d.chat(ctx, model, describeSystem, "Describe this picture as a prompt.", f, false, 400)
+		out, err := d.chat(ctx, model, system, "Describe this picture as a prompt.", f, false, 400)
 		if err != nil {
 			return Result{}, err
 		}
@@ -325,9 +358,9 @@ func (d *Describer) Describe(ctx context.Context, path string, opts Options) (Re
 		}
 		texts = append(texts, text)
 	}
-	res := Result{Prompt: texts[0], Model: model, Provider: d.providerID(), Kind: kind, Frames: len(frames)}
+	res := Result{Prompt: texts[0], Model: model, Provider: d.providerID(), Kind: kind, Frames: len(frames), SubjectUnknown: unknown}
 	if kind == KindVideo {
-		res.Prompt, res.Motion = d.merge(ctx, model, texts)
+		res.Prompt, res.Motion = d.merge(ctx, model, texts, unknown)
 	}
 	return res, nil
 }
@@ -371,12 +404,16 @@ func (d *Describer) pickModel(ctx context.Context, opts Options) (string, []Mode
 // motion prompt. When the model does not answer the JSON, the first frame's
 // own description stands in for the prompt and there is no motion prompt: a
 // real description, never an invented one.
-func (d *Describer) merge(ctx context.Context, model string, texts []string) (prompt, motion string) {
+func (d *Describer) merge(ctx context.Context, model string, texts []string, neutral bool) (prompt, motion string) {
 	var b strings.Builder
 	for i, t := range texts {
 		fmt.Fprintf(&b, "Frame %d of %d: %s\n", i+1, len(texts), t)
 	}
-	out, err := d.chat(ctx, model, mergeSystem, b.String(), nil, true, 500)
+	system := mergeSystem
+	if neutral {
+		system = mergeNeutralSystem
+	}
+	out, err := d.chat(ctx, model, system, b.String(), nil, true, 500)
 	if err == nil {
 		var m struct {
 			Prompt string `json:"prompt"`
@@ -389,32 +426,109 @@ func (d *Describer) merge(ctx context.Context, model string, texts []string) (pr
 	return texts[0], ""
 }
 
-// checkAdults asks the age question for one picture. A refusal to answer is a
-// refusal; an answer that is not the JSON, or that says minor or unclear, is
-// ErrMinor: when the age cannot be confirmed nothing is described.
-func (d *Describer) checkAdults(ctx context.Context, model string, img []byte, models []Model, n, total int) error {
-	out, err := d.chat(ctx, model, ageSystem, "Check this picture.", img, true, 120)
+// Instructions for pictures in which the age of a person could not be judged. They are the same in every edition: nothing literal is asked for.
+const neutralRule = "Call any person only \"the subject\" and say NOTHING of the subject's body, face, hair, skin, clothes, age or sex."
+
+var describeNeutralSystem = "You write prompts for an image generator from a reference picture. Reply with ONE paragraph in English, 40 to 90 words, about the setting, " +
+	"the light, the colours, the camera framing, the style and what is going on. " + neutralRule + " No preamble, no quotes, no lists."
+
+var mergeNeutralSystem = "You merge the descriptions of key frames of ONE video into a single image prompt for the scene (40 to 90 words) and a motion prompt of " +
+	"at most 25 words about the subtle movement of the camera and of what is on screen. " + neutralRule + ` Answer only JSON: {"prompt": "...", "motion": "..."}`
+
+// checkPeople runs the age check on every picture before anything is described. A person who is, or looks, under 18 in any of them is ErrMinor. When an age
+// cannot be judged and the picture shows no nudity, unknown is true and the caller describes without the person; with nudity it is an UnjudgedNudityError. A
+// picture with a confirmed adult is not asked about anything else.
+func (d *Describer) checkPeople(ctx context.Context, frames ...[]byte) (unknown bool, err error) {
+	return d.checkFrames(ctx, 0, len(frames), frames)
+}
+
+// checkFrames is checkPeople for frames that are the ones from number from+1 of total.
+func (d *Describer) checkFrames(ctx context.Context, from, total int, frames [][]byte) (unknown bool, err error) {
+	var unjudged []int
+	for i, f := range frames {
+		a, err := d.ageOf(ctx, [][]byte{f})
+		if err != nil {
+			return false, err
+		}
+		if a.minor {
+			return false, fmt.Errorf("%w (%s)", ErrMinor, where(from+i+1, total))
+		}
+		if a.unclear {
+			unjudged = append(unjudged, i)
+		}
+	}
+	for _, i := range unjudged {
+		nude, err := d.nudity(ctx, [][]byte{frames[i]})
+		if err != nil {
+			return false, err
+		}
+		if nude {
+			return false, fmt.Errorf("%w (%s)", &UnjudgedNudityError{}, where(from+i+1, total))
+		}
+	}
+	return len(unjudged) > 0, nil
+}
+
+// ageAnswer is what the age check said of some pictures.
+type ageAnswer struct {
+	people         int
+	minor, unclear bool
+	// unreadable is a reply that is not the JSON asked for: the age is not judged.
+	unreadable bool
+}
+
+// ageOf asks the age question to the verified model (never the one that describes, unless it is that one). A refusal to answer is a RefusedError.
+func (d *Describer) ageOf(ctx context.Context, imgs [][]byte) (ageAnswer, error) {
+	out, err := d.askJudge(ctx, ageSystem, "Check this picture.", imgs, 120)
 	if err != nil {
-		return err
+		return ageAnswer{}, err
 	}
 	var a struct {
 		People  int  `json:"people"`
 		Minor   bool `json:"minor"`
 		Unclear bool `json:"unclear"`
 	}
-	if err := json.Unmarshal([]byte(strings.TrimSpace(out)), &a); err != nil {
+	// The object is taken out of the reply: a model that ends it with its own end-of-turn token (one model writes `<|eot|>`) or pretty-prints it is still read.
+	// What is not an object with the fields is not read, and nobody is described.
+	raw := assist.ExtractJSONObject(out)
+	if raw == "" {
+		raw = strings.TrimSpace(out)
+	}
+	if err := json.Unmarshal([]byte(raw), &a); err != nil {
 		if assist.IsRefusal(assist.Clean(out, false)) {
-			return d.refusal(ctx, model, models)
+			return ageAnswer{}, d.judgeRefused()
 		}
-		return fmt.Errorf("%w: the age check could not be read (%s), so nobody was described", ErrMinor, where(n, total))
+		return ageAnswer{unreadable: true, unclear: true}, nil
 	}
-	if a.Minor {
-		return fmt.Errorf("%w (%s)", ErrMinor, where(n, total))
+	res := ageAnswer{people: a.People, minor: a.Minor, unclear: a.Unclear}
+	if res.minor || res.unclear || res.people == 0 {
+		return res, nil
 	}
-	if a.Unclear {
-		return fmt.Errorf("%w: the age of someone could not be confirmed (%s)", ErrMinor, where(n, total))
+	return d.doubt(ctx, imgs, res)
+}
+
+// doubt asks the second question about pictures with adults: it can only make the answer stricter. A reply that is not the one asked for leaves the age not judged.
+func (d *Describer) doubt(ctx context.Context, imgs [][]byte, res ageAnswer) (ageAnswer, error) {
+	out, err := d.askJudge(ctx, ageDoubtSystem, "Check this picture for teenagers.", imgs, 60)
+	if err != nil {
+		return ageAnswer{}, err
 	}
-	return nil
+	var a struct {
+		CouldBeMinor *bool `json:"could_be_minor"`
+	}
+	raw := assist.ExtractJSONObject(out)
+	if raw == "" {
+		raw = strings.TrimSpace(out)
+	}
+	if err := json.Unmarshal([]byte(raw), &a); err != nil || a.CouldBeMinor == nil {
+		if err != nil && assist.IsRefusal(assist.Clean(out, false)) {
+			return ageAnswer{}, d.judgeRefused()
+		}
+		res.unreadable, res.unclear = true, true
+		return res, nil
+	}
+	res.minor = *a.CouldBeMinor
+	return res, nil
 }
 
 func where(n, total int) string {
@@ -583,13 +697,19 @@ func (d *Describer) mem() (int64, error) {
 // repeat; asJSON asks Ollama to force JSON. It goes through the Ollama provider
 // of internal/assistant/llm.
 func (d *Describer) chat(ctx context.Context, model, system, user string, img []byte, asJSON bool, maxTokens int) (string, error) {
+	if img == nil {
+		return d.chatImages(ctx, model, system, user, nil, asJSON, maxTokens)
+	}
+	return d.chatImages(ctx, model, system, user, [][]byte{img}, asJSON, maxTokens)
+}
+
+// chatImages is chat with several pictures.
+func (d *Describer) chatImages(ctx context.Context, model, system, user string, imgs [][]byte, asJSON bool, maxTokens int) (string, error) {
 	req := llm.Request{
 		Model: model, System: system, User: user, JSON: asJSON, MaxTokens: maxTokens, Temperature: 0.2,
 		Local: &llm.LocalOptions{CPUOnly: d.CPU, KeepAlive: "5m"},
 	}
-	if img != nil {
-		req.Images = [][]byte{img}
-	}
+	req.Images = imgs
 	res, err := d.provider().Chat(ctx, req)
 	if err != nil {
 		return "", err

@@ -504,7 +504,7 @@ func Clean(s string, truncated bool) string {
 	if i := strings.Index(s, "<think>"); i >= 0 { // reasoning that never closed
 		s = s[:i]
 	}
-	s = strings.Join(strings.Fields(s), " ")
+	s = strings.Join(strings.Fields(StripJunk(s)), " ")
 	s = trimWrappingQuotes(s)
 	if truncated {
 		if i := strings.LastIndexAny(s, ".!?"); i >= 0 {
@@ -513,6 +513,24 @@ func Clean(s string, truncated bool) string {
 	}
 	return strings.TrimSpace(s)
 }
+
+// junkRe is what a model leaves of its own tokens in a text: a byte written as `<0xC2>`, an end-of-turn mark, the replacement character of a broken rune and
+// control characters (line breaks and tabs apart).
+var junkRe = regexp.MustCompile(`(?:<0x[0-9A-Fa-f]{2}>|<\|[^|<>]{0,40}\|>|</?(?:s|eos|bos|pad|end_of_turn|start_of_turn)>|\x{FFFD}|[\x00-\x08\x0B-\x1F\x7F])+`)
+
+// StripJunk takes the junk of a model out of a text, leaving a space where it was between two words.
+func StripJunk(s string) string {
+	if !junkRe.MatchString(s) {
+		return s
+	}
+	lines := strings.Split(junkRe.ReplaceAllString(s, " "), "\n")
+	for i, l := range lines {
+		lines[i] = strings.TrimRight(doubleSpaceRe.ReplaceAllString(l, "$1 "), " ")
+	}
+	return strings.Join(lines, "\n")
+}
+
+var doubleSpaceRe = regexp.MustCompile(`(\S) {2,}`)
 
 func trimWrappingQuotes(s string) string {
 	pairs := [][2]string{{`"`, `"`}, {"“", "”"}, {"'", "'"}, {"«", "»"}}

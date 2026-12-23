@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -138,7 +139,20 @@ func writeDescribeError(w http.ResponseWriter, err error) {
 	case errors.Is(err, describe.ErrInvalidInput):
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, err.Error())
 	case errors.Is(err, describe.ErrMinor):
-		api.WriteError(w, http.StatusUnprocessableEntity, codeDescribeMinor, err.Error()+"; the file was deleted")
+		body := api.APIErrorBody{Code: codeDescribeMinor, Message: err.Error() + "; the file was deleted", Reason: "under_18"}
+		var minors *describe.MinorBlocksError
+		var nude *describe.UnjudgedNudityError
+		var blocks []describe.MinorBlock
+		switch {
+		case errors.As(err, &nude):
+			body.Reason, blocks = "unjudged_nudity", nude.Blocks
+		case errors.As(err, &minors):
+			blocks = minors.Blocks
+		}
+		for _, b := range blocks {
+			body.Ranges = append(body.Ranges, api.TimeRange{Start: math.Round(b.Start*10) / 10, End: math.Round(b.End*10) / 10})
+		}
+		api.WriteJSON(w, http.StatusUnprocessableEntity, api.APIError{Error: body})
 	case errors.Is(err, describe.ErrRefused):
 		body := api.APIErrorBody{Code: codeDescribeRefused, Message: err.Error()}
 		var re *describe.RefusedError

@@ -55,16 +55,12 @@ func TestChangePart(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(plan.Tracks, []string{"song-drums-2-raw", "song-drums-2"}) {
+	if !slices.Equal(plan.Tracks, []string{"song-drums-2"}) {
 		t.Fatalf("tracks = %v", plan.Tracks)
 	}
 	c := mustLoad(t, plan.Definition)
-	raw := c.Tracks[len(c.Tracks)-2]
-	if raw.Task != TaskAdd || raw.Part != "drums" || !raw.PartRaw || raw.Source != "mix:song-without-drums" || *raw.Seed != 7 || raw.Prompt != "a slow brush kit" {
-		t.Errorf("raw: %+v", raw)
-	}
-	take := c.Tracks[len(c.Tracks)-1]
-	if take.Task != TaskExtract || take.Stem != "drums" || take.Source != "song:song-drums-2-raw" || take.PartRaw {
+	take := c.Tracks[len(c.Tracks)-1] // lego gives the part alone: the take is the add itself
+	if take.Task != TaskAdd || take.Part != "drums" || take.PartRaw || take.Source != "mix:song-without-drums" || *take.Seed != 7 || take.Prompt != "a slow brush kit" {
 		t.Errorf("take: %+v", take)
 	}
 	if partsClip(c, "song-drums-2") == nil || partsClip(c, "song-drums") != nil {
@@ -80,7 +76,7 @@ func TestChangePart(t *testing.T) {
 			helper = &c.Mixes[i]
 		}
 	}
-	if helper == nil || len(helper.Clips) != 2 {
+	if helper == nil || len(helper.Clips) != 3 {
 		t.Fatalf("helper: %+v", helper)
 	}
 	// the same request with the same seed is the same take: nothing new is written
@@ -94,32 +90,35 @@ func TestChangePart(t *testing.T) {
 	}
 	// another prompt is the next take
 	next, err := ChangePart(plan.Definition, "song", "drums", "sticks", &seed)
-	if err != nil || !slices.Equal(next.Tracks, []string{"song-drums-3-raw", "song-drums-3"}) {
+	if err != nil || !slices.Equal(next.Tracks, []string{"song-drums-3"}) {
 		t.Errorf("next take: %v %v", next, err)
 	}
 }
 
 func TestChangePart_Refuses(t *testing.T) {
 	def := split(t, "drums")
-	if _, err := ChangePart(def, "song", "bass", "x", nil); kindOf(err) != PartsNotFound {
+	if _, err := ChangePart(def, "song", "guitar", "x", nil); kindOf(err) != PartsNotFound {
 		t.Errorf("a part the song does not have: %v", err)
 	}
 	if _, err := ChangePart(def, "song", "kazoo", "x", nil); kindOf(err) != PartsInvalid {
 		t.Errorf("not a stem: %v", err)
+	}
+	if _, err := ChangePart(def, "song", "other", "x", nil); kindOf(err) != PartsInvalid {
+		t.Errorf("the rest is not an instrument: %v", err)
 	}
 	if _, err := ChangePart(def, "song", "drums", "  ", nil); kindOf(err) != PartsBadRequest {
 		t.Errorf("no prompt: %v", err)
 	}
 }
 
-func TestChangePart_TheOnlyPartReadsTheSong(t *testing.T) {
-	plan, err := ChangePart(split(t, "drums"), "song", "drums", "x", nil)
+func TestAddParts_ASongWithoutPartsIsWhatTheNewPartPlaysOn(t *testing.T) {
+	plan, err := AddParts([]byte(partsBase), "song", []string{"strings"}, "x", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c := mustLoad(t, plan.Definition)
 	for _, m := range c.Mixes {
-		if m.ID == "song-without-drums" && (len(m.Clips) != 1 || m.Clips[0].Track != "song") {
+		if m.ID == "song-without-strings" && (len(m.Clips) != 1 || m.Clips[0].Track != "song") {
 			t.Errorf("helper: %+v", m)
 		}
 	}
@@ -131,29 +130,25 @@ func TestAddParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(one.Tracks, []string{"song-strings-raw", "song-strings"}) {
+	if !slices.Equal(one.Tracks, []string{"song-strings"}) {
 		t.Fatalf("one: %v", one.Tracks)
 	}
 	c := mustLoad(t, one.Definition)
 	if !slices.Contains(c.Tracks[0].SongParts, "strings") || partsClip(c, "song-strings") == nil {
 		t.Error("the new part is in the song and the mix")
 	}
-	if raw := c.Tracks[len(c.Tracks)-2]; raw.Task != TaskAdd {
-		t.Errorf("one part is an add: %+v", raw)
-	}
 	several, err := AddParts(def, "song", []string{"strings", "brass"}, "x", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	c = mustLoad(t, several.Definition)
-	var raw Track
-	for _, tr := range c.Tracks {
-		if tr.PartRaw {
-			raw = tr
-		}
+	if !slices.Equal(several.Tracks, []string{"song-strings", "song-brass"}) {
+		t.Fatalf("several: %v", several.Tracks)
 	}
-	if raw.Task != TaskComplete || !slices.Equal(raw.Parts, []string{"strings", "brass"}) || len(several.Tracks) != 3 {
-		t.Errorf("several: %+v %v", raw, several.Tracks)
+	for _, tr := range c.Tracks {
+		if tr.PartRaw || (tr.PartName() == "brass" && tr.Task != TaskAdd) {
+			t.Errorf("each part is an add: %+v", tr)
+		}
 	}
 	if _, err := AddParts(def, "song", []string{"drums"}, "x", nil); kindOf(err) != PartsConflict {
 		t.Errorf("a part that is there: %v", err)
@@ -180,7 +175,12 @@ func TestRemovePartAndSplitAgain(t *testing.T) {
 	if len(back.Tracks) != 0 || !slices.Equal(back.Rejoined, []string{"bass"}) || partsClip(mustLoad(t, back.Definition), "song-bass") == nil {
 		t.Errorf("split again: %+v", back)
 	}
-	last, err := RemovePart(out, "song", "drums")
+	last := out
+	for _, p := range []string{"drums", "vocals", "other"} {
+		if last, err = RemovePart(last, "song", p); err != nil {
+			t.Fatal(err)
+		}
+	}
 	if err != nil || strings.Contains(string(last), "song_parts") {
 		t.Errorf("the last part leaves no song_parts: %v\n%s", err, last)
 	}
@@ -211,7 +211,7 @@ func TestSetPartsMix(t *testing.T) {
 	if _, err := SetPartsMix(def, "song", map[string]PartMix{"drums": {Volume: &big}}); kindOf(err) != PartsBadRequest {
 		t.Errorf("volume 3: %v", err)
 	}
-	if _, err := SetPartsMix(def, "song", map[string]PartMix{"vocals": {Mute: &yes}}); kindOf(err) != PartsNotFound {
+	if _, err := SetPartsMix(def, "song", map[string]PartMix{"guitar": {Mute: &yes}}); kindOf(err) != PartsNotFound {
 		t.Errorf("a part the song does not have: %v", err)
 	}
 	if _, err := SetPartsMix(def, "song", map[string]PartMix{}); kindOf(err) != PartsBadRequest {
@@ -247,17 +247,8 @@ func TestCurrentAndKeepTake(t *testing.T) {
 	if got := c.PartTakes("song", "drums"); len(got) != 1 || got[0].N != 2 {
 		t.Errorf("the take kept keeps its number: %+v", got)
 	}
-	// the raw of the kept take stays
-	has := false
-	for _, tr := range c.Tracks {
-		has = has || tr.ID == "song-drums-2-raw"
-	}
-	if !has {
-		t.Error("the intermediate output of the kept take was removed")
-	}
-	// keeping the first removes the second and its raw
 	res, err = KeepPartTake(plan.Definition, "song", "drums", 1)
-	if err != nil || !slices.Equal(res.Removed, []string{"song-drums-2-raw", "song-drums-2"}) {
+	if err != nil || !slices.Equal(res.Removed, []string{"song-drums-2"}) {
 		t.Fatalf("keep 1: %+v %v", res, err)
 	}
 	if len(res.Touched) != 1 || res.Touched[0].ID != "song-parts" {

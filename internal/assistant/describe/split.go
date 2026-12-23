@@ -55,20 +55,25 @@ func (d *Describer) describeSplit(ctx context.Context, path, model string, model
 	if len(ranges) == 0 || len(ranges) != len(frames) {
 		return Result{}, fmt.Errorf("%w: no picture could be read from the file", ErrInvalidInput)
 	}
-	// Up to three calls per shot: the age check, the description and the movement prompt.
-	if err := d.checkCalls(3 * len(ranges)); err != nil {
+	// Up to two calls per shot, the description and the movement prompt (the age checks are the local judge's).
+	if err := d.checkCalls(2 * len(ranges)); err != nil {
 		return Result{}, err
 	}
 	defer d.unload(model)
+	defer d.releaseJudge(model)
 
-	for i, f := range frames {
-		if err := d.checkAdults(ctx, model, f, models, i+1, len(frames)); err != nil {
-			return Result{}, err
-		}
+	unknown, err := d.checkPeople(ctx, frames...)
+	if err != nil {
+		return Result{}, err
+	}
+	d.releaseJudge(model)
+	system, moving := describeSystem, motionSystem
+	if unknown {
+		system, moving = describeNeutralSystem, motionSystem+" "+neutralRule
 	}
 	shots := make([]Shot, len(ranges))
 	for i, f := range frames {
-		out, err := d.chat(ctx, model, describeSystem, "Describe this picture as a prompt.", f, false, 400)
+		out, err := d.chat(ctx, model, system, "Describe this picture as a prompt.", f, false, 400)
 		if err != nil {
 			return Result{}, err
 		}
@@ -80,11 +85,11 @@ func (d *Describer) describeSplit(ctx context.Context, path, model string, model
 	}
 	// A movement prompt per shot from its own description; a failure leaves it empty.
 	for i := range shots {
-		if out, err := d.chat(ctx, model, motionSystem, "Scene: "+shots[i].Prompt, nil, false, 80); err == nil {
+		if out, err := d.chat(ctx, model, moving, "Scene: "+shots[i].Prompt, nil, false, 80); err == nil {
 			shots[i].Motion = assist.Clean(out, true)
 		}
 	}
-	return Result{Prompt: shots[0].Prompt, Model: model, Provider: d.providerID(), Kind: KindVideo, Frames: len(shots), Shots: shots}, nil
+	return Result{Prompt: shots[0].Prompt, Model: model, Provider: d.providerID(), Kind: KindVideo, Frames: len(shots), Shots: shots, SubjectUnknown: unknown}, nil
 }
 
 func (d *Describer) shots(ctx context.Context, path string) ([]ShotRange, [][]byte, error) {
@@ -123,6 +128,11 @@ func parseCuts(out string) []float64 {
 // outside the clip are ignored and a shot shorter than MinShotSeconds is merged
 // into its neighbour (the previous one, or the next for the first shot).
 func buildShots(cuts []float64, dur float64) []ShotRange {
+	return buildShotsMin(cuts, dur, MinShotSeconds)
+}
+
+// buildShotsMin is buildShots with the shortest shot given.
+func buildShotsMin(cuts []float64, dur, minLen float64) []ShotRange {
 	bounds := []float64{0}
 	for _, c := range cuts {
 		if c > bounds[len(bounds)-1] && c < dur {
@@ -133,13 +143,13 @@ func buildShots(cuts []float64, dur float64) []ShotRange {
 	var shots []ShotRange
 	for i := 0; i+1 < len(bounds); i++ {
 		s := ShotRange{bounds[i], bounds[i+1]}
-		if n := len(shots); n > 0 && s.End-s.Start < MinShotSeconds {
+		if n := len(shots); n > 0 && s.End-s.Start < minLen {
 			shots[n-1].End = s.End
 			continue
 		}
 		shots = append(shots, s)
 	}
-	if len(shots) > 1 && shots[0].End-shots[0].Start < MinShotSeconds {
+	if len(shots) > 1 && shots[0].End-shots[0].Start < minLen {
 		shots[1].Start = 0
 		shots = shots[1:]
 	}

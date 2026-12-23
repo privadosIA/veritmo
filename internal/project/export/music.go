@@ -64,6 +64,8 @@ type MusicEntry struct {
 	Stem    string `json:"stem,omitempty"`
 	PartOf  string `json:"part_of,omitempty"`
 	PartRaw bool   `json:"part_raw,omitempty"`
+	// Warning is what is wrong with a take that is kept all the same (there is hardly any of the instrument asked for).
+	Warning string `json:"warning,omitempty"`
 	// Reference is the timbre reference of a new song.
 	Reference string `json:"reference,omitempty"`
 	// Score is the ABC score the yue2 generator planned the song with, exported beside it (absent for the other generators).

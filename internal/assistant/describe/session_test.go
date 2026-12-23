@@ -32,6 +32,7 @@ func TestSession_AMinorAndARefusalAreErrorsNeverReplaced(t *testing.T) {
 	f := newFake()
 	f.age = `{"people":1,"minor":false,"unclear":true}`
 	f.describeReply = "I cannot help with that request."
+	f.nudityReply = `{"nudity":true}`
 	d := f.server(t)
 	s, err := d.OpenSession(context.Background(), Options{}, 10)
 	if err != nil {
@@ -40,6 +41,13 @@ func TestSession_AMinorAndARefusalAreErrorsNeverReplaced(t *testing.T) {
 	defer s.Close()
 	if err := s.Check(context.Background(), []byte("a")); !errors.Is(err, ErrMinor) {
 		t.Fatalf("an age that cannot be confirmed stops: %v", err)
+	}
+	if errors.Is(s.Check(context.Background(), []byte("a")), ErrAgeUnclear) {
+		t.Fatal("with nudity it is not a shot that may be read")
+	}
+	f.nudityReply = `{"nudity":false}`
+	if err := s.Check(context.Background(), []byte("a")); !errors.Is(err, ErrAgeUnclear) {
+		t.Fatalf("with no nudity the shot may be read without the person: %v", err)
 	}
 	if _, err := s.Ask(context.Background(), "x", "y", [][]byte{[]byte("a")}, false, 50); !errors.Is(err, ErrRefused) {
 		t.Fatalf("a refusal is reported: %v", err)

@@ -47,6 +47,8 @@ func (f *fakeOpenAI) describer(t *testing.T) *Describer {
 		sys := body["messages"].([]any)[0].(map[string]any)["content"].(string)
 		content := f.reply
 		switch {
+		case strings.HasPrefix(sys, "Second look"):
+			content = `{"could_be_minor":false}`
 		case strings.HasPrefix(sys, "You check a picture"):
 			content = f.age
 		case strings.HasPrefix(sys, "You write motion prompts"):
@@ -55,9 +57,13 @@ func (f *fakeOpenAI) describer(t *testing.T) *Describer {
 		_ = json.NewEncoder(w).Encode(map[string]any{"choices": []map[string]any{{"message": map[string]any{"content": content}, "finish_reason": "stop"}}})
 	}))
 	t.Cleanup(srv.Close)
+	// The age check never goes to the provider: a local Ollama of its own answers it, with the same verdict.
+	judge := newFake()
+	judge.ageFn = func([]byte) string { return f.age }
 	return &Describer{
-		Host: srv.URL, Generic: llm.NewOpenAI(srv.URL, ""), ModelName: "gpt-vision", ProviderID: "cloud", ProviderName: "Cloud",
-		MemAvailable: func() (int64, error) { return 1, nil }, // an Ollama memory rule would refuse this
+		JudgeHost: judge.server(t).Host,
+		Host:      srv.URL, Generic: llm.NewOpenAI(srv.URL, ""), ModelName: "gpt-vision", ProviderID: "cloud", ProviderName: "Cloud",
+		MemAvailable: func() (int64, error) { return 64 << 30, nil },
 		Frames: func(ctx context.Context, path string, kind Kind) ([][]byte, error) {
 			return [][]byte{{1}, {2}, {3}, {4}}[:map[Kind]int{KindImage: 1, KindVideo: 4}[kind]], nil
 		},
@@ -83,8 +89,8 @@ func TestGenericProvider_DescribesWithItsOwnModelAndNothingOfOllama(t *testing.T
 			t.Errorf("only chat calls expected (no tags, show, ps or unload), got %s", p)
 		}
 	}
-	if len(f.paths) != 2 {
-		t.Errorf("a picture is two calls (age check, description): %v", f.paths)
+	if len(f.paths) != 1 {
+		t.Errorf("a picture is one call to the provider (the description; the age check is local): %v", f.paths)
 	}
 }
 
@@ -137,7 +143,7 @@ func TestGenericProvider_NoVisionModelDeclared(t *testing.T) {
 }
 
 func TestCallCap(t *testing.T) {
-	// planned: picture 2; clip as one scene 2 per frame + 1 (4 frames = 9); split 3 per shot
+	// planned: picture 1; clip as one scene 1 per frame + 1 (4 frames = 5); split 2 per shot. The age checks are local and do not count.
 	for _, c := range []struct {
 		name    string
 		file    string
@@ -147,12 +153,11 @@ func TestCallCap(t *testing.T) {
 		wantErr bool
 		planned int
 	}{
-		{"picture under", "a.png", false, 0, 2, false, 2},
-		{"picture over", "a.png", false, 0, 1, true, 2},
-		{"clip one scene under", "c.mp4", false, 0, 9, false, 9},
-		{"clip one scene over", "c.mp4", false, 0, 8, true, 9},
-		{"split under", "c.mp4", true, 12, 36, false, 36},
-		{"split over", "c.mp4", true, 12, 30, true, 36},
+		{"picture under", "a.png", false, 0, 1, false, 1},
+		{"clip one scene under", "c.mp4", false, 0, 5, false, 5},
+		{"clip one scene over", "c.mp4", false, 0, 4, true, 5},
+		{"split under", "c.mp4", true, 12, 24, false, 24},
+		{"split over", "c.mp4", true, 12, 20, true, 24},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			f := newOpenAIFake()
@@ -216,8 +221,8 @@ func TestRefusalOffersTheOtherProvidersAndNeverRetriesByItself(t *testing.T) {
 			t.Errorf("the message lists them: %v", err)
 		}
 	}
-	// exactly the calls of one attempt: age check + one description, nothing more
-	if len(f.paths) != 2 {
+	// exactly the calls of one attempt: one description, nothing more
+	if len(f.paths) != 1 {
 		t.Errorf("no automatic retry: %d calls", len(f.paths))
 	}
 }

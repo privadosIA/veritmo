@@ -6,6 +6,7 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -295,13 +296,17 @@ func TestDescribe_ThroughARoutedProviderForReal(t *testing.T) {
 	isolateSettings(t)
 	text := "A photorealistic portrait of one adult woman in her late twenties with long wavy auburn hair, wearing a black lace bra and matching panties, sitting on the edge of an unmade bed in a dim bedroom, soft warm window light from the left, shallow depth of field, medium shot, confident smile."
 	sim := &openaiSim{reply: func(sys string) string {
+		if strings.HasPrefix(sys, "Second look") {
+			return `{"could_be_minor":false}`
+		}
 		if strings.HasPrefix(sys, "You check a picture") {
 			return `{"people":1,"minor":false,"unclear":false}`
 		}
 		return text
 	}}
 	srv := sim.serve(t)
-	t.Setenv("OLLAMA_HOST", "127.0.0.1:1")
+	// The age is checked by the verified model of the local Ollama, whatever provider describes.
+	t.Setenv("OLLAMA_HOST", strings.TrimPrefix(ageJudgeSim(t).URL, "http://"))
 	s, projects := newProjectsServer(t)
 	createProject(t, s, "p")
 	addProv(t, s, map[string]any{"name": "Sim", "type": "openai", "base_url": srv.URL + "/v1", "vision_model": "gpt-vision"})
@@ -327,6 +332,33 @@ func TestDescribe_ThroughARoutedProviderForReal(t *testing.T) {
 			t.Errorf("only chat calls (nothing of Ollama's): %s", p)
 		}
 	}
+	if len(sim.paths) != 1 {
+		t.Errorf("the provider gets the description only, not the age check: %v", sim.paths)
+	}
+}
+
+// ageJudgeSim is a local Ollama with the verified model, which finds an adult in every picture.
+func ageJudgeSim(t *testing.T) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var reply any = map[string]any{}
+		switch r.URL.Path {
+		case "/api/tags":
+			reply = map[string]any{"models": []map[string]any{{"name": "gemma4:26b", "size": int64(1 << 30), "digest": "5571076f3d70050487b26b341705799e0ab29b808164f90d20d4cf84f699d251"}}}
+		case "/api/show":
+			reply = map[string]any{"capabilities": []string{"completion", "vision"}}
+		case "/api/chat":
+			body, _ := io.ReadAll(r.Body)
+			content := `{"people":1,"minor":false,"unclear":false}`
+			if strings.Contains(string(body), "Second look") {
+				content = `{"could_be_minor":false}`
+			}
+			reply = map[string]any{"message": map[string]string{"content": content}}
+		}
+		_ = json.NewEncoder(w).Encode(reply)
+	}))
+	t.Cleanup(srv.Close)
+	return srv
 }
 
 func TestRouting_TokenIsRequired(t *testing.T) {

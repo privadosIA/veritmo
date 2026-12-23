@@ -212,6 +212,8 @@ func New(cfg Config, host Host) (*Handler, error) {
 	h.rm.idSuffix = suffix
 	h.rm.projects = h.projects
 	h.rm.afterIngest = h.syncLibraryQuietly
+	h.rm.onCancel = h.dropUnmadeParts
+	h.rm.onEnd = h.keepWarnedTakesAside
 	h.rm.measure = func(id string) (int64, int64, bool) {
 		if _, err := os.Stat(h.ProjectDir(id)); err != nil {
 			return 0, 0, false

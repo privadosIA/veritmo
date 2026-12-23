@@ -41,8 +41,10 @@ type Block struct {
 // Prompt is a timed shot prompt read.
 type Prompt struct {
 	// Duration is the length of the take in seconds: the one the text gives or, without it, the end of its last block.
-	Duration     float64  `json:"duration"`
-	Subject      string   `json:"subject,omitempty"`
+	Duration float64 `json:"duration"`
+	Subject  string  `json:"subject,omitempty"`
+	// SubjectBlank: the text leaves the subject to be filled in; it is not converted until it is, or until there is a picture of the subject.
+	SubjectBlank bool     `json:"subject_blank,omitempty"`
 	Framing      string   `json:"framing,omitempty"`
 	Lighting     string   `json:"lighting,omitempty"`
 	Audio        string   `json:"audio,omitempty"`

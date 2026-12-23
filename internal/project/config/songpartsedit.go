@@ -45,6 +45,7 @@ type PartsPlan struct {
 	Variant    int      // 1-based take of the song the parts read
 	Unchanged  bool     // nothing was written and there is nothing to run
 	Rejoined   []string // parts that were taken out and have joined the mix again with the take they had
+	Removed    []string // the tracks of parts made the old way that the split replaces; the caller deletes their files
 }
 
 // seedFor is a stable seed for a track: the same id gives the same take, so a run of it twice finds its cache.
@@ -190,7 +191,28 @@ func (c *Config) songOf(song string) (Track, error) {
 	return Track{}, partsErr(PartsNotFound, "the project has no track %q", song)
 }
 
+// checkSplitNames checks the parts a split can give.
+func checkSplitNames(parts []string) error {
+	if len(parts) == 0 {
+		return partsErr(PartsInvalid, "name at least one part: %s", strings.Join(SeparateStems, ", "))
+	}
+	seen := map[string]bool{}
+	for _, p := range parts {
+		switch {
+		case !slices.Contains(SeparateStems, p) && !slices.Contains(ExtraStems, p):
+			return partsErr(PartsInvalid, "%q cannot be split out: a split gives %s (guitar, keyboard and the rest of the instruments are in %q). It can be added with a prompt", p, strings.Join(SeparateStems, ", "), PartOther)
+		case seen[p]:
+			return partsErr(PartsInvalid, "part %q is repeated", p)
+		}
+		seen[p] = true
+	}
+	return nil
+}
+
 func checkPartNames(parts []string) error {
+	if slices.Contains(parts, PartOther) {
+		return partsErr(PartsInvalid, "%q is what a split leaves, not an instrument: name the instrument to add", PartOther)
+	}
 	if len(parts) == 0 {
 		return partsErr(PartsInvalid, "name at least one part: %s", strings.Join(MusicStems, ", "))
 	}
@@ -210,7 +232,7 @@ func checkPartNames(parts []string) error {
 // existingVariant is the take (1-based) of the song the parts it already has were read from, 0 when it has none.
 func (c *Config) existingVariant(song string) int {
 	for _, t := range c.PartTracks(song) {
-		if t.Task != TaskExtract || t.PartRaw {
+		if (t.Task != TaskExtract && t.Task != TaskSeparate) || t.PartRaw {
 			continue
 		}
 		if ref, err := ParseSource(t.Source); err == nil && ref.Kind == SourceSong && ref.Name == song {
@@ -236,11 +258,11 @@ func (c *Config) sourceVariant(songTrack Track, asked int) (int, error) {
 	return songTrack.BestVariant(), nil
 }
 
-// EnsureSongParts writes the parts of a song that are not there (design D3): an extract track for each new part, the parts mix with a clip for each part, and the
-// names in the song's song_parts. variant is the 1-based take of the song, 0 for the one its parts already read or else the best. A part that is already there
-// is skipped; a part that was taken out joins the mix again with the take it had.
+// EnsureSongParts writes the parts of a song that are not there (design D3, D11). A split cuts the song with demucs, which gives all its parts in one separation, so
+// every one of SeparateStems that the song has no take of is written, whichever were asked: together they are the song. A part that was taken out joins the mix again
+// when it is asked. The parts made the old way (extract) are replaced. variant is the 1-based take of the song, 0 for the one its parts already read or else the best.
 func EnsureSongParts(def []byte, song string, parts []string, variant int) (*PartsPlan, error) {
-	if err := checkPartNames(parts); err != nil {
+	if err := checkSplitNames(parts); err != nil {
 		return nil, err
 	}
 	cfg, err := LoadBytes(def)
@@ -254,51 +276,83 @@ func EnsureSongParts(def []byte, song string, parts []string, variant int) (*Par
 	if !songTrack.IsOwn() && songTrack.Task == TaskExtract {
 		return nil, partsErr(PartsInvalid, "%q is itself a part made by an extract: ask for the parts of a song", song)
 	}
+	splittable := cfg.Splittable(songTrack)
+	for _, p := range parts {
+		if !slices.Contains(splittable, p) {
+			return nil, partsErr(PartsInvalid, "%q cannot be split out of %q: guitar and keyboard stay in %q for this song (it is not of an engine whose separation gives them). It can be added with a prompt", p, song, PartOther)
+		}
+	}
 	v, err := cfg.sourceVariant(songTrack, variant)
 	if err != nil {
 		return nil, err
 	}
-	doc, root, tracks, err := docOf(def)
+	stripped, removed, err := cfg.dropOldMethod(def, song)
 	if err != nil {
 		return nil, err
 	}
-	plan := &PartsPlan{Mix: PartsMixID(song), Variant: v}
-	var newTracks, rejoin, clips []string // clips: the tracks that get a clip in the parts mix
-	for _, p := range parts {
+	if len(removed) > 0 {
+		if cfg, err = LoadBytes(stripped); err != nil {
+			return nil, err
+		}
+		if songTrack, err = cfg.songOf(song); err != nil {
+			return nil, err
+		}
+	}
+	doc, root, tracks, err := docOf(stripped)
+	if err != nil {
+		return nil, err
+	}
+	plan := &PartsPlan{Mix: PartsMixID(song), Variant: v, Removed: removed}
+	var newTracks, rejoin, clips, added []string // clips: the tracks that get a clip in the parts mix; added: the names that join song_parts
+	for _, p := range PartNames() {
+		asked, stem := slices.Contains(parts, p), slices.Contains(SeparateStems, p)
+		if !asked && !stem {
+			continue
+		}
 		take := cfg.partTake(song, p)
-		inList := slices.Contains(songTrack.SongParts, p)
 		switch {
-		case take != "" && inList:
+		case take != "" && slices.Contains(songTrack.SongParts, p):
 			continue
 		case take != "":
-			rejoin = append(rejoin, p)
-			clips = append(clips, take)
-		default:
-			id := PartTrackID(song, p, 1)
-			if cfg.ForeignID(id) {
-				return nil, partsErr(PartsConflict, "the project already has a track %q that is not a part: rename it, or choose other parts", id)
+			if !asked {
+				continue
 			}
-			n, err := encodeNode(Track{
-				ID: id, Prompt: p + " of " + song, Task: TaskExtract, Source: fmt.Sprintf("song:%s/%d", song, v), Stem: p, PartOf: song,
-				Seed: ptrInt(seedFor(id)),
-			})
+			rejoin, clips, added = append(rejoin, p), append(clips, take), append(added, p)
+		default:
+			id := PartTrackID(song, p, cfg.NextPartTake(song, p))
+			if first := PartTrackID(song, p, 1); cfg.ForeignID(first) {
+				return nil, partsErr(PartsConflict, "the project already has a track %q that is not a part: rename it", first)
+			}
+			n, err := encodeNode(Track{ID: id, Prompt: p + " of " + song, Task: TaskSeparate, Source: fmt.Sprintf("song:%s/%d", song, v), Stem: p, PartOf: song})
 			if err != nil {
 				return nil, err
 			}
 			tracks.Content = append(tracks.Content, n)
-			newTracks = append(newTracks, id)
-			clips = append(clips, id)
+			newTracks, clips, added = append(newTracks, id), append(clips, id), append(added, p)
 		}
 	}
-	if len(newTracks) == 0 && len(rejoin) == 0 {
+	if len(newTracks) == 0 && len(rejoin) == 0 && len(removed) == 0 {
 		return &PartsPlan{Definition: def, Unchanged: true, Mix: plan.Mix, Variant: v}, nil
 	}
-	if err := cfg.joinPartsMix(root, song, clips); err != nil {
-		return nil, err
+	// The rest is what is left after the extra parts, so it is made again when they, or it, join.
+	touched, extras := false, false
+	for _, p := range added {
+		touched = touched || p == PartOther || slices.Contains(ExtraStems, p)
+		extras = extras || slices.Contains(ExtraStems, p)
 	}
-	songNode := trackNode(tracks, song)
-	if err := setSongParts(songNode, appendMissing(songTrack.SongParts, parts)); err != nil {
-		return nil, err
+	for _, t := range cfg.PartTracks(song) {
+		extras = extras || t.IsExtraCut()
+	}
+	if rest := PartTrackID(song, PartOther, 1); touched && extras && !slices.Contains(newTracks, rest) && trackNode(tracks, rest) != nil {
+		newTracks = append(newTracks, rest)
+	}
+	if len(clips) > 0 {
+		if err := cfg.joinPartsMix(root, song, clips); err != nil {
+			return nil, err
+		}
+		if err := setSongParts(trackNode(tracks, song), appendMissing(songTrack.SongParts, added)); err != nil {
+			return nil, err
+		}
 	}
 	out, err := yaml.Marshal(doc)
 	if err != nil {
@@ -306,6 +360,36 @@ func EnsureSongParts(def []byte, song string, parts []string, variant int) (*Par
 	}
 	plan.Definition, plan.Tracks, plan.Rejoined = out, newTracks, rejoin
 	return plan, nil
+}
+
+// dropOldMethod takes out the parts of the song made with extract (and the outputs they were read from), which were the whole song again (D11). A mix of the person
+// that plays one which the split does not make again is a conflict.
+func (c *Config) dropOldMethod(def []byte, song string) ([]byte, []string, error) {
+	var old []string
+	again := map[string]bool{}
+	for _, t := range c.PartTracks(song) {
+		if t.Task == TaskExtract || t.PartRaw {
+			old = append(old, t.ID)
+		}
+	}
+	if len(old) == 0 {
+		return def, nil, nil
+	}
+	for _, p := range SeparateStems {
+		again[PartTrackID(song, p, 1)] = true
+	}
+	for _, m := range c.Mixes {
+		for _, cl := range m.Clips {
+			if m.PartsOf != song && slices.Contains(old, cl.Track) && !again[cl.Track] {
+				return nil, nil, partsErr(PartsConflict, "your mix %q plays %q, a part made the old way that a split does not make again: take that clip out first", m.ID, cl.Track)
+			}
+		}
+	}
+	r, err := removeTakes(def, song, old, again)
+	if err != nil {
+		return nil, nil, err
+	}
+	return r.Definition, r.Tracks, nil
 }
 
 func ptrInt(v int) *int { return &v }
@@ -432,7 +516,7 @@ func OnlyWithParts(def []byte, only string) string {
 // (a muted part is left out, solo is ignored), or the song itself when there is no other part. It is written again each time, so it follows the parts as they are; the
 // text comes back as it was when nothing differs. It answers the id of the mix.
 func EnsureWithoutMix(def []byte, song, part string) (out []byte, mixID string, err error) {
-	if !slices.Contains(MusicStems, part) {
+	if !slices.Contains(PartNames(), part) {
 		return nil, "", partsErr(PartsInvalid, "part %q is invalid: use one of %s", part, strings.Join(MusicStems, ", "))
 	}
 	cfg, err := LoadBytes(def)
@@ -454,7 +538,7 @@ func EnsureWithoutMix(def []byte, song, part string) (out []byte, mixID string, 
 		}
 	}
 	var clips []Clip
-	for _, p := range MusicStems {
+	for _, p := range PartNames() {
 		if p == part {
 			continue
 		}

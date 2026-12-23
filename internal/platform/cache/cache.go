@@ -248,6 +248,8 @@ type AnimateParams struct {
 	AudioVAE string `json:"audio_vae,omitempty"`
 	LLM      string `json:"llm,omitempty"`
 	LoRA     string `json:"lora,omitempty"`
+	// Playback is "forward" for a clip stored forward only because it was asked for; empty otherwise, so older keys do not change.
+	Playback string `json:"playback,omitempty"`
 	// Connectors is the LTX-2.3 embeddings-connectors file (Engine "ltx-2.3", which also uses the DiffusionModel,
 	// VAE, AudioVAE and LLM above).
 	Connectors string `json:"connectors,omitempty"`
@@ -280,6 +282,9 @@ func AnimateHash(p AnimateParams) string {
 	h := sha256.New()
 	fmt.Fprintf(h, "prompt=%s\x00", p.Prompt)
 	fmt.Fprintf(h, "seed=%d\x00", p.Seed)
+	if p.Playback != "" {
+		fmt.Fprintf(h, "playback=%s\x00", p.Playback) // only when set: keeps the hashes of runs without it
+	}
 	if p.Engine == "minimax-h3" {
 		fmt.Fprintf(h, "engine=%s\x00", p.Engine)
 		fmt.Fprintf(h, "diffusion_model=%s\x00", p.DiffusionModel)

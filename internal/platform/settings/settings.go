@@ -93,6 +93,10 @@ type File struct {
 	buildFields
 	// LicenceAcceptances are the licences with conditions whose acceptance a request carried, by licence id (see licence.go).
 	LicenceAcceptances map[string]LicenceAcceptance `json:"licence_acceptances,omitempty"`
+	// AgeCheckModel is the model that judges the age in the descriptions (nil: automatic) and AgeVerified the models that passed the age test here
+	// (see agecheck.go).
+	AgeCheckModel *AgeModelRef      `json:"age_check_model,omitempty"`
+	AgeVerified   []AgeVerification `json:"age_verified,omitempty"`
 	// ClientColors are the colours the owner gave to client labels, by label (see clientcolors.go): a visual aid only.
 	ClientColors map[string]string `json:"client_colors,omitempty"`
 }
@@ -104,7 +108,7 @@ type RemoteSettings struct {
 }
 
 func (f File) empty() bool {
-	return f.OllamaHost == "" && f.Browser == "" && f.AssistantDevice == "" && f.MotionModel == "" && f.ShotPromptModel == "" && f.HeartMulaHost == "" && f.HeartMulaToken == "" && f.DiffRhythm2Host == "" && f.DiffRhythm2Token == "" && f.HeartMulaBackend == "" && f.DiffRhythm2Backend == "" && f.Model3DBackend == "" && f.Metadata == "" && len(f.ImportHosts) == 0 && !f.NoImportSearch && f.Database == (Database{}) && f.ServerName == "" && len(f.CORSOrigins) == 0 && len(f.CORSNetworks) == 0 && !f.ReviewDrafts && f.buildFields.empty() && len(f.Monitoring) == 0 && len(f.Providers) == 0 && len(f.Routing) == 0 && len(f.Consent) == 0 && len(f.LicenceAcceptances) == 0 && len(f.ClientColors) == 0 && (f.Remote == nil || f.Remote.MaxCalls == 0)
+	return f.OllamaHost == "" && f.Browser == "" && f.AssistantDevice == "" && f.MotionModel == "" && f.ShotPromptModel == "" && f.HeartMulaHost == "" && f.HeartMulaToken == "" && f.DiffRhythm2Host == "" && f.DiffRhythm2Token == "" && f.HeartMulaBackend == "" && f.DiffRhythm2Backend == "" && f.Model3DBackend == "" && f.Metadata == "" && len(f.ImportHosts) == 0 && !f.NoImportSearch && f.Database == (Database{}) && f.ServerName == "" && len(f.CORSOrigins) == 0 && len(f.CORSNetworks) == 0 && !f.ReviewDrafts && f.buildFields.empty() && len(f.Monitoring) == 0 && len(f.Providers) == 0 && len(f.Routing) == 0 && len(f.Consent) == 0 && len(f.LicenceAcceptances) == 0 && len(f.ClientColors) == 0 && f.AgeCheckModel == nil && len(f.AgeVerified) == 0 && (f.Remote == nil || f.Remote.MaxCalls == 0)
 }
 
 // Dir is the server's config directory: $XDG_CONFIG_HOME or ~/.config, then

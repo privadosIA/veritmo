@@ -17,6 +17,9 @@ func TestManagedLabelMigration_FillsTheLabelOfTheRecordsThereAreAndRunsTwice(t *
 		t.Fatalf("the models have what the migrations do not create: %v %v", missing, err)
 	}
 	// (only the last one can be undone: the ones after it go first)
+	if err := st.Rollback("202612211200_project_versions_reason_64"); err != nil {
+		t.Fatal(err)
+	}
 	if err := st.Rollback("202612171000_projects_has_story"); err != nil {
 		t.Fatal(err)
 	}

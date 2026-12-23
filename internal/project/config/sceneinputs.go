@@ -170,6 +170,18 @@ func (c *Config) validateDependsOn(s Scene) []error {
 // played once, forward, and the last frame is held when the scene lasts longer.
 func (s Scene) EndsOnPicture() bool { return s.EndImage != "" || s.EndFrom != "" }
 
+// The ways an animated clip is stored.
+const (
+	PlaybackForward = "forward"
+	PlaybackLoop    = "loop"
+)
+
+// PlaysForward says whether the animation of the scene, made with the settings a, is played once, forward, with its last frame held: because it was
+// asked for, or because it ends on a picture.
+func (s Scene) PlaysForward(a Animate) bool {
+	return s.EndsOnPicture() || a.Playback == PlaybackForward
+}
+
 // validateEndFrom checks a scene whose clip ends on the picture of a later scene: that scene exists and comes after, it draws its own picture, and this
 // one is animated with an engine that takes a last frame and has no other last picture or chain.
 func (c *Config) validateEndFrom(s Scene) []error {

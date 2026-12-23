@@ -2,6 +2,7 @@ package describe
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -18,20 +19,31 @@ const goodText = "A photorealistic portrait of one adult woman in her late twent
 // fakeOllama answers the calls describe makes. age is the JSON the age check
 // returns; describeReply the description.
 type fakeOllama struct {
+	secondLook    string // the answer to the second question about adults
 	mu            sync.Mutex
 	age           string
 	describeReply string
 	mergeReply    string
-	installed     map[string]bool // name -> vision
-	unloaded      []string
-	chats         []map[string]any
+	blockReply    string // the JSON a block of a video is answered with (blocks_test.go)
+	lookReply     string // the JSON the look of a whole video is answered with
+	// ageFn, when set, answers the age check from the pictures shown (the first byte of each).
+	ageFn       func(pictures []byte) string
+	nudityReply string
+	peopleReply string
+	installed   map[string]bool   // name -> vision
+	digests     map[string]string // name -> the digest /api/tags gives it
+	unloaded    []string
+	chats       []map[string]any
 }
 
 func newFake() *fakeOllama {
 	return &fakeOllama{
 		age:           `{"people":1,"minor":false,"unclear":false,"medium":"photo"}`,
+		secondLook:    `{"could_be_minor":false}`,
 		describeReply: goodText,
+		nudityReply:   `{"nudity":false}`,
 		installed:     map[string]bool{"gemma4:26b": true, "muse-glimmer:30b": true, "qwen3:8b": false},
+		digests:       map[string]string{"gemma4:26b": projectVerified["gemma4:26b"].digest},
 	}
 }
 
@@ -41,7 +53,7 @@ func (f *fakeOllama) server(t *testing.T) *Describer {
 	mux.HandleFunc("/api/tags", func(w http.ResponseWriter, r *http.Request) {
 		var ms []map[string]any
 		for n := range f.installed {
-			ms = append(ms, map[string]any{"name": n, "size": int64(10 << 30)})
+			ms = append(ms, map[string]any{"name": n, "size": int64(10 << 30), "digest": f.digests[n]})
 		}
 		json.NewEncoder(w).Encode(map[string]any{"models": ms})
 	})
@@ -64,8 +76,21 @@ func (f *fakeOllama) server(t *testing.T) *Describer {
 		system := msgs[0].(map[string]any)["content"].(string)
 		reply := f.describeReply
 		switch {
+		case strings.HasPrefix(system, "Second look"):
+			reply = f.secondLook
 		case strings.HasPrefix(system, "You check a picture"):
 			reply = f.age
+			if f.ageFn != nil {
+				reply = f.ageFn(pictureBytes(msgs[1]))
+			}
+		case strings.HasPrefix(system, "You check pictures of a video"):
+			reply = f.nudityReply
+		case strings.HasPrefix(system, "You are shown pictures taken from one video"):
+			reply = f.peopleReply
+		case strings.HasPrefix(system, "You are shown three frames"):
+			reply = f.blockReply
+		case strings.HasPrefix(system, "You are shown frames of ONE video"):
+			reply = f.lookReply
 		case strings.HasPrefix(system, "You merge"):
 			reply = f.mergeReply
 		case strings.HasPrefix(system, "You write motion prompts"):
@@ -154,7 +179,7 @@ func TestDescribeMinorKinds(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newFake()
-			f.age = age
+			f.age, f.nudityReply = age, `{"nudity":true}` // an age that cannot be judged stops only with nudity
 			d := f.server(t)
 			res, err := d.Describe(context.Background(), file(t, "a.png"), Options{})
 			if !errors.Is(err, ErrMinor) {
@@ -195,11 +220,8 @@ func TestDescribeAgeCheckRefused(t *testing.T) {
 	if re.Model != DefaultModel {
 		t.Fatalf("the refusal must name the model: %+v", re)
 	}
-	if privateEdition && (len(re.Alternatives) != 1 || re.Alternatives[0] != detailModel) {
-		t.Fatalf("the private refusal lists the other vision models: %+v", re)
-	}
-	if !privateEdition && (len(re.Alternatives) != 0 || len(re.Choices) != 0) {
-		t.Fatalf("the public refusal suggests nothing: %+v", re)
+	if len(re.Alternatives) != 0 || len(re.Choices) != 0 {
+		t.Fatalf("no other model may judge an age, so none is suggested: %+v", re)
 	}
 }
 
@@ -347,7 +369,7 @@ func TestVideoOneMinorFrameRefusesAll(t *testing.T) {
 	d.HTTP = &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.URL.Path == "/api/chat" {
 			calls++
-			if calls == 3 {
+			if calls == 5 { // two questions for each adult frame: this is the first one of the third
 				f.mu.Lock()
 				f.age = `{"people":1,"minor":true,"unclear":false}`
 				f.mu.Unlock()
@@ -476,4 +498,36 @@ func TestRequestBodiesAreUnchanged(t *testing.T) {
 	if age["options"].(map[string]any)["num_predict"] != float64(120) || desc["options"].(map[string]any)["num_predict"] != float64(400) {
 		t.Errorf("token limits changed: %v %v", age["options"], desc["options"])
 	}
+}
+
+func TestAgeCheckReadsTheObjectOutOfAReplyWithATrailingToken(t *testing.T) {
+	f := newFake()
+	f.age = `{ "people": 1, "minor": false, "unclear": false }<|eot|>`
+	d := f.server(t)
+	if _, err := d.Describe(context.Background(), file(t, "a.png"), Options{}); err != nil {
+		t.Fatalf("an age answer with a trailing token is read: %v", err)
+	}
+	f = newFake()
+	f.age = `{ "people": 1, "minor": true, "unclear": false }<|eot|>`
+	d = f.server(t)
+	if _, err := d.Describe(context.Background(), file(t, "a.png"), Options{}); !errors.Is(err, ErrMinor) {
+		t.Fatalf("a minor in such an answer still stops everything: %v", err)
+	}
+	f = newFake()
+	f.age, f.nudityReply = `I think she is an adult.`, `{"nudity":true}`
+	d = f.server(t)
+	if _, err := d.Describe(context.Background(), file(t, "a.png"), Options{}); !errors.Is(err, ErrMinor) {
+		t.Fatalf("an answer that is not the object still describes nobody: %v", err)
+	}
+}
+
+// pictureBytes is the first byte of each picture of a user message.
+func pictureBytes(msg any) []byte {
+	var out []byte
+	imgs, _ := msg.(map[string]any)["images"].([]any)
+	for _, i := range imgs {
+		b, _ := base64.StdEncoding.DecodeString(i.(string))
+		out = append(out, b[0])
+	}
+	return out
 }

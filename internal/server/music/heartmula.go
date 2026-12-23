@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"veritmo/internal/project/config"
 
 	"veritmo/internal/music/heartmula"
 	"veritmo/internal/platform/runner"
@@ -39,6 +40,8 @@ func (c *engineCache) bump() {
 
 type enginesAnswer struct {
 	Engines map[string]heartmula.Availability `json:"engines"`
+	// SplitParts are the parts the split of a song gives, by the generator that made it.
+	SplitParts map[string][]string `json:"split_parts"`
 }
 
 func (h *Handler) heartMulaRunnerOrDefault() runner.CommandRunner {
@@ -106,7 +109,10 @@ func (h *Handler) enginesAnswer(ctx context.Context) *enginesAnswer {
 
 // computeEngines asks each generator for its availability and puts on it what the server knows of its container.
 func (h *Handler) computeEngines(ctx context.Context, stats bool) *enginesAnswer {
-	out := &enginesAnswer{Engines: map[string]heartmula.Availability{}}
+	out := &enginesAnswer{Engines: map[string]heartmula.Availability{}, SplitParts: map[string][]string{}}
+	for _, g := range config.MusicGenerators {
+		out.SplitParts[g] = config.SplitPartsOf(g)
+	}
 	for _, name := range []string{engineHeartMuLa, engineDiffRhythm2, engineCLAP, engineVideoVision, engineLipsync, engineChatbox} {
 		core, _ := h.engineOf(name, stats)
 		a := core.Availability(ctx)

@@ -153,6 +153,7 @@ func (m *Music) LongestSeconds(files []string) float64 {
 // validateAudioCppTrack reports what the audio.cpp generator cannot do with a track, naming the field: a task the runtime has none of, a reference, lyrics
 // where the model sings none, or a track longer than the model makes. The fields only ACE-Step understands are ignored with a warning.
 func (c *Config) validateAudioCppTrack(t Track) []error {
+	c = c.ForTrack(t) // the part of a song is made by ACE-Step
 	m := c.Defaults.Music
 	if !m.UsesAudioCpp() {
 		return nil

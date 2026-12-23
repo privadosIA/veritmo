@@ -7,11 +7,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
+	"veritmo/internal/music/separate"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
 	"veritmo/internal/project/export"
@@ -27,7 +29,7 @@ func (h *Handler) partsProject(w http.ResponseWriter, r *http.Request, write boo
 	if !ok {
 		return "", nil, config.Track{}, false
 	}
-	cfg, err := h.ws.ProjectConfig(id)
+	cfg, err := h.ws.InstalledProjectConfig(id)
 	if err != nil || cfg.Output.Mode != config.ModeMusic {
 		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeInvalid, fmt.Sprintf("project %q is not a music project", id))
 		return "", nil, config.Track{}, false
@@ -68,6 +70,10 @@ type PartsStarted struct {
 
 // startParts launches the run of a plan, one run for all the tracks and the mix, and puts the definition back when the launch is refused.
 func (h *Handler) startParts(w http.ResponseWriter, id, song string, plan *config.PartsPlan, previous []byte, parts []string, action string) {
+	// A song that was never made (parts asked right after writing it) is made by the same run, which the parts wait for.
+	if h.songNotMade(id, song) {
+		plan.Tracks = append([]string{song}, plan.Tracks...)
+	}
 	only := strings.Join(append(slices.Clone(plan.Tracks), plan.Mix), ",")
 	rec, _, lerr := h.ws.Launch(id, runRequest{Only: only})
 	if lerr != nil { // nothing is left behind in a project whose run was refused
@@ -80,6 +86,31 @@ func (h *Handler) startParts(w http.ResponseWriter, id, song string, plan *confi
 	}
 	est := h.partsEstimate(id, song, action, parts)
 	api.WriteJSON(w, http.StatusAccepted, PartsStarted{RunID: rec.ID, Run: rec, Tracks: plan.Tracks, Mix: plan.Mix, Estimate: est})
+}
+
+// songNotMade reports whether none of the takes of the song has an exported file: there is nothing yet for a part to be read from.
+func (h *Handler) songNotMade(id, song string) bool {
+	cfg, err := h.ws.ProjectConfig(id)
+	if err != nil {
+		return false // the launch says what is wrong
+	}
+	found := false
+	for _, t := range cfg.Tracks {
+		if t.ID != song {
+			continue
+		}
+		for n := 1; n <= t.EffectiveVariants(); n++ {
+			rel, ok := cfg.TrackFile(song, n)
+			if !ok {
+				continue
+			}
+			found = true
+			if _, err := os.Stat(filepath.Join(h.ws.ProjectDir(id), rel)); err == nil {
+				return false
+			}
+		}
+	}
+	return found
 }
 
 // partsBody is the body of POST .../parts: a split ({parts, variant?}) or an add ({part | parts, prompt, seed?}).
@@ -102,6 +133,9 @@ func (h *Handler) handlePartsPost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.TrimSpace(body.Prompt) != "" || body.Part != "" { // an add: parts the song does not have, made by a prompt
+		if !h.hasPartBase(w, cfg) {
+			return
+		}
 		parts := body.Parts
 		if body.Part != "" {
 			parts = []string{body.Part}
@@ -143,8 +177,26 @@ func (h *Handler) handlePartsPost(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, lerr.Status, lerr.Code, lerr.Msg)
 		return
 	}
-	_ = cfg
+	h.deletePartFiles(id, &config.PartsRemoval{Tracks: replaced(plan)})
+	asked := slices.Clone(config.SeparateStems)
+	for _, p := range body.Parts {
+		if slices.Contains(config.ExtraStems, p) {
+			asked = append(asked, p)
+		}
+	}
 	switch {
+	case len(plan.Tracks) > 0 && !h.hasSeparator():
+		if previous != nil {
+			_ = h.ws.SaveProjectDefinition(id, previous, "song parts not added")
+			_ = h.ws.MaterializeProject(id)
+		}
+		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeInvalid, "splitting needs demucs, which is not installed: run `bash scripts/get-demucs.sh --build`")
+	case len(plan.Tracks) > 0 && len(asked) > len(config.SeparateStems) && !h.hasSixSource():
+		if previous != nil {
+			_ = h.ws.SaveProjectDefinition(id, previous, "song parts not added")
+			_ = h.ws.MaterializeProject(id)
+		}
+		api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, "guitar and keyboard need the 6-source weights of demucs: run `bash scripts/get-demucs.sh`")
 	case plan.Unchanged: // everything is there: nothing to make
 		h.writePartsView(w, r, id, song.ID, http.StatusOK)
 	case len(plan.Tracks) == 0: // parts that were taken out joined the mix again with the take they had: only the mix is rendered
@@ -153,7 +205,7 @@ func (h *Handler) handlePartsPost(w http.ResponseWriter, r *http.Request) {
 		}
 		h.writePartsView(w, r, id, song.ID, http.StatusOK)
 	default:
-		h.startParts(w, id, song.ID, plan, previous, body.Parts, "split")
+		h.startParts(w, id, song.ID, plan, previous, asked, "split")
 	}
 }
 
@@ -176,7 +228,7 @@ func (h *Handler) renderPartsMix(w http.ResponseWriter, r *http.Request, id, son
 
 // POST /api/projects/{id}/songs/{track}/parts/{part}/change   {"prompt": "...", "seed": 7}
 func (h *Handler) handlePartChange(w http.ResponseWriter, r *http.Request) {
-	id, _, song, ok := h.partsProject(w, r, true)
+	id, cfg, song, ok := h.partsProject(w, r, true)
 	if !ok {
 		return
 	}
@@ -185,6 +237,9 @@ func (h *Handler) handlePartChange(w http.ResponseWriter, r *http.Request) {
 		Seed   *int   `json:"seed"`
 	}
 	if !api.DecodeJSONLimited(w, r, &body, 1<<14) {
+		return
+	}
+	if !h.hasPartBase(w, cfg) {
 		return
 	}
 	part := r.PathValue("part")
@@ -218,6 +273,18 @@ func (h *Handler) deletePart(w http.ResponseWriter, r *http.Request, part string
 	if lerr != nil {
 		api.WriteError(w, lerr.Status, lerr.Code, lerr.Msg)
 		return
+	}
+	if slices.Contains(config.ExtraStems, part) {
+		cfg, err := h.ws.ProjectConfig(id)
+		if err == nil {
+			err = pipeline.PutBackInRest(r.Context(), runner.NewExecRunner(), cfg, h.ws.ProjectDir(id), song.ID, part)
+		}
+		if err != nil {
+			_ = h.ws.SaveProjectDefinition(id, previous, "song part not removed")
+			_ = h.ws.MaterializeProject(id)
+			api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+			return
+		}
 	}
 	if !h.renderPartsMixIfAny(w, r, id, song.ID, previous) {
 		return
@@ -408,8 +475,46 @@ func (h *Handler) lastFailure(id, track string, runs []workspace.Run) string {
 			}
 		}
 		if named {
+			if rn.State == workspace.StateCancelled {
+				return "" // stopped by the person: not a failure
+			}
 			return reason
 		}
 	}
 	return ""
+}
+
+// hasPartBase answers 422 when no base model is installed: only a base one makes a part alone.
+func (h *Handler) hasPartBase(w http.ResponseWriter, cfg *config.Config) bool {
+	if cfg.HasPartBase() {
+		return true
+	}
+	api.WriteError(w, http.StatusUnprocessableEntity, api.CodeInvalid, "changing or adding a part needs the ACE-Step base model ("+config.PartBaseModel+"), which is not installed: install it from the Models screen (Music tab)")
+	return false
+}
+
+func (h *Handler) hasSeparator() bool {
+	_, _, err := separate.Model(h.demucsDir)
+	return err == nil
+}
+
+// hasSixSource reports whether the weights that give guitar and keyboard are installed.
+func (h *Handler) hasSixSource() bool {
+	dir := h.demucsDir
+	if dir == "" {
+		dir = filepath.Join("models", "demucs")
+	}
+	_, err := separate.SixModel(dir)
+	return err == nil
+}
+
+// replaced are the tracks a split took out because they were made the old way.
+func replaced(plan *config.PartsPlan) []string {
+	var out []string
+	for _, t := range plan.Removed {
+		if !slices.Contains(plan.Tracks, t) {
+			out = append(out, t)
+		}
+	}
+	return out
 }

@@ -98,6 +98,8 @@ type generationRequest struct {
 	AspectRatio string  `json:"aspect_ratio,omitempty"`
 	Quality     string  `json:"quality,omitempty"`
 	Audio       bool    `json:"audio,omitempty"`
+	// Playback is what to do when the duration does not fit one pass: loop (the default) or forward.
+	Playback string `json:"playback,omitempty"`
 	// Adult is the label the client puts on the generation (the same as `adult` in a scenes.yaml).
 	Adult *bool `json:"adult,omitempty"`
 	// Client is the dashboard that asks (config.ValidClient); the handler stores it as asked or as unknown.
@@ -128,6 +130,9 @@ type generationView struct {
 	ClipSeconds float64           `json:"clip_seconds"`
 	Estimate    int               `json:"estimate,omitempty"`
 	CreatedAt   time.Time         `json:"created_at"`
+	// Playback is how the duration is filled (once, loop or hold); empty for a generation made before it was reported.
+	Playback string   `json:"playback,omitempty"`
+	Warnings []string `json:"warnings,omitempty"`
 	// SizeBytes is the disk the generation takes (its files), reported here and not in the storage per project.
 	SizeBytes int64  `json:"size_bytes"`
 	Video     string `json:"video,omitempty"`
@@ -321,6 +326,12 @@ func (h *Handler) handleGenerationCreate(w http.ResponseWriter, r *http.Request)
 		api.Refuse(w, "quality %q is not one of %s", req.Quality, strings.Join(qualityNames, ", "))
 		return
 	}
+	switch req.Playback {
+	case "", config.PlaybackLoop, config.PlaybackForward:
+	default:
+		api.Refuse(w, "playback %q is not one of loop, forward", req.Playback)
+		return
+	}
 	if req.Audio && !opt.Audio {
 		api.Refuse(w, "option %s cannot write audio: only MiniMax H3 and LTX 2.3 can", opt.ID)
 		return
@@ -337,7 +348,7 @@ func (h *Handler) handleGenerationCreate(w http.ResponseWriter, r *http.Request)
 	choice, _ := findChoice(videoChoices(cat, m), opt.ID)
 
 	id := newManagedID(genPrefix)
-	vr := videoRequest{Prompt: req.Prompt, Option: opt.ID, Duration: req.Duration, AspectRatio: req.AspectRatio, Quality: req.Quality, Audio: req.Audio}
+	vr := videoRequest{Prompt: req.Prompt, Option: opt.ID, Duration: req.Duration, AspectRatio: req.AspectRatio, Quality: req.Quality, Audio: req.Audio, WholePass: true, Playback: req.Playback}
 	if pic != nil {
 		vr.Picture = pic.name
 	}
@@ -381,7 +392,8 @@ func (h *Handler) handleGenerationCreate(w http.ResponseWriter, r *http.Request)
 		stored.Blender = &blenderRequest{} // the description is an input, not part of the request that is reported
 	}
 	body, _ := json.Marshal(stored)
-	info := &managedInfo{ID: id, Kind: kindGeneration, CreatedAt: time.Now().UTC(), Request: body, ClipSeconds: plan.ClipSeconds, Estimate: plan.Estimate}
+	info := &managedInfo{ID: id, Kind: kindGeneration, CreatedAt: time.Now().UTC(), Request: body, ClipSeconds: plan.ClipSeconds, Estimate: plan.Estimate,
+		Playback: plan.Playback, Warnings: plan.Warnings}
 	for _, f := range inputs {
 		info.Inputs = append(info.Inputs, managedInput{Kind: f.Kind, Name: f.Name})
 	}
@@ -426,7 +438,7 @@ func (h *Handler) generationViewOf(info *managedInfo, run *Run) generationView {
 	_ = json.Unmarshal(info.Request, &req)
 	state, msg := StateOf(run)
 	v := generationView{ID: info.ID, State: state, Progress: h.ProgressOf(run, videoPhases), Request: req, Client: clientShown(req.Client), RunID: run.ID,
-		ClipSeconds: info.ClipSeconds, Estimate: info.Estimate, CreatedAt: info.CreatedAt, Error: msg}
+		ClipSeconds: info.ClipSeconds, Estimate: info.Estimate, CreatedAt: info.CreatedAt, Error: msg, Playback: info.Playback, Warnings: info.Warnings}
 	v.SizeBytes = h.ws.ProjectSize(info.ID)
 	v.Inputs = h.inputsReported(info)
 	if state == GenDone {

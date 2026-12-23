@@ -97,6 +97,9 @@ func (dp deps) describe(args []string, stdout, stderr io.Writer) int {
 	} else {
 		fmt.Fprintf(stderr, "described by %s\n", res.Model)
 	}
+	if res.SubjectUnknown {
+		fmt.Fprintln(stderr, "the age of a person could not be judged: described without them")
+	}
 	if len(res.Shots) > 0 {
 		for _, sh := range res.Shots {
 			fmt.Fprintf(stdout, "[%.1f-%.1f] %s\n", sh.Start, sh.End, sh.Prompt)

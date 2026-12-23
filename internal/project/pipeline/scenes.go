@@ -17,6 +17,7 @@ import (
 // by mu), the first failure, and the optional RAM budget.
 type runState struct {
 	mu       sync.Mutex
+	stems    sync.Mutex // one separation at a time, and never the same twice
 	emitter  *events.Emitter
 	manifest *cache.Manifest
 	budget   *sched.Budget

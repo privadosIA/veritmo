@@ -14,6 +14,7 @@ import (
 
 	"veritmo/internal/music/director"
 	"veritmo/internal/music/heartmula"
+	"veritmo/internal/music/kit"
 	"veritmo/internal/music/musicmotion"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/runner"
@@ -99,6 +100,15 @@ type Handler struct {
 	// chatbox is the library of reference voices (made the first time it is asked for).
 	chatbox     *chatbox.Library
 	chatboxOnce sync.Once
+	// kits is the folder of the kits of one-shots of the song patterns (made the first time it is asked for).
+	kits     *kit.Store
+	kitsOnce sync.Once
+	// grids remembers the beat grid of the songs the patterns are laid on.
+	grids gridCache
+	// soundSeam makes the audio of a prompt for a sound of a kit (nil: Stable Audio 3 through audiocpp_cli) and kitPrompts writes the prompt of each kind of a
+	// whole kit (nil: the assistant). Test seams.
+	soundSeam  soundMaker
+	kitPrompts func(ctx context.Context, style string, kinds []string, model string) (assist.KitPrompts, error)
 
 	// hfDir and hfLibs are where the HyperFrames blocks and their libraries are kept (empty: HYPERFRAMES_DIR or hyperframes/, and
 	// third_party/hyperframes-libs). Test seams.
@@ -164,6 +174,7 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("POST /api/assist/plan", h.handleAssistPlan)
 	handle("POST /api/assist/dataset", h.handleAssistDataset)
 	handle("POST /api/assist/shot-prompt", h.handleAssistShotPrompt)
+	handle("POST /api/assist/shot-prompt/from-video", h.handleAssistShotPromptFromVideo)
 	handle("GET /api/music-motion/parts", h.handleMusicMotionPartsList)
 	handle("POST /api/music-motion/parts", h.handleMusicMotionPartPost)
 	handle("GET /api/music-motion/parts/{name}", h.handleMusicMotionPartGet)
@@ -297,6 +308,26 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("GET /api/voices/chatbox", h.handleChatboxVoices)
 	handle("PUT /api/voices/chatbox/{id}", h.handleChatboxVoicePut)
 	handle("DELETE /api/voices/chatbox/{id}", h.handleChatboxVoiceDelete)
+
+	// song-patterns: the kits of one-shots
+	handle("GET /api/music/kits", h.handleKitsList)
+	handle("POST /api/music/kits", h.handleKitCreate)
+	handle("GET /api/music/kits/{kit}", h.handleKitGet)
+	handle("DELETE /api/music/kits/{kit}", h.handleKitDelete)
+	handle("POST /api/music/kits/{kit}/generate", h.handleKitGenerate)
+	handle("POST /api/music/kits/{kit}/sounds", h.handleKitSoundUpload)
+	handle("POST /api/music/kits/{kit}/sounds/generate", h.handleKitSoundGenerate)
+	handle("POST /api/projects/{id}/songs/{track}/kit", h.handleSongKit)
+	handle("DELETE /api/projects/{id}/songs/{track}/parts", h.handlePartsDeleteAll)
+	handle("GET /api/projects/{id}/songs/{track}/patterns", h.handlePatternsList)
+	handle("GET /api/projects/{id}/songs/{track}/patterns/{pattern}", h.handlePatternGet)
+	handle("PUT /api/projects/{id}/songs/{track}/patterns/{pattern}", h.handlePatternPut)
+	// the delete names the pattern in the query: DELETE .../patterns/{pattern} would clash with DELETE .../{variant}/chop (a song whose take is called "patterns")
+	handle("DELETE /api/projects/{id}/songs/{track}/patterns", h.handlePatternDelete)
+	handle("GET /api/projects/{id}/songs/{track}/patterns/{pattern}/grid", h.handlePatternGrid)
+	handle("POST /api/projects/{id}/songs/{track}/patterns/{pattern}/render", h.handlePatternRender)
+	handle("GET /api/music/kits/{kit}/sounds/{sound}/audio", h.handleKitSoundAudio)
+	handle("DELETE /api/music/kits/{kit}/sounds/{sound}", h.handleKitSoundDelete)
 
 	// heartmula-engine
 	handle("GET /api/music/engines", h.handleMusicEngines)

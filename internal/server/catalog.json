@@ -1001,6 +1001,40 @@
     "license": "MIT"
   },
   {
+    "id": "music-acestep-base",
+    "kind": "music",
+    "name": "ACE-Step 1.5 (DiT base, para cambiar y añadir partes)",
+    "description": "El modelo de síntesis base de ACE-Step 1.5, el único que hace sola una parte nueva de una canción (cambiar o añadir en las partes de una canción). No hace falta para dividir una canción, que lo hace demucs. Comparte el modelo de lenguaje, el codificador de texto y el VAE con los otros paquetes de ACE-Step, así que si ya tienes uno solo se descarga el modelo base. Medido en una RTX 4070: 7-13 s por parte, con un pico de 7,8-8,3 GB de VRAM. GGUF convertido por terceros (Serveurperso), licencia MIT. No hay que poner nada en defaults.music: las partes lo usan solas.",
+    "size_bytes": 5646931392,
+    "vram_mb": 9216,
+    "files": [
+      {
+        "name": "acestep-5Hz-lm-1.7B-Q8_0.gguf",
+        "role": "lm",
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-5Hz-lm-1.7B-Q8_0.gguf"
+      },
+      {
+        "name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
+        "role": "text_encoder",
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"
+      },
+      {
+        "name": "acestep-v15-base-Q8_0.gguf",
+        "role": "dit",
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-v15-base-Q8_0.gguf"
+      },
+      {
+        "name": "vae-BF16.gguf",
+        "role": "vae",
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/vae-BF16.gguf"
+      }
+    ],
+    "name_en": "ACE-Step 1.5 (DiT base, to change and add parts)",
+    "description_en": "The base synthesis model of ACE-Step 1.5, the only one that makes a new part of a song alone (changing or adding in the parts of a song). Splitting a song does not need it: demucs does that. It shares the language model, the text encoder and the VAE with the other ACE-Step packages, so if you have one only the base model is downloaded. Measured on an RTX 4070: 7-13 s a part, with a peak of 7.8-8.3 GB of VRAM. A third-party GGUF conversion (Serveurperso), MIT licence. Nothing to set in defaults.music: the parts use it on their own.",
+    "commercial": "yes",
+    "license": "MIT"
+  },
+  {
     "id": "music-adapter-chinese-new-year",
     "kind": "adapter",
     "name": "LoRA «Año Nuevo chino» (oficial de ACE-Step)",

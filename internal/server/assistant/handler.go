@@ -54,6 +54,8 @@ type Handler struct {
 	AssistDatasetRun func(ctx context.Context, in assist.DatasetInput, model string) ([]assist.DatasetEntry, error)
 	// AssistShotPromptRun is the shot prompt writer of POST /api/assist/shot-prompt (a whole timed shot prompt from an idea); nil uses Ollama.
 	AssistShotPromptRun func(ctx context.Context, in assist.ShotPromptInput, model string) (assist.ShotPromptResult, error)
+	// SeeVideoRun shows a video to the vision model for POST /api/assist/shot-prompt/from-video (blocks and what happens in each); nil uses the describing task's model.
+	SeeVideoRun func(ctx context.Context, path, model string, lines []assist.HeardLine) (VideoSeen, error)
 	// AssistModels lists the installed chat models for GET /api/assist/models; nil asks Ollama.
 	AssistModels func(ctx context.Context) (string, []assist.ModelInfo, error)
 	// Placement says where the local model runs and who holds the GPUs for GET /api/assist/placement; nil asks Ollama.
@@ -64,6 +66,11 @@ type Handler struct {
 	DescribeRun func(ctx context.Context, path string, opts describe.Options) (describe.Result, error)
 	// DescribeModels lists the vision models for GET /api/describe/models; nil asks Ollama.
 	DescribeModels func(ctx context.Context) (string, string, []describe.Model, error)
+	// AgeModels lists the models that can check ages for GET /api/assist/age-models; nil asks the providers.
+	AgeModels func(ctx context.Context) []describe.AgeModel
+	// AgeVerifyRun runs the age test on a model; nil does it for real.
+	AgeVerifyRun func(ctx context.Context, provider, model string, progress func(done, total int)) (describe.AgeVerification, error)
+	ages         ageState
 	// RefAnalyse measures a reference video and writes its key frames (nil: the real analysis).
 	RefAnalyse func(ctx context.Context, video, framesDir string) (*motionref.Analysis, error)
 	// RefReader opens the vision model that reads the shots of a reference (nil: the one routed to describing).
@@ -109,6 +116,8 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	// describe-reference
 	handle("POST /api/describe", h.handleDescribe)
 	handle("GET /api/describe/models", h.handleDescribeModels)
+	handle("GET /api/assist/age-models", h.handleAgeModels)
+	handle("POST /api/assist/age-models/verify", h.handleAgeVerify)
 
 	// music-motion references
 	handle("POST /api/music-motion/references", h.handleReferenceCreate)

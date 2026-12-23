@@ -191,9 +191,19 @@ func TestOptionsDescribeWhatAClientNeeds(t *testing.T) {
 			t.Errorf("%s audio = %v", o.ID, o.Audio)
 		}
 	}
-	h3, ltx := opts[0], opts[2]
-	if h3.Estimate <= ltx.Estimate {
-		t.Errorf("H3 (%d s) should take longer than LTX (%d s)", h3.Estimate, ltx.Estimate)
+	// Clip for clip H3 is the slower one. (The option's estimate is not compared: LTX makes all of the default 5 s in one pass, H3 does not.)
+	cat := append(baseCatalog(), tLTX())
+	m := machine(16384, 32)
+	clip := func(id string) int {
+		ch, _ := findChoice(videoChoices(cat, m), id)
+		p, err := planVideo("x", videoRequest{Prompt: "p", Duration: 5, AspectRatio: "16:9", Quality: "high"}, ch, cat, m, "")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p.Estimate
+	}
+	if h3, ltx := clip("h3-full"), clip("ltx"); h3 <= ltx {
+		t.Errorf("H3 (%d s) should take longer than LTX (%d s)", h3, ltx)
 	}
 }
 

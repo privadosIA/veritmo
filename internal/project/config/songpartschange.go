@@ -26,7 +26,7 @@ type PartTake struct {
 func (c *Config) PartTakes(song, part string) []PartTake {
 	var out []PartTake
 	for _, t := range c.Tracks {
-		if t.PartOf != song || t.PartRaw || t.Task != TaskExtract || t.Stem != part {
+		if t.PartOf != song || t.PartRaw || t.Task == TaskComplete || t.PartName() != part {
 			continue
 		}
 		prefix := PartTrackID(song, part, 1)
@@ -70,6 +70,20 @@ func clipOf(mix *yaml.Node, tracks ...string) *yaml.Node {
 	return nil
 }
 
+// clipOfFile finds the clip of the parts mix that plays a file of the sources folder.
+func clipOfFile(mix *yaml.Node, file string) *yaml.Node {
+	clips := nodeGet(mix, "clips")
+	if clips == nil {
+		return nil
+	}
+	for _, cl := range clips.Content {
+		if v := nodeGet(cl, "file"); v != nil && v.Value == file {
+			return cl
+		}
+	}
+	return nil
+}
+
 // takeIDs are the ids of every take of a part and of its intermediate outputs.
 func (c *Config) takeIDs(song, part string) (takes, raws []string) {
 	for _, t := range c.PartTakes(song, part) {
@@ -83,8 +97,8 @@ func (c *Config) takeIDs(song, part string) (takes, raws []string) {
 	return
 }
 
-// newTakes writes the tracks of a new take of one part (an add on the helper mix, then the extract of the part from its output) or of several new parts (one
-// complete, then an extract each), and puts the new takes in the parts mix: the clip of a part that is there names the new take, a new part gets a clip.
+// newTakes writes a new take of each part (lego on the helper mix, which gives the part alone, so nothing is extracted after it) and puts it in the parts mix:
+// the clip of a part that is there names the new take, a new part gets a clip.
 func newTakes(def []byte, song string, parts []string, prompt string, seed *int, helper string, add bool) (*PartsPlan, error) {
 	cfg, err := LoadBytes(def)
 	if err != nil {
@@ -104,57 +118,28 @@ func newTakes(def []byte, song string, parts []string, prompt string, seed *int,
 	}
 	plan := &PartsPlan{Mix: PartsMixID(song), Variant: v}
 	prompt = strings.TrimSpace(prompt)
-	source := "mix:" + helper
-
-	var raw Track
-	var extracts []Track
-	switch {
-	case len(parts) == 1:
-		p := parts[0]
-		n := cfg.NextPartTake(song, p)
-		raw = Track{ID: PartRawID(song, p, n), Prompt: prompt, Task: TaskAdd, Source: source, Part: p, PartOf: song, PartRaw: true}
-		extracts = []Track{{ID: PartTrackID(song, p, n), Prompt: p + " of " + song, Task: TaskExtract, Source: "song:" + raw.ID, Stem: p, PartOf: song}}
+	ids := make([]string, len(parts))
+	for i, p := range parts {
 		if seed != nil { // the same request is the same take: what was made for it is used again
 			for _, t := range cfg.PartTracks(song) {
-				if t.PartRaw && t.Task == TaskAdd && t.Part == p && t.Prompt == prompt && t.Seed != nil && *t.Seed == *seed {
-					raw.ID = t.ID
-					extracts[0].ID = strings.TrimSuffix(t.ID, "-raw")
-					extracts[0].Source = "song:" + t.ID
-					raw.Prompt = ""
+				if !t.PartRaw && t.Task == TaskAdd && t.Part == p && t.Prompt == prompt && t.Seed != nil && *t.Seed == *seed {
+					ids[i] = t.ID
 				}
 			}
 		}
-	default:
-		n := cfg.NextPartTake(song, parts[0])
-		raw = Track{ID: PartRawID(song, parts[0], n), Prompt: prompt, Task: TaskComplete, Source: source, Parts: slices.Clone(parts), PartOf: song, PartRaw: true}
-		for _, p := range parts {
-			extracts = append(extracts, Track{ID: PartTrackID(song, p, cfg.NextPartTake(song, p)), Prompt: p + " of " + song, Task: TaskExtract,
-				Source: "song:" + raw.ID, Stem: p, PartOf: song})
-		}
-	}
-	reused := raw.Prompt == "" && len(parts) == 1
-	if !reused {
-		raw.Seed = seed
-		if raw.Seed == nil {
-			raw.Seed = ptrInt(seedFor(raw.ID))
-		}
-		n, err := encodeNode(raw)
-		if err != nil {
-			return nil, err
-		}
-		tracks.Content = append(tracks.Content, n)
-		for i := range extracts {
-			extracts[i].Seed = ptrInt(seedFor(extracts[i].ID))
-			n, err := encodeNode(extracts[i])
+		if ids[i] == "" {
+			ids[i] = PartTrackID(song, p, cfg.NextPartTake(song, p))
+			t := Track{ID: ids[i], Prompt: prompt, Task: TaskAdd, Source: "mix:" + helper, Part: p, PartOf: song, Seed: seed}
+			if t.Seed == nil {
+				t.Seed = ptrInt(seedFor(t.ID))
+			}
+			n, err := encodeNode(t)
 			if err != nil {
 				return nil, err
 			}
 			tracks.Content = append(tracks.Content, n)
 		}
-	}
-	plan.Tracks = []string{raw.ID}
-	for _, e := range extracts {
-		plan.Tracks = append(plan.Tracks, e.ID)
+		plan.Tracks = append(plan.Tracks, ids[i])
 	}
 
 	// the mix: a part that was there plays its new take, a new part joins
@@ -163,10 +148,10 @@ func newTakes(def []byte, song string, parts []string, prompt string, seed *int,
 	for i, p := range parts {
 		old := cfg.partTake(song, p)
 		if cl := clipOf(mix, old); old != "" && mix != nil && cl != nil {
-			nodeSet(cl, "track", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: extracts[i].ID})
+			nodeSet(cl, "track", &yaml.Node{Kind: yaml.ScalarNode, Tag: "!!str", Value: ids[i]})
 			continue
 		}
-		joined = append(joined, extracts[i].ID)
+		joined = append(joined, ids[i])
 	}
 	if len(joined) > 0 {
 		if err := cfg.joinPartsMix(root, song, joined); err != nil {
@@ -186,8 +171,7 @@ func newTakes(def []byte, song string, parts []string, prompt string, seed *int,
 	return plan, nil
 }
 
-// ChangePart makes a new take of a part the song has by a prompt (design D5): the helper mix of the other parts, an add on it and the extract of the part from
-// its output. The new take is the one the parts mix plays; the old one stays. With a seed, asking again for the same prompt finds the take it made.
+// ChangePart makes a new take of a part the song has by a prompt (design D5): the helper mix of the other parts and an add (lego) on it, which gives the part alone. The new take is the one the parts mix plays; the old one stays. With a seed, asking again for the same prompt finds the take it made.
 func ChangePart(def []byte, song, part, prompt string, seed *int) (*PartsPlan, error) {
 	if err := checkPartNames([]string{part}); err != nil {
 		return nil, err
@@ -213,7 +197,7 @@ func ChangePart(def []byte, song, part, prompt string, seed *int) (*PartsPlan, e
 	return newTakes(withHelper, song, []string{part}, prompt, seed, helper, false)
 }
 
-// AddParts adds parts the song does not have by a prompt: one part is an add and an extract, several are one complete and an extract each. A part the song
+// AddParts adds parts the song does not have by a prompt, each with its own add on the parts there are. A part the song
 // has is a conflict: it is changed, not added.
 func AddParts(def []byte, song string, parts []string, prompt string, seed *int) (*PartsPlan, error) {
 	if err := checkPartNames(parts); err != nil {
@@ -316,7 +300,13 @@ func SetPartsMix(def []byte, song string, set map[string]PartMix) ([]byte, error
 	sort.Strings(names)
 	for _, p := range names {
 		s := set[p]
+		if pn := PatternOfPart(p); pn != "" { // a rendered pattern is a part of the mixer too: its clip is the one of its file
+			if !cfg.HasPatternClip(song, pn) {
+				return nil, partsErr(PartsNotFound, "the pattern %q is not in the parts mix: render it first", pn)
+			}
+		}
 		switch {
+		case PatternOfPart(p) != "":
 		case !slices.Contains(MusicStems, p):
 			return nil, partsErr(PartsBadRequest, "%q is not a part the engine takes: use one of %s", p, strings.Join(MusicStems, ", "))
 		case !slices.Contains(songTrack.SongParts, p):
@@ -336,8 +326,12 @@ func SetPartsMix(def []byte, song string, set map[string]PartMix) ([]byte, error
 		return nil, partsErr(PartsNotFound, "the song has no parts mix")
 	}
 	for _, p := range names {
-		take := cfg.partTake(song, p)
-		cl := clipOf(mix, take)
+		var cl *yaml.Node
+		if pn := PatternOfPart(p); pn != "" {
+			cl = clipOfFile(mix, PatternFile(song, pn))
+		} else {
+			cl = clipOf(mix, cfg.partTake(song, p))
+		}
 		if cl == nil {
 			return nil, partsErr(PartsNotFound, "the part %q is not in the parts mix", p)
 		}

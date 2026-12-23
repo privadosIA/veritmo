@@ -35,6 +35,10 @@ func CheckShotText(text string) assist.ShotCheck {
 			}
 		}
 	}
+	if tooFast(p) {
+		out.Problems = append(append(out.Problems, overlapProblem(p)), longLines(p)...)
+		return out
+	}
 	spans := speechSpans(p)
 	for i, b := range p.Blocks {
 		_, blocking := shotCuts(b, spans, i+1)

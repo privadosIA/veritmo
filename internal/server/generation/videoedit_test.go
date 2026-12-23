@@ -542,8 +542,8 @@ func TestClipBridge_OnlyTheEnginesThatTakeAFirstFrameAreOffered(t *testing.T) {
 
 // MiniMax H3's licence excludes four territories: the extend tool offers H3 only once the person accepted it on this server; before, LTX is the engine left.
 func TestClipBridge_H3IsNotOfferedToExtendBeforeItsLicenceIsAccepted(t *testing.T) {
-	isolateLicences(t)
 	s, _ := newProjectsServer(t)
+	isolateLicences(t) // after the server, which accepts H3 in the settings it finds
 	t.Cleanup(s.Workspace.Shutdown)
 	cat := append(baseCatalog(), tH3FF(), tLTX())
 	for i := range cat {

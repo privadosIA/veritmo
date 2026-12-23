@@ -368,3 +368,14 @@ func (g *goldenProject) normalise() {
 		s.NegativePrompt = "" // the defaults carry it
 	}
 }
+
+func TestBuildShot_ABlankSubjectNeedsFillingOrAPicture(t *testing.T) {
+	p := ownerPrompt(t)
+	p.Subject, p.SubjectBlank = "", true
+	if _, err := BuildShot(p, ShotOptions{Base: config.Config{}}); err == nil || !strings.Contains(err.Error(), "the subject is blank") {
+		t.Fatalf("a blank subject is not converted: %v", err)
+	}
+	if d := owner(t, ShotOptions{SubjectImage: "her.png"}); len(d.Entries) == 0 {
+		t.Fatal("the fixture converts")
+	}
+}

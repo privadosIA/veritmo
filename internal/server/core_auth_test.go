@@ -162,6 +162,27 @@ func TestAuth_Tickets(t *testing.T) {
 	}
 }
 
+// What a kit plays and what the costs page saves are asked for by the browser itself, with no header.
+func TestAuth_TicketOnKitSoundsAndUsageExport(t *testing.T) {
+	for _, path := range []string{"/api/music/kits/k1/sounds/kick/audio", "/api/usage/export.csv"} {
+		t.Run(path, func(t *testing.T) {
+			s := newAuthServer(t)
+			h := s.Handler()
+			tk := issue(t, s)
+			if rec := do(h, "GET", path+"?ticket="+tk, nil); rec.Code == 401 {
+				t.Errorf("valid ticket rejected")
+			}
+			if rec := do(h, "GET", path, nil); rec.Code != 401 {
+				t.Errorf("no ticket: %d, want 401", rec.Code)
+			}
+			s.auth.now = func() time.Time { return time.Now().Add(ticketTTL + time.Second) }
+			if rec := do(h, "GET", path+"?ticket="+tk, nil); rec.Code != 401 {
+				t.Errorf("expired ticket: %d, want 401", rec.Code)
+			}
+		})
+	}
+}
+
 func TestAuth_ArtifactReferrerPolicy(t *testing.T) {
 	s := newAuthServer(t)
 	rec := do(s.Handler(), "GET", "/api/projects/p/artifacts/a.png", map[string]string{"Authorization": "Bearer " + testToken})

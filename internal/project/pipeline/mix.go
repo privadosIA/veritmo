@@ -45,7 +45,11 @@ func resolveMixInputs(cfg *config.Config, base string, m config.Mix) ([]resolved
 				return nil, fmt.Errorf("clip %d: track %q has no variant %d", i+1, cl.Track, rc.variant)
 			}
 			rc.path = p
-			if !cl.Mute && !isFile(joinDir(base, p)) {
+			// a part the song turned out not to have is silent
+			if !isFile(joinDir(base, p)) && isFile(joinDir(base, AbsentFile(cfg, cl.Track))) {
+				rc.clip.Mute = true
+			}
+			if !rc.clip.Mute && !isFile(joinDir(base, p)) {
 				return nil, fmt.Errorf("clip %d: track %q has no exported song yet (%s): generate the track first", i+1, cl.Track, p)
 			}
 		default:

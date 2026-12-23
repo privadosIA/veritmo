@@ -23,7 +23,7 @@ func TestEnsureSongParts_Split(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if plan.Unchanged || !slices.Equal(plan.Tracks, []string{"song-drums", "song-bass"}) || plan.Mix != "song-parts" || plan.Variant != 1 {
+	if plan.Unchanged || !slices.Equal(plan.Tracks, []string{"song-vocals", "song-drums", "song-bass", "song-other"}) || plan.Mix != "song-parts" || plan.Variant != 1 {
 		t.Fatalf("plan: %+v", plan)
 	}
 	if !strings.Contains(string(plan.Definition), "# the song") {
@@ -33,10 +33,10 @@ func TestEnsureSongParts_Split(t *testing.T) {
 	if err != nil {
 		t.Fatalf("the result does not load: %v\n%s", err, plan.Definition)
 	}
-	if got := cfg.Tracks[0].SongParts; !slices.Equal(got, []string{"drums", "bass"}) {
+	if got := cfg.Tracks[0].SongParts; !slices.Equal(got, SeparateStems) { // one separation gives them all
 		t.Errorf("song_parts = %v", got)
 	}
-	if cfg.PartTakeOf("song", "drums") != "song-drums" || cfg.PartTakeOf("song", "vocals") != "" {
+	if cfg.PartTakeOf("song", "drums") != "song-drums" || cfg.PartTakeOf("song", "guitar") != "" {
 		t.Error("part takes")
 	}
 	var mix *Mix
@@ -45,7 +45,7 @@ func TestEnsureSongParts_Split(t *testing.T) {
 			mix = &cfg.Mixes[i]
 		}
 	}
-	if mix == nil || mix.PartsOf != "song" || len(mix.Clips) != 2 {
+	if mix == nil || mix.PartsOf != "song" || len(mix.Clips) != 4 {
 		t.Fatalf("mix: %+v", mix)
 	}
 }
@@ -60,18 +60,43 @@ func TestEnsureSongParts_AddsOnlyWhatIsMissing(t *testing.T) {
 		t.Fatalf("a second split of the same part: %+v %v", again, err)
 	}
 	more, err := EnsureSongParts(first.Definition, "song", []string{"drums", "vocals"}, 0)
+	if err != nil || !more.Unchanged {
+		t.Fatalf("another part of the same separation starts nothing: %+v %v", more, err)
+	}
+}
+
+// The parts made with extract are replaced by the split, and a mix of the person that plays one the split does not make again is left alone.
+func TestEnsureSongParts_ReplacesTheOldMethod(t *testing.T) {
+	old := partsBase + `    song_parts: [drums, guitar]
+  - {id: song-drums, prompt: d, task: extract, source: "song:song", stem: drums, part_of: song}
+  - {id: song-guitar, prompt: g, task: extract, source: "song:song", stem: guitar, part_of: song}
+mixes:
+  - id: song-parts
+    parts_of: song
+    clips: [{track: song-drums}, {track: song-guitar}]
+  - id: mine
+    clips: [{track: song-drums}, {track: song}]
+`
+	plan, err := EnsureSongParts([]byte(old), "song", []string{"drums"}, 0)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !slices.Equal(more.Tracks, []string{"song-vocals"}) {
-		t.Errorf("tracks = %v", more.Tracks)
+	c := mustLoad(t, plan.Definition)
+	if !slices.Equal(c.Tracks[0].SongParts, []string{"vocals", "drums", "bass", "other"}) || !slices.Equal(plan.Removed, []string{"song-drums", "song-guitar"}) {
+		t.Fatalf("parts %v, removed %v\n%s", c.Tracks[0].SongParts, plan.Removed, plan.Definition)
 	}
-	cfg, err := LoadBytes(more.Definition)
-	if err != nil {
-		t.Fatal(err)
+	for _, tr := range c.PartTracks("song") {
+		if tr.Task != TaskSeparate {
+			t.Errorf("an old part stays: %+v", tr)
+		}
 	}
-	if len(cfg.Mixes) != 1 || len(cfg.Mixes[0].Clips) != 2 {
-		t.Errorf("mixes: %+v", cfg.Mixes)
+	if got := withoutClips(t, plan.Definition, "mine"); len(got) != 2 {
+		t.Errorf("my mix plays the drums made again: %+v", got)
+	}
+	var pe *PartsError
+	mine := strings.Replace(old, "{track: song-drums}, {track: song}]", "{track: song-guitar}]", 1)
+	if _, err := EnsureSongParts([]byte(mine), "song", []string{"drums"}, 0); !errors.As(err, &pe) || pe.Kind != PartsConflict {
+		t.Errorf("my mix plays a guitar the split does not give: %v", err)
 	}
 }
 
@@ -85,7 +110,7 @@ func TestEnsureSongParts_Refuses(t *testing.T) {
 		return pe.Kind
 	}
 	if kind(partsBase, "song", []string{"kazoo"}, 0) != PartsInvalid || kind(partsBase, "song", nil, 0) != PartsInvalid ||
-		kind(partsBase, "song", []string{"bass", "bass"}, 0) != PartsInvalid {
+		kind(partsBase, "song", []string{"bass", "bass"}, 0) != PartsInvalid || kind(partsBase, "song", []string{"strings"}, 0) != PartsInvalid {
 		t.Error("bad part names")
 	}
 	if kind(partsBase, "nope", []string{"bass"}, 0) != PartsNotFound {
@@ -102,7 +127,11 @@ func TestEnsureSongParts_Refuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if kind(string(first.Definition), "song", []string{"drums"}, 1) != PartsConflict {
+	gone, err := RemovePart(first.Definition, "song", "drums")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kind(string(gone), "song", []string{"drums"}, 1) != PartsConflict {
 		t.Error("parts of another take of the song")
 	}
 }
@@ -117,7 +146,7 @@ func TestMaterializeSongParts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if len(cfg.PartTracks("song")) != 2 {
+	if len(cfg.PartTracks("song")) != 4 {
 		t.Errorf("part tracks: %d", len(cfg.PartTracks("song")))
 	}
 	_, changed, err = MaterializeSongParts(out)
@@ -131,7 +160,7 @@ func TestOnlyWithParts(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := OnlyWithParts(out, "song"); got != "song,song-drums,song-bass,song-parts" {
+	if got := OnlyWithParts(out, "song"); got != "song,song-vocals,song-drums,song-bass,song-other,song-parts" {
 		t.Errorf("only = %q", got)
 	}
 	if got := OnlyWithParts(out, ""); got != "" {
@@ -178,7 +207,7 @@ func TestEnsureWithoutMix(t *testing.T) {
 		t.Fatal(err)
 	}
 	cl := withoutClips(t, out, id)
-	if len(cl) != 1 || cl[0].Track != "song-vocals" || cl[0].Gain == nil || *cl[0].Gain != 0.5 || cl[0].Solo || cl[0].Mute {
+	if len(cl) != 2 || cl[0].Track != "song-vocals" || cl[1].Track != "song-other" || cl[0].Gain == nil || *cl[0].Gain != 0.5 || cl[0].Solo || cl[0].Mute {
 		t.Errorf("clips: %+v", cl)
 	}
 	// written again: the same text, byte for byte

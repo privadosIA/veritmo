@@ -533,6 +533,18 @@ func musicTrackCacheReport(cfg *config.Config, track config.Track, manifest *cac
 	if prepErr != nil {
 		synthHit = false
 	}
+	if track.Task == config.TaskSeparate { // cut by demucs: no engine phase but the separation
+		hit := false
+		if prepErr == nil {
+			if sum, err := cache.FileSHA256(ws.Path(prep.Src.Path)); err == nil {
+				hit = cache.DecideSynth(manifest, dir, cache.VariantKey(track.ID, 1, 0), pipeline.SeparateHash(sum, track, format, m.MP3BitrateOrDefault(), cfg.TakenFromRest(track)), false) || (track.IsExtraCut() && fileExists(filepath.Join(dir, pipeline.AbsentFile(cfg, track.ID))))
+			}
+		}
+		sr.Phases["compose"], sr.Phases["synth"], sr.Phases["export"] = PhaseNA, state(hit), state(hit)
+		return sr
+	}
+	cfg = cfg.ForTrack(track) // the part of a song has its own settings
+	m = cfg.Defaults.Music
 	for i := 0; i < n; i++ {
 		seed := track.ResolvedSeed()
 		if seed != -1 {
@@ -746,4 +758,9 @@ func managedPatchEndpoint(id string) string {
 		return "PATCH " + path
 	}
 	return ""
+}
+
+func fileExists(p string) bool {
+	_, err := os.Stat(p)
+	return err == nil
 }

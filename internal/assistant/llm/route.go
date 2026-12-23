@@ -48,15 +48,22 @@ func (e *NoModelError) Error() string {
 
 func (e *NoModelError) Is(target error) bool { return target == ErrNoModel }
 
+// TaskAgeCheck names the calls of the age check: it is not a routed task, the judge is chosen apart.
+const TaskAgeCheck = "age_check"
+
 // dataOf names what a task sends.
 func dataOf(task string) string {
 	switch task {
+	case TaskAgeCheck:
+		return "pictures and frames of your videos, sent before it is known who is in them, to check ages"
 	case settings.TaskAssistant, settings.TaskMotionGraphics, settings.TaskShotPrompt:
 		return "texts"
 	case settings.TaskQuality:
 		return "frames of your clips"
+	case settings.TaskDescribeVideo:
+		return "pictures and frames of your videos"
 	default:
-		return "pictures and clips"
+		return "pictures and clips (also to check ages, if you choose it for that)"
 	}
 }
 
@@ -149,4 +156,37 @@ func ProviderFrom(ctx context.Context) string {
 // ForContext is For with the override taken from the context.
 func ForContext(ctx context.Context, task string) (Resolved, error) {
 	return For(task, ProviderFrom(ctx))
+}
+
+// Direct is a client for one provider and model chosen by name, outside the routing of the tasks (the age check's judge): the model is the one given, and
+// a remote provider needs the same acknowledgement as for a task. task names the calls in the usage meter.
+func Direct(task, id string) (Resolved, error) {
+	if id == "" {
+		id = settings.BuiltinID
+	}
+	if id == settings.BuiltinID {
+		return For(task, id)
+	}
+	p, ok := settings.FindProvider(id)
+	if !ok {
+		return Resolved{}, fmt.Errorf("%w: %q", ErrUnknownProvider, id)
+	}
+	if !edition.ProviderHostAllowed(p.BaseURL) {
+		return Resolved{}, fmt.Errorf("%w: %q", ErrProviderBlocked, p.Name)
+	}
+	r := Resolved{ID: p.ID, Name: p.Name, Type: p.Type, Remote: settings.Remote(p.BaseURL), Host: p.BaseURL}
+	if r.Remote && !settings.Acknowledged(p.ID, p.BaseURL) {
+		return Resolved{}, &ConsentError{ProviderID: p.ID, Name: p.Name, Task: task, Address: p.BaseURL}
+	}
+	meta := &CallMeta{Task: task, ProviderID: p.ID, ProviderName: p.Name, Remote: r.Remote}
+	if p.Type == settings.TypeOllama {
+		o := NewOllama(p.BaseURL)
+		o.Meta = meta
+		r.Provider, r.Ollama = o, o
+	} else {
+		o := NewOpenAI(p.BaseURL, settings.Key(p.ID))
+		o.Meta = meta
+		r.Provider = o
+	}
+	return r, nil
 }

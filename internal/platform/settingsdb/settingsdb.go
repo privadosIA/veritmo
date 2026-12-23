@@ -121,6 +121,18 @@ var commonFields = []field{
 		}
 		return f.LicenceAcceptances
 	}},
+	{"age_check_model", func(f settings.File) any {
+		if f.AgeCheckModel == nil {
+			return nil
+		}
+		return f.AgeCheckModel
+	}},
+	{"age_verified", func(f settings.File) any {
+		if len(f.AgeVerified) == 0 {
+			return nil
+		}
+		return f.AgeVerified
+	}},
 	{"client_colors", func(f settings.File) any { return nonEmptyMap(f.ClientColors) }},
 	{"remote", func(f settings.File) any {
 		if f.Remote == nil || f.Remote.MaxCalls == 0 {

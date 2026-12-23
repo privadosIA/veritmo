@@ -109,6 +109,9 @@ type Config struct {
 	// Warnings collects non-fatal findings (deprecations, ignored fields)
 	// produced by the last Validate call; the CLI prints them to stderr.
 	Warnings []string `yaml:"-" json:"-"`
+	// partSynth is the installed synthesis model the parts of a song can use (partsengine.go), "" when there is none.
+	partSynth string
+	partBase  string // the installed base model that makes new parts, "" when none
 }
 
 // VideoEdit is what a video-edit project does: one tool of internal/video/videoedit over a video of its sources folder
@@ -309,8 +312,10 @@ type Animate struct {
 	Resolution   string   `yaml:"resolution,omitempty" json:"resolution,omitempty"`
 	Frames       int      `yaml:"frames,omitempty" json:"frames,omitempty"`
 	FPS          int      `yaml:"fps,omitempty" json:"fps,omitempty"`
-	Steps        int      `yaml:"steps,omitempty" json:"steps,omitempty"`
-	CfgScale     *float64 `yaml:"cfg_scale,omitempty" json:"cfg_scale,omitempty"`
+	// Playback is how the clip is stored: PlaybackForward plays it once and holds its last frame; empty or PlaybackLoop goes forward and back.
+	Playback string   `yaml:"playback,omitempty" json:"playback,omitempty"`
+	Steps    int      `yaml:"steps,omitempty" json:"steps,omitempty"`
+	CfgScale *float64 `yaml:"cfg_scale,omitempty" json:"cfg_scale,omitempty"`
 	// HighNoiseDiffusionModel turns on the two-expert mode (Wan A14B):
 	// DiffusionModel is then the low-noise expert and this the high-noise
 	// one, with their own steps and cfg. Empty means the single-model mode.
@@ -455,6 +460,9 @@ func (a Animate) ForScene(s Scene) Animate {
 		if s.Animation.Steps != 0 {
 			a.Steps = s.Animation.Steps
 		}
+	}
+	if s.Playback != "" {
+		a.Playback = s.Playback
 	}
 	return a.Resolved()
 }
@@ -639,6 +647,8 @@ type Scene struct {
 	// drawn and how it is animated. Absent means the project's settings.
 	Render    *SceneRender    `yaml:"render,omitempty" json:"render,omitempty"`
 	Animation *SceneAnimation `yaml:"animation,omitempty" json:"animation,omitempty"`
+	// Playback overrides defaults.animate.playback for this scene: forward plays the animation once and holds its last frame, loop goes forward and back.
+	Playback string `yaml:"playback,omitempty" json:"playback,omitempty"`
 	// DescribedBy names the vision model that wrote the prompt from a reference
 	// picture or clip, when it did. It is only a record: the reference itself is
 	// never used to generate.
@@ -1294,6 +1304,8 @@ type Track struct {
 	SongParts []string `yaml:"song_parts,omitempty" json:"song_parts,omitempty"`
 	PartOf    string   `yaml:"part_of,omitempty" json:"part_of,omitempty"`
 	PartRaw   bool     `yaml:"part_raw,omitempty" json:"part_raw,omitempty"`
+	// Patterns are the step patterns of a song (change add-song-patterns, design D3); see patterns.go.
+	Patterns []Pattern `yaml:"patterns,omitempty" json:"patterns,omitempty"`
 	// Tags are the style words of the HeartMuLa generator ("piano,happy"); empty, they can be derived from
 	// the prompt with the assistant. ACE-Step does not use them.
 	Tags Tags `yaml:"tags,omitempty" json:"tags,omitempty"`
@@ -1313,6 +1325,9 @@ type Track struct {
 
 // IsOwn reports whether the track is a song the person brought (own_song), which a run copies instead of generating.
 func (t Track) IsOwn() bool { return t.OwnSong != "" }
+
+// NeedsEngine reports whether a music engine makes the track: not a song the person brought, nor a part cut out of its song.
+func (t Track) NeedsEngine() bool { return !t.IsOwn() && t.Task != TaskSeparate }
 
 // BGM is the background music of a video project: a soundtrack generated from
 // Prompt, or the audio file File (a name in the project's sources folder),
@@ -1382,6 +1397,8 @@ const (
 	TaskCoverNoFSQ = "cover-nofsq"
 	TaskRepaint    = "repaint"
 	TaskExtract    = "extract"
+	// TaskSeparate is a part cut out of its song by demucs (no model of the engine takes part): only the split of a song writes it.
+	TaskSeparate = "separate"
 	// TaskAdd lays one new part (drums, bass, ...) over a song and TaskComplete builds a whole band round a sketch: the engine's lego
 	// and complete tasks, named for what a person asks for.
 	TaskAdd        = "add"
@@ -1518,7 +1535,7 @@ func (c *Config) UsesLM() bool {
 		return false // these generators write the song themselves: no ACE-Step language model
 	}
 	for _, t := range c.Tracks {
-		if !t.IsOwn() && t.EffectiveUseLM() {
+		if t.NeedsEngine() && t.EffectiveUseLM() {
 			return true
 		}
 	}
@@ -1528,7 +1545,7 @@ func (c *Config) UsesLM() bool {
 // GeneratesMusic reports whether any track is made by an engine: a project of own songs only needs none (their models are not checked either).
 func (c *Config) GeneratesMusic() bool {
 	for _, t := range c.Tracks {
-		if !t.IsOwn() {
+		if t.NeedsEngine() {
 			return true
 		}
 	}
@@ -2016,6 +2033,17 @@ func (c *Config) validateVideoEdit(statPath func(string) string) []error {
 // Wan accepts: sides that are positive multiples of 16 and a frame count of
 // the form 4n+1.
 func validateAnimateSettings(a Animate) []error {
+	errs := validateEngineSettings(a)
+	switch a.Playback {
+	case "", PlaybackLoop, PlaybackForward:
+	default:
+		errs = append(errs, fmt.Errorf("config: defaults.animate.playback %q is not one of loop, forward", a.Playback))
+	}
+	return errs
+}
+
+// validateEngineSettings is the part of validateAnimateSettings that depends on the engine.
+func validateEngineSettings(a Animate) []error {
 	if a.IsAnimateDiff() {
 		return validateAnimateDiffSettings(a)
 	}
@@ -2207,9 +2235,16 @@ func (c *Config) validateAnimateUse(statPath func(string) string) []error {
 		if s.Animate {
 			animated = append(animated, s.ID)
 		}
+		switch {
+		case s.Playback == "":
+		case s.Playback != PlaybackLoop && s.Playback != PlaybackForward:
+			errs = append(errs, fmt.Errorf("config: scene %q: playback %q is not one of loop, forward", s.ID, s.Playback))
+		case !s.Animate:
+			errs = append(errs, fmt.Errorf("config: scene %q: playback needs animate: true", s.ID))
+		}
 	}
 	if len(animated) == 0 {
-		return nil
+		return errs
 	}
 	a := c.Defaults.Animate
 	if a == nil {
@@ -2247,7 +2282,7 @@ func (c *Config) validateAnimateUse(statPath func(string) string) []error {
 		}
 	}
 	if c.SkipModelFiles {
-		return nil
+		return errs
 	}
 	for _, f := range files {
 		if f.path == "" && (f.name == "defaults.animate.high_noise_diffusion_model" || f.name == "defaults.animate.lora") {
@@ -2349,6 +2384,7 @@ func (c *Config) validateMusic(statPath func(string) string) []error {
 	}
 
 	c.adoptInstalledMusicModels(statPath)
+	c.findPartSynth(statPath)
 	errs = append(errs, c.validateMusicModels(statPath)...)
 	errs = append(errs, c.validateAdapters(statPath)...)
 
@@ -2408,6 +2444,7 @@ func (c *Config) validateMusic(statPath func(string) string) []error {
 		errs = append(errs, c.validateAudioCppTrack(t)...)
 	}
 	errs = append(errs, c.validateSongParts()...)
+	errs = append(errs, c.validatePatterns()...)
 
 	// Resolved export paths must not collide (track "a_v1" with one variant
 	// vs track "a" with two).
@@ -2681,7 +2718,7 @@ func (c *Config) validateSceneClip(s Scene, statPath func(string) string) []erro
 	}
 	for name, set := range map[string]bool{
 		"image": s.Image != "", "init_image": s.InitImage != "", "animate": s.Animate,
-		"motion_prompt": s.MotionPrompt != "", "animation": s.Animation != nil, "render": s.Render != nil,
+		"motion_prompt": s.MotionPrompt != "", "animation": s.Animation != nil, "playback": s.Playback != "", "render": s.Render != nil,
 	} {
 		if set {
 			errs = append(errs, fmt.Errorf("config: scene %q: clip cannot be combined with %s: the scene uses a video that already exists", s.ID, name))
@@ -2756,7 +2793,7 @@ func (c *Config) validateMotionGraphics(s Scene) []error {
 		}
 		for name, set := range map[string]bool{
 			"image": s.Image != "", "init_image": s.InitImage != "", "clip": s.Clip != "", "animate": s.Animate,
-			"motion_prompt": s.MotionPrompt != "", "animation": s.Animation != nil, "render": s.Render != nil,
+			"motion_prompt": s.MotionPrompt != "", "animation": s.Animation != nil, "playback": s.Playback != "", "render": s.Render != nil,
 		} {
 			if set {
 				bad("%s cannot be combined with %s: the scene is made from an animated page", what, name)
@@ -2917,7 +2954,7 @@ func (c *Config) validateTask(t Track, statPath func(string) string) []error {
 		bad("reference is for new songs: a track with a task uses its source")
 	}
 	switch t.Task {
-	case TaskCover, TaskCoverNoFSQ, TaskRepaint, TaskExtract, TaskAdd, TaskComplete:
+	case TaskCover, TaskCoverNoFSQ, TaskRepaint, TaskExtract, TaskAdd, TaskComplete, TaskSeparate:
 	default:
 		bad("task %q is invalid: must be %q, %q, %q, %q, %q or %q", t.Task, TaskCover, TaskCoverNoFSQ, TaskRepaint, TaskExtract, TaskAdd, TaskComplete)
 		return errs
@@ -2946,14 +2983,22 @@ func (c *Config) validateTask(t Track, statPath func(string) string) []error {
 	switch {
 	case t.Task == TaskExtract && t.Stem == "":
 		bad("extract needs a stem: one of %s", strings.Join(MusicStems, ", "))
-	case t.Task != TaskExtract && t.Stem != "":
+	case t.Task == TaskSeparate && !slices.Contains(SeparateStems, t.Stem) && !slices.Contains(ExtraStems, t.Stem):
+		bad("separate needs a stem: one of %s", strings.Join(append(slices.Clone(SeparateStems), ExtraStems...), ", "))
+	case t.Task == TaskSeparate && t.PartOf == "":
+		bad("separate is how a song is split into its parts: it needs part_of")
+	case t.Task != TaskExtract && t.Task != TaskSeparate && t.Stem != "":
 		bad("stem belongs to extract, not %q", t.Task)
 	case t.Task == TaskExtract && !slices.Contains(MusicStems, t.Stem):
 		bad("stem %q is invalid: use one of %s", t.Stem, strings.Join(MusicStems, ", "))
 	}
 	errs = append(errs, validateArrangerParts(t)...)
-	if (t.Task == TaskExtract || t.Task == TaskAdd || t.Task == TaskComplete) && strings.Contains(strings.ToLower(c.Defaults.Music.ResolvedSynth()), "turbo") {
-		bad("%s does not work with the turbo model %q: install the SFT model (Models screen, Music tab) and set defaults.music.synth_model", t.Task, c.Defaults.Music.ResolvedSynth())
+	if (t.Task == TaskExtract || t.Task == TaskAdd || t.Task == TaskComplete) && strings.Contains(strings.ToLower(c.ForTrack(t).Defaults.Music.ResolvedSynth()), "turbo") {
+		if t.PartOf != "" {
+			bad("%s needs the ACE-Step SFT model, which is not installed: install it from the Models screen (Music tab)", t.Task)
+		} else {
+			bad("%s does not work with the turbo model %q: install the SFT model (Models screen, Music tab) and set defaults.music.synth_model", t.Task, c.Defaults.Music.ResolvedSynth())
+		}
 	}
 	return errs
 }
@@ -3020,6 +3065,17 @@ func (c *Config) adoptInstalledMusicModels(statPath func(string) string) {
 func (c *Config) validateMusicModels(statPath func(string) string) []error {
 	if len(c.Tracks) == 0 || !c.GeneratesMusic() {
 		return nil
+	}
+	// The parts of the songs of another generator run on ACE-Step: its models are needed too.
+	if c.Defaults.Music.ResolvedGenerator() != GeneratorACEStep {
+		for _, t := range c.Tracks {
+			if t.PartOf != "" && t.NeedsEngine() {
+				if errs := c.ForTrack(t).checkMusicModels(statPath, false); len(errs) > 0 {
+					return errs
+				}
+				break
+			}
+		}
 	}
 	if c.Defaults.Music.UsesAudioCpp() {
 		return c.validateAudioCppModels(statPath)
@@ -3153,7 +3209,7 @@ func checkVoice(what, voice string, statPath func(string) string) []error {
 // validateHeartMuLaTrack reports what the HeartMuLa generator cannot do with a track: tasks, a reference
 // and a track without lyrics are errors; the fields that only ACE-Step understands are ignored with a warning.
 func (c *Config) validateHeartMuLaTrack(t Track) []error {
-	if !c.Defaults.Music.UsesHeartMuLa() {
+	if !c.ForTrack(t).Defaults.Music.UsesHeartMuLa() {
 		return nil
 	}
 	var errs []error
@@ -3186,7 +3242,7 @@ func (c *Config) validateHeartMuLaTrack(t Track) []error {
 // English (it reads English and Chinese phonemes and the program offers only English and Spanish), tasks, a
 // reference and a track without lyrics are errors; the fields that only ACE-Step understands are ignored with a warning.
 func (c *Config) validateDiffRhythm2Track(t Track) []error {
-	if !c.Defaults.Music.UsesDiffRhythm2() {
+	if !c.ForTrack(t).Defaults.Music.UsesDiffRhythm2() {
 		return nil
 	}
 	var errs []error

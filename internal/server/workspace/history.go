@@ -146,6 +146,7 @@ func RegisterStore(r *store.Registry) {
 	r.AddMigration(modelHashesMigration())
 	r.AddModels(&TemplateRow{})
 	r.AddMigration(templatesMigration())
+	r.AddMigration(projectVersionReasonMigration())
 }
 
 // openHistoryOn builds the history on a database the caller has opened and migrated, as the server called server (see Run.Server),

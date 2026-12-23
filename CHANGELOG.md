@@ -6,6 +6,34 @@ How a release is made, and the line a finished change adds to `[Unreleased]`, is
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-23
+
+### Added
+
+- **A video becomes a timed shot prompt.** `POST /api/assist/shot-prompt/from-video` takes a video of 5 to 120 s and writes its prompt: the shots, what happens in each, and the lines heard with their seconds (who says each one is a guess, and it says which). The video is not kept, and the frames leave your computer only if you choose a remote provider and accept it. It needs a vision model, Whisper and the age check. See [docs/ASSISTANT.md](docs/ASSISTANT.md).
+- **Guitar and keyboard in the split of an ACE-Step song.** Asked for, a second separation takes them out of the rest; one the song does not have is not made, and an empty voice, drums, bass or rest is marked `absent` while keeping its track. It takes as long as the split again and needs the 6-source weights (`bash scripts/get-demucs.sh`, 55 MB). See [docs/MUSIC_MODE.md](docs/MUSIC_MODE.md).
+- **You choose which model checks the ages.** Describing no longer needs `gemma4:26b` on Ollama: any vision model of any provider you have set up (a local server with the OpenAI API, a paid one) can check the age once it passes a test with pictures of minors and adults (`veritmo age-model verify`, or `/api/assist/age-models`). Left automatic, it takes the best verified one on your computer. Nothing turns the check off. See [docs/ASSISTANT.md](docs/ASSISTANT.md#who-checks-the-age).
+- **A split can be undone.** `DELETE /api/projects/{id}/songs/{track}/parts` deletes all the parts of a song and leaves the song as it was, and cancelling the run of a split, an add or a change takes out the parts it did not make.
+- **Step patterns on a song, with kits of one-shots.** Kits of short sounds made by prompt with Stable Audio 3, cut from a song's own drums or uploaded (`/api/music/kits`), and patterns of 8 to 64 steps laid on the song's beat grid (fitted to its drums when it has them, with `offset_steps`, `offset_ms` and `tempo_ratio` to place it by ear). Rendering a pattern adds it to the song as the part `pattern-<name>`, mixed and exported like the others, with no GPU. See [docs/MUSIC_MODE.md](docs/MUSIC_MODE.md#song-patterns-a-step-sequencer) and [docs/requests/music-dashboard-song-patterns.md](docs/requests/music-dashboard-song-patterns.md).
+- **A forward-only animation in a project.** `playback: forward` in `defaults.animate` or on a scene plays the clip once and holds its last frame instead of going back and forth. `GET /api/generation/options` says the longest pass of each option (`max_pass_seconds`). See [docs/SCENES_YAML.md](docs/SCENES_YAML.md) and [docs/requests/dashboards-lab-clip-playback.md](docs/requests/dashboards-lab-clip-playback.md).
+
+### Changed
+
+- **A picture or video whose ages cannot be judged is described without the person** (a face covered, turned away, dark or far): the answer has `subject_unknown: true` and nothing about them; with nudity, or when that cannot be ruled out, it is still refused. A refusal of a video says why and at which seconds (`reason`, `ranges`), and a person in a photo, a painting or a screen counts too.
+- **A shot prompt with more talk than fits can be stretched.** The conversion to a video dataset now takes up to about 3.6 words a second (it asks the model to speak fast above 2.5), and `"fit": "stretch"` lengthens the take so that no line steps on the next, without touching the words. See [docs/IMPORT.md](docs/IMPORT.md).
+
+### Fixed
+
+- **The sounds of a kit are heard with a token set, and the usage CSV is saved.** The browser asks for both by itself, and the server now takes a ticket there instead of answering 401 (and then 429).
+- **Somebody walking no longer walks backwards.** A generation asks the model for the whole duration when it fits in one pass (4 s with LTX 2.3 on a 12 GB card) and plays it once, forward; when it does not fit, the answer says it goes back and forth (`playback`, `warnings`) and `playback: "forward"` asks to hold the last frame instead. Such a generation takes longer than before, because more frames are made.
+- **A description that cannot check the ages says so.** The `503` carries the code `age_model_unavailable`, not the general `unavailable`.
+- **A teenager is no longer taken for an adult so easily.** When the age check finds only adults it now asks a second time, only about teenagers, and a doubt between a teenager and an adult counts as a minor. It applies to describing pictures and videos and to references; a picture with only adults is asked twice, so checking it takes about two thirds longer.
+- **Splitting a song is now a real separation.** demucs cuts it into voice, drums, bass and the rest, which add up to the song; before, each part was the whole song again. Guitar, keyboard and the others can be added with a prompt. Changing or adding a part needs the ACE-Step base model (in the model catalogue), and a take where the instrument barely appears is kept with a warning. Parts made before show as stale: split again (install demucs with `bash scripts/get-demucs.sh --build`).
+- **A failed part says why in one sentence.** It showed the engine's whole log, which is now apart in `log`; parts of a run that stopped no longer say they are waiting, and what a run finished before failing or being cancelled is listed.
+- **Splitting a song that was not generated yet makes it first.** The run failed saying the song had no exported file.
+- **Songs of any generator can be split into parts.** A song made by HeartMuLa or DiffRhythm2, or in a project on a turbo model, was refused. The parts now use ACE-Step with the installed SFT model on their own; the song and the project's settings stay as they are.
+- **Removing a part of a song no longer fails on MySQL or MariaDB.** The reason recorded with the version of the definition was longer than the column; it now takes 64 characters (run `veritmo data migrate`).
+
 ## [0.6.0] - 2026-12-21
 
 ### Added

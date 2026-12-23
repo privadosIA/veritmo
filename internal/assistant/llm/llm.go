@@ -86,6 +86,8 @@ type Model struct {
 	Name      string
 	SizeBytes int64
 	Vision    *bool
+	// Digest identifies the exact file of the model, where the provider says it (Ollama); empty elsewhere.
+	Digest string
 }
 
 // Provider is something that answers chat calls and lists its models.

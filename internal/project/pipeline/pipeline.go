@@ -289,12 +289,15 @@ func musicBinaries(cfg *config.Config, only string, bins []string, server bool) 
 		out = []string{export.FFmpegBinary, "ffprobe"} // songs the person brought are copied and measured: no engine program
 	case cfg.Defaults.Music.UsesAudioCpp():
 		out = append(slices.DeleteFunc(slices.Clone(bins), func(b string) bool { return b == music.BinarySynth }), music.BinaryAudioCpp) // audiocpp_cli replaces ace-synth; there is no language model
+		if runMakesParts(cfg, cache.NewOnlyFilter(only)) {
+			out = append(out, music.BinarySynth) // the parts of a song are ACE-Step's
+		}
 	case server:
 		out = []string{music.BinaryServer} // one program replaces ace-lm and ace-synth
 	default:
 		out = bins
 		for _, t := range cfg.Tracks {
-			if cache.NewOnlyFilter(only).ShouldProcess(t.ID) && !t.IsOwn() && t.EffectiveUseLM() {
+			if cache.NewOnlyFilter(only).ShouldProcess(t.ID) && t.NeedsEngine() && t.EffectiveUseLM() {
 				out = append(slices.Clone(bins), music.BinaryLM)
 				break
 			}
@@ -310,9 +313,9 @@ func musicBinaries(cfg *config.Config, only string, bins []string, server bool) 
 	return out
 }
 
-// OnlyOwnSongs reports whether a run limited to only ("" for all) of a music project processes tracks that are all songs the person brought: it makes no
-// song, so it needs no engine, and the server does not ask whether one is running.
-func OnlyOwnSongs(cfg *config.Config, only string) bool {
+// NeedsNoGenerator reports whether a run limited to only ("" for all) of a music project makes nothing with the project's generator: its tracks are songs the
+// person brought or parts of songs (which are ACE-Step's). The server does not ask then whether the generator's service is running.
+func NeedsNoGenerator(cfg *config.Config, only string) bool {
 	if cfg == nil || cfg.Output.Mode != config.ModeMusic || IsMixID(cfg, only) {
 		return false
 	}
@@ -321,7 +324,7 @@ func OnlyOwnSongs(cfg *config.Config, only string) bool {
 		if !cache.NewOnlyFilter(only).ShouldProcess(t.ID) {
 			continue
 		}
-		if !t.IsOwn() {
+		if t.NeedsEngine() && t.PartOf == "" {
 			return false
 		}
 		n++
@@ -332,7 +335,7 @@ func OnlyOwnSongs(cfg *config.Config, only string) bool {
 // tracksNeedEngine reports whether a run limited to only ("" for all) makes any song: a track that is not one the person brought.
 func tracksNeedEngine(cfg *config.Config, only string) bool {
 	for _, t := range cfg.Tracks {
-		if cache.NewOnlyFilter(only).ShouldProcess(t.ID) && !t.IsOwn() {
+		if cache.NewOnlyFilter(only).ShouldProcess(t.ID) && t.NeedsEngine() {
 			return true
 		}
 	}
@@ -877,7 +880,7 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 			if animated {
 				clipScene.AnimatedPath = animPath
 				clipScene.AnimatedDuration = animatedDuration(cfg.Defaults.Animate, scene)
-				clipScene.AnimatedHold = scene.EndsOnPicture()
+				clipScene.AnimatedHold = scene.PlaysForward(cfg.Defaults.Animate.ForScene(scene))
 				if cfg.Defaults.Animate.ModelAudio && scene.Clip == "" && !scene.IsMotionGraphic() && !scene.ClipTrimmed() {
 					clipScene.AmbientPath = animate.AmbientPath(animRawPath)
 					clipScene.AmbientSpeech = cfg.Defaults.Animate.ModelAudioSpeech
@@ -1791,6 +1794,9 @@ func SceneAnimateParams(cfg *config.Config, scene config.Scene, base string) cac
 		Steps:          a.Steps,
 		CfgScale:       *a.CfgScale,
 	}
+	if a.Playback == config.PlaybackForward {
+		p.Playback = a.Playback
+	}
 	if a.IsAnimateDiff() {
 		// The Wan models are not inputs of an AnimateDiff clip.
 		p.Engine = config.EngineAnimateDiff
@@ -1876,7 +1882,7 @@ func sceneInputHashes(base string, scene config.Scene) (end string, refs []strin
 // forward frames plus the reversed ones minus the two shared endpoints.
 func animatedDuration(a *config.Animate, scene config.Scene) float64 {
 	r := a.ForScene(scene)
-	if scene.EndsOnPicture() {
+	if scene.PlaysForward(r) {
 		return float64(r.Frames) / float64(r.FPS) // played once, not back and forth
 	}
 	return float64(2*r.Frames-2) / float64(r.FPS)

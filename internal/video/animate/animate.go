@@ -379,9 +379,9 @@ func Run(ctx context.Context, r runner.CommandRunner, p Params, env []string) (l
 	if err != nil {
 		return loadMs, fmt.Errorf("animate: scene %q: sd: %w", p.Scene.ID, err)
 	}
-	// A clip that ends on a given picture plays once, forward: the ping-pong would end on the first one.
+	// A clip that was asked for forward, or that ends on a given picture, plays once: the ping-pong would end on the first one.
 	convert := BuildPingPongArgs(p.RawPath, p.OutPath, a.Frames)
-	if in.EndImage != "" {
+	if in.EndImage != "" || a.Playback == config.PlaybackForward {
 		convert = BuildForwardArgs(p.RawPath, p.OutPath)
 	}
 	if _, err := r.Run(ctx, FFmpegBinary, convert); err != nil {

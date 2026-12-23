@@ -31,52 +31,50 @@ func partsInput(action string, parts ...string) PartsEstimateInput {
 
 func TestEstimateParts_TiersAndNotices(t *testing.T) {
 	s := newTestServer(t)
-	five := partsInput("split", "drums", "bass", "vocals", "guitar", "keyboard")
+	two := partsInput("add", "strings", "brass")
 
 	withCards(t, s, "0, NVIDIA GeForce RTX 4070, 11000, 12282")
-	big := s.EstimateParts(context.Background(), five)
+	big := s.EstimateParts(context.Background(), two)
 	if big.Device != DeviceGPU || big.Source != sourceTable || !big.Measured || len(big.Notices) != 0 || big.VRAMMB != 12282 {
 		t.Fatalf("a card that fits: %+v", big)
 	}
-	if big.PerPartSeconds["drums"] != 13 || big.Seconds != 66 {
+	if big.PerPartSeconds["strings"] != 13 || big.Seconds != 28 {
 		t.Errorf("seconds: %+v", big)
 	}
 
 	withCards(t, s, "0, NVIDIA GeForce RTX 3070, 7000, 8192")
-	small := s.EstimateParts(context.Background(), five)
+	small := s.EstimateParts(context.Background(), two)
 	if small.Device != DeviceGPUSmall || len(small.Notices) != 1 || small.Notices[0].Code != "gpu_small_slow" || small.Seconds <= big.Seconds || small.Measured {
 		t.Fatalf("a card of 8 GB: %+v", small)
 	}
 
 	withCards(t, s)
-	cpu := s.EstimateParts(context.Background(), five)
+	cpu := s.EstimateParts(context.Background(), two)
 	if cpu.Device != DeviceCPU || len(cpu.Notices) != 1 || cpu.Notices[0].Code != "cpu_slow" || cpu.Seconds <= small.Seconds || !strings.Contains(cpu.Notices[0].Message, "slow") {
 		t.Fatalf("no card: %+v", cpu)
 	}
-
-	// fewer parts: less time, the same figure for each part
-	two := s.EstimateParts(context.Background(), partsInput("split", "drums", "bass"))
-	if two.Seconds >= cpu.Seconds || two.PerPartSeconds["drums"] != cpu.PerPartSeconds["drums"] {
-		t.Errorf("two parts: %+v against %+v", two, cpu)
+	// a split runs on the processor whatever the card, and says nothing about it
+	if e := s.EstimateParts(context.Background(), partsInput("split", "drums", "bass")); len(e.Notices) != 0 || e.SharedSeconds != 101 {
+		t.Errorf("a split: %+v", e)
 	}
 }
 
 func TestEstimateParts_ActionsAndTheSongItself(t *testing.T) {
 	s := newTestServer(t)
 	withCards(t, s, "0, NVIDIA GeForce RTX 4070, 11000, 12282")
-	split := s.EstimateParts(context.Background(), partsInput("split", "drums"))
-	change := s.EstimateParts(context.Background(), partsInput("change", "drums"))
-	if change.PerPartSeconds["drums"] < 2*split.PerPartSeconds["drums"]-1 || change.PerPartSeconds["drums"] > 2*split.PerPartSeconds["drums"] {
-		t.Errorf("a change is an add and an extract: %+v %+v", change, split)
+	split := s.EstimateParts(context.Background(), partsInput("split", "vocals", "drums", "bass", "other"))
+	if split.Seconds != split.SharedSeconds+4+3 {
+		t.Errorf("one separation for all the parts: %+v", split)
 	}
-	many := s.EstimateParts(context.Background(), partsInput("add", "strings", "brass"))
-	if many.SharedSeconds == 0 || many.PerPartSeconds["strings"] != split.PerPartSeconds["drums"] {
-		t.Errorf("several parts are a complete and an extract each: %+v", many)
+	strs := s.EstimateParts(context.Background(), partsInput("change", "strings"))
+	drums := s.EstimateParts(context.Background(), partsInput("change", "drums"))
+	if drums.PerPartSeconds["drums"] != strs.PerPartSeconds["strings"]+split.SharedSeconds {
+		t.Errorf("a take of the drums is checked with demucs: %+v %+v", drums, strs)
 	}
 	in := partsInput("split", "drums")
 	in.MakesSong = true
 	with := s.EstimateParts(context.Background(), in)
-	if with.SongSeconds == 0 || with.Seconds <= split.Seconds || with.Measured {
+	if with.SongSeconds == 0 || with.Seconds <= with.SharedSeconds+4 || with.Measured {
 		t.Errorf("the song when the run makes it: %+v", with)
 	}
 }
@@ -88,29 +86,26 @@ func TestEstimateParts_TheHistoryTakesOver(t *testing.T) {
 	h := s.wsHandler
 	seed := func(n int) {
 		for i := 0; i < n; i++ {
-			if err := h.SeedRow(&CalibrationSample{RunID: "r", Server: h.rm.hist.server, GPU: "NVIDIA GeForce RTX 4070", Kind: kindPartExtract, Actual: 6, Model: "acestep-v15-sft-Q8_0.gguf",
+			if err := h.SeedRow(&CalibrationSample{RunID: "r", Server: h.rm.hist.server, GPU: "NVIDIA GeForce RTX 4070", Kind: kindPartAdd, Actual: 6, Model: "acestep-v15-sft-Q8_0.gguf",
 				Resolution: "song", Frames: 120, Units: 1, Succeeded: true, At: time.Now().UTC()}); err != nil {
 				t.Fatal(err)
 			}
 		}
 	}
 	seed(2)
-	if e := s.EstimateParts(context.Background(), partsInput("split", "drums")); e.Source != sourceTable {
+	if e := s.EstimateParts(context.Background(), partsInput("add", "strings")); e.Source != sourceTable {
 		t.Fatalf("two runs are not enough: %+v", e)
 	}
 	seed(1)
-	e := s.EstimateParts(context.Background(), partsInput("split", "drums"))
-	if e.Source != sourceHistory || e.PerPartSeconds["drums"] != 6 || !e.Measured {
+	e := s.EstimateParts(context.Background(), partsInput("add", "strings"))
+	if e.Source != sourceHistory || e.PerPartSeconds["strings"] != 6 || !e.Measured {
 		t.Fatalf("three runs: %+v", e)
-	}
-	if mixed := s.EstimateParts(context.Background(), partsInput("change", "drums")); mixed.Source != sourceMixed {
-		t.Errorf("an add that was never timed makes it mixed: %+v", mixed)
 	}
 }
 
 // A run of parts leaves a sample for each call it made, per second of song, and only for the tracks that are parts.
 func TestPartSamples(t *testing.T) {
-	plan, err := config.EnsureSongParts([]byte(songPartsDef), "song", []string{"drums"}, 0)
+	plan, err := config.AddParts([]byte(songPartsDef), "song", []string{"drums"}, "a kit", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,7 +119,7 @@ func TestPartSamples(t *testing.T) {
 		`{"type":"phase_end","scene_id":"song-drums","phase":"export","duration_ms":100}`,
 	}
 	got := partSamples("run-1", "NVIDIA GeForce RTX 4070", nil, cfg, lines, map[string]float64{"song": 120}, true)
-	if len(got) != 1 || got[0].Kind != kindPartExtract || got[0].Frames != 120 || got[0].Actual != 12.7 || got[0].Model != "acestep-v15-sft-Q8_0.gguf" || !got[0].Succeeded {
+	if len(got) != 1 || got[0].Kind != kindPartAdd || got[0].Frames != 120 || got[0].Actual != 12.7 || got[0].Model != "acestep-v15-sft-Q8_0.gguf" || !got[0].Succeeded {
 		t.Fatalf("samples: %+v", got)
 	}
 	if none := partSamples("run-1", "NVIDIA GeForce RTX 4070", nil, cfg, lines, map[string]float64{}, true); len(none) != 0 {

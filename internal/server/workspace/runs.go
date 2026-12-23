@@ -68,6 +68,10 @@ func lanesOf(gpu string) []string {
 }
 
 type runManager struct {
+	// onCancel undoes what a cancelled run wrote before it started (the parts of a song it did not make).
+	onCancel func(project, only string)
+	// onEnd looks at what any run made, after it (a take of a part that came out with a warning).
+	onEnd       func(project, only string)
 	mu          sync.Mutex
 	hist        *historyStore
 	projectsDir string
@@ -291,7 +295,7 @@ func (m *runManager) launchProject(projectID string, req RunRequest) (Run, int, 
 	if !pipeline.ValidGPUPlan(req.GPUPlan) {
 		return Run{}, 0, &LaunchError{Status: http.StatusUnprocessableEntity, Code: api.CodeValidation, Msg: fmt.Sprintf("gpu_plan %q is not auto, scene, phase or single", req.GPUPlan)}
 	}
-	if m.preflight != nil && !pipeline.OnlyOwnSongs(cfg, req.Only) { // songs the person brought are copied: no generator has to be running
+	if m.preflight != nil && !pipeline.NeedsNoGenerator(cfg, req.Only) { // own songs are copied and parts are made by ACE-Step: no service has to be running
 		if lerr := m.preflight(cfg); lerr != nil {
 			return Run{}, 0, lerr
 		}
@@ -479,6 +483,15 @@ func (m *runManager) work(ctx context.Context, rn *run) {
 		artifact, err = m.execute(ctx, rn, emitter)
 	}()
 	m.afterRun(rn.rec.Project)
+	m.mu.Lock()
+	cancelled := err != nil && rn.userCancel
+	m.mu.Unlock()
+	if cancelled && m.onCancel != nil { // before the lanes are free: no other run of the project starts from what is being undone
+		m.onCancel(rn.rec.Project, rn.rec.Only)
+	}
+	if m.onEnd != nil {
+		m.onEnd(rn.rec.Project, rn.rec.Only)
+	}
 
 	m.mu.Lock()
 	now := time.Now().UTC()
@@ -604,6 +617,11 @@ func (m *runManager) cancelRun(id string) (Run, *LaunchError) {
 		delete(m.runs, id)
 		rn.log.Close()
 		rec := rn.rec
+		m.mu.Unlock()
+		if m.onCancel != nil {
+			m.onCancel(rec.Project, rec.Only)
+		}
+		m.mu.Lock()
 		// Runs behind the cancelled one may now be able to start.
 		m.scheduleLocked()
 		m.mu.Unlock()
