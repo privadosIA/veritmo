@@ -96,6 +96,9 @@ func FallbackPieces(s Script, cat Catalog) []string {
 // FallbackPiecesWith is FallbackPieces for a caller that has already read the parts of the script (see EstimateRenderWith).
 func FallbackPiecesWith(s Script, parts map[string]Part) []string {
 	var out []string
+	if s.Look != "" {
+		return nil // which scenes the fixed rule wrote is said by the scenes of the film
+	}
 	for _, p := range s.Pieces {
 		if p.Blender != nil {
 			continue // a 3D scene is not a part the fixed rule chose

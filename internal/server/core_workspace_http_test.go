@@ -30,14 +30,16 @@ func TestEstimate_ATokenIsNeeded(t *testing.T) {
 	}
 }
 
-func TestMedia_ServerRefusesToStartWithAnUnwritableDirectory(t *testing.T) {
+// A media directory that cannot be used does not stop the server: it starts, and nothing is written in its place.
+func TestMedia_ServerStartsWithAnUnavailableDirectory(t *testing.T) {
 	repo := t.TempDir()
 	f := filepath.Join(repo, "file")
 	os.WriteFile(f, []byte("x"), 0o644)
-	_, err := New(Config{ProjectsDir: filepath.Join(repo, "projects"), DBPath: filepath.Join(repo, "o.db"), MediaDir: filepath.Join(f, "media")})
-	if err == nil || !strings.Contains(err.Error(), "media directory") {
+	s, err := New(Config{ProjectsDir: filepath.Join(repo, "projects"), DBPath: filepath.Join(repo, "o.db"), MediaDir: filepath.Join(f, "media")})
+	if err != nil {
 		t.Fatalf("err = %v", err)
 	}
+	t.Cleanup(s.Close)
 }
 
 func TestMetrics_NeedsTheTokenLikeTheRestOfTheAPI(t *testing.T) {
@@ -147,5 +149,23 @@ func TestModels_InstallRefusedWhenTheDirectoryIsGone(t *testing.T) {
 	env := doJSON(t, s.Handler(), http.MethodGet, "/api/environment", nil)
 	if !strings.Contains(env.Body.String(), `"available":false`) {
 		t.Fatalf("the environment must say it is unavailable: %s", env.Body)
+	}
+}
+
+// While the media directory is not there nothing is downloaded or imported either.
+func TestMedia_NothingIsDownloadedWithoutTheDirectory(t *testing.T) {
+	repo := t.TempDir()
+	f := filepath.Join(repo, "file")
+	os.WriteFile(f, []byte("x"), 0o644)
+	s, err := New(Config{ProjectsDir: filepath.Join(repo, "projects"), DBPath: filepath.Join(repo, "o.db"), MediaDir: filepath.Join(f, "media")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(s.Close)
+	for _, path := range []string{"/api/downloads", "/api/music/engines/heartmula/install", "/api/models3d/packs/x/install"} {
+		rec := doJSON(t, s.Handler(), http.MethodPost, path, map[string]any{})
+		if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), "media directory") {
+			t.Errorf("%s: %d %s", path, rec.Code, rec.Body.String())
+		}
 	}
 }

@@ -4,7 +4,7 @@
 
 It re-syncs the mouth of a clip to a voice with MuseTalk 1.5 (the C# port in `dotnet/musetalk`, no Python at run time). In a music video it can be asked for on the shots where the singer is on camera while a line is sung. It is **off by default**, in every project, scene and request.
 
-Why it is here at all: it is the only lip-sync model that fits the cards of this project (LongCat and Wan S2V do not run on them, see [LIPSYNC_STUDY.md](LIPSYNC_STUDY.md)), and the owner wanted to be able to try it. What it does: it finds the face, redraws a 256x256 crop of the mouth region with the voice, and pastes it back. Expect a soft patch on stylised video, little movement on fast lyrics and no change at all where no face is found.
+Why it is here at all: it is the only lip-sync model that fits the cards of this project (LongCat and Wan S2V do not run on them), so it is the one that can be tried. What it does: it finds the face, redraws a 256x256 crop of the mouth region with the voice, and pastes it back. Expect a soft patch on stylised video, little movement on fast lyrics and no change at all where no face is found.
 
 ## Install
 

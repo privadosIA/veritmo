@@ -59,17 +59,17 @@ A one-shot step of the stack SHALL run the migration of the schema against the M
 
 ### Requirement: The server starts in its default content mode
 
-The server of the stack SHALL start in the content mode the server has by default, without any option added by the stack. Any other option of the server's command line SHALL be given only through one variable of the environment, empty by default, that the person sets in their own `.env`. The Compose file, the Dockerfile, `.env.example` and the documents of the stack that the public tree carries SHALL NOT name an option, a variable, a script or a piece that exists only in the private edition; the edition SHALL be chosen when the image is built, through a build argument that is empty by default.
+The server of the stack SHALL start in the content mode the server has by default, without any option added by the stack. Any other option of the server's command line SHALL be given only through one variable of the environment, empty by default, that the person sets in their own `.env`.
 
 #### Scenario: The default
 
 - **WHEN** the stack is started with the example environment
 - **THEN** `GET /api/environment` of the server reports the default content mode, and a project marked for adults does not exist for the API
 
-#### Scenario: The public tree
+#### Scenario: What the files name
 
-- **WHEN** the public tree is produced
-- **THEN** none of the files of the stack names an option of the private edition, a personal path, a host name or a private address of the owner
+- **WHEN** the files of the stack are read
+- **THEN** none of the files of the stack names a personal path, a host name or a private address of the owner
 
 ### Requirement: Secrets are given by the person and never written in the file
 
@@ -125,7 +125,7 @@ Nothing SHALL have to be typed in a screen or edited in a file for the pieces of
 
 ### Requirement: The dashboard stays outside and connects to the server
 
-The dashboard (`dashboards-lab`) SHALL NOT be part of the stack. The server SHALL be published for it, and the origin the dashboard is served from SHALL be given in `.env` and allowed as a browser origin when the server starts, so that no command has to be run on the container; the token of the server SHALL be the way the dashboard authenticates, and the documentation SHALL say how to read it and which address to give the dashboard.
+The dashboard (`dashboards-labs`) SHALL NOT be part of the stack. The server SHALL be published for it, and the origin the dashboard is served from SHALL be given in `.env` and allowed as a browser origin when the server starts, so that no command has to be run on the container; the token of the server SHALL be the way the dashboard authenticates, and the documentation SHALL say how to read it and which address to give the dashboard.
 
 #### Scenario: A dashboard on another origin
 
@@ -220,7 +220,7 @@ A step of the same Compose file (profile `install`) SHALL run the pinned install
 
 ### Requirement: The stack says what it leaves out
 
-The Compose file, the README and the documentation of the stack SHALL state, in words that are true in both editions (the private edition adds its own sentence in a marked block), that the stack has no container for the .NET services (the song recognition and the vision of the video-edit tools), that the server runs them itself from the installation folder, that where the folder has none the tasks that need them are reported unavailable with their reason, and that the installer step of the public edition does not build them; and that the dashboard (`dashboards-lab`) is a separate project that connects from outside. The statement SHALL name no option, piece or file that exists only in another edition.
+The Compose file, the README and the documentation of the stack SHALL state that the stack has no container for the .NET services (the song recognition and the vision of the video-edit tools), that the server runs them itself from the installation folder, that where the folder has none the tasks that need them are reported unavailable with their reason, and that the installer step does not build them; and that the dashboard (`dashboards-labs`) is a separate project that connects from outside. The statement SHALL name no option, piece or file that the tree does not carry.
 
 #### Scenario: What a reader finds
 

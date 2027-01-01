@@ -8,12 +8,14 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
 
 	"veritmo/internal/platform/edition"
 	"veritmo/internal/server/api"
+	srvmodels "veritmo/internal/server/models"
 	"veritmo/internal/setup"
 )
 
@@ -39,9 +41,44 @@ func modelName(key string) string {
 	return ""
 }
 
+// foundBudget is how long the list of what was already in the folder of models may take: a network folder that does not answer must not hang the page.
+const foundBudget = 3 * time.Second
+
+// SetupCatalog gives the setup the part of the model catalog it reads (the setup does not import the server).
+func SetupCatalog() []setup.Model {
+	var out []setup.Model
+	for _, e := range Catalog() {
+		m := setup.Model{ID: e.ID, Name: e.Name, NameEN: e.NameEN, Kind: e.Kind, Commercial: e.Commercial, VRAMMB: e.VRAMMB, MinRAMGB: e.MinRAMGB, MinRAMAdvised: e.MinRAMAdvised, SizeBytes: e.SizeBytes, Licence: e.Licence, RequiresToken: e.RequiresToken}
+		// the folder the server looks in for this kind of model (models/music, models/video…): the files go there, not all in models/
+		if k, ok := srvmodels.FindKind(e.Kind); ok {
+			m.Dest = filepath.ToSlash(k.Dir)
+		}
+		for _, f := range e.Files {
+			mf := setup.ModelFile{Name: f.Name, URL: f.URL, Convert: f.Convert, Size: f.Size, SHA256: f.SHA256}
+			if len(e.Files) == 1 && f.Convert == "" && mf.Size == 0 {
+				mf.Size = e.SizeBytes // a model of one file: the catalog's size is the file's
+			}
+			m.Files = append(m.Files, mf)
+		}
+		out = append(out, m)
+	}
+	return out
+}
+
+// modelsInUse is the folder of models the server reads: the one chosen, or models/ of the install.
+func (s *Server) modelsInUse() string {
+	if s.cfg.ModelsDir != "" {
+		return s.cfg.ModelsDir
+	}
+	return filepath.Join(s.installDir(), "models")
+}
+
 type installAnswer struct {
 	setup.Installed
-	Version string `json:"version,omitempty"`
+	// Found is what the folder of models in use has that this install did not put there (models of another install, copied by hand): listed apart, never in
+	// Groups, never in TotalBytes, and never deleted by an uninstall.
+	Found   *setup.FoundModels `json:"found,omitempty"`
+	Version string             `json:"version,omitempty"`
 	Server  struct {
 		PID int `json:"pid"`
 	} `json:"server"`
@@ -51,6 +88,7 @@ type installAnswer struct {
 func (s *Server) handleInstallGet(w http.ResponseWriter, r *http.Request) {
 	var out installAnswer
 	out.Installed = setup.InspectInstall(s.installDir(), modelName)
+	out.Found = setup.InspectFound(s.modelsInUse(), SetupCatalog(), setup.OwnedModels(s.installDir()), foundBudget)
 	out.Version, out.Server.PID = edition.Version, os.Getpid()
 	api.WriteJSON(w, http.StatusOK, out)
 }

@@ -145,6 +145,12 @@ func TestPlanGPUs_TheReasonOfAPhaseSaysWhetherTheRAMOrTheMemoryDecided(t *testin
 	if !strings.Contains(ram.Reason, "RAM") {
 		t.Errorf("reason = %q, want the RAM", ram.Reason)
 	}
+	// the plan tells the truth: the videos go one at a time, and how much RAM would make both cards work on them at once
+	const gib = int64(1) << 30
+	honest := PlanGPUs([]Card{card4070, card5060Ti}, Needs{DrawMB: 6000, AnimateMB: 9000, Animated: 3, AnimateSlots: 1, AnimateRAM: 28 * gib, AvailRAM: 58 * gib}, GPUPlanAuto)
+	if honest.RAMForAllGB != 60 || !strings.Contains(honest.Reason, "one at a time") || !strings.Contains(honest.Reason, "60 GB of RAM") || !strings.Contains(honest.Reason, "58 GB available") {
+		t.Errorf("ram_for_all_gb %d, reason = %q: it must say the videos go one at a time and that 60 GB would make both work at once", honest.RAMForAllGB, honest.Reason)
+	}
 	mem := PlanGPUs([]Card{card4070, card5060Ti}, Needs{DrawMB: 6000, AnimateMB: 14000, Animated: 3}, GPUPlanAuto)
 	if !strings.Contains(mem.Reason, "does not fit") {
 		t.Errorf("reason = %q, want the memory", mem.Reason)

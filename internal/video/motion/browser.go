@@ -80,7 +80,8 @@ var extraPaths = func() []string {
 }
 
 // knownPaths are the places a browser is when it is not on the PATH: the Chrome for Testing that scripts/get-chrome.sh and the installer put
-// in bin/chrome-for-testing (its chrome.exe on Windows), and where the system's installers put Google Chrome.
+// in bin/chrome-for-testing (its chrome.exe on Windows), and where the system's installers put Google Chrome. On Linux `veritmo setup` unpacks the
+// Chrome for Testing there and makes no launcher on the PATH (scripts/get-chrome.sh makes bin/chromium), so it is looked for in its own folder.
 func knownPaths(goos string, getenv func(string) string) []string {
 	bundled := filepath.Join("bin", "chrome-for-testing")
 	var out []string
@@ -88,6 +89,8 @@ func knownPaths(goos string, getenv func(string) string) []string {
 		bundled = abs
 	}
 	switch goos {
+	case "linux":
+		out = append(out, filepath.Join(bundled, "chrome-linux64", "chrome"))
 	case "windows":
 		out = append(out, filepath.Join(bundled, "chrome-win64", "chrome.exe"))
 		for _, root := range []string{getenv("ProgramFiles"), getenv("ProgramFiles(x86)"), getenv("LocalAppData")} {

@@ -23,11 +23,13 @@ import (
 
 // ManageItem is one installed item as the page lists it.
 type ManageItem struct {
-	Key      string   `json:"key"`
-	Size     int64    `json:"size"`
-	Files    int      `json:"files"`
-	At       string   `json:"at"`
-	Features []string `json:"features,omitempty"`
+	Key string `json:"key"`
+	// Title is what the person reads instead of the key.
+	Title    capability.Text `json:"title"`
+	Size     int64           `json:"size"`
+	Files    int             `json:"files"`
+	At       string          `json:"at"`
+	Features []string        `json:"features,omitempty"`
 	// List is the files of the item with their size, so that the page can unfold them (the biggest first, at most maxListed; More says how many are left out).
 	List []ManageFile `json:"list,omitempty"`
 	More int          `json:"more,omitempty"`
@@ -68,8 +70,11 @@ type ServerState struct {
 	Port    int  `json:"port,omitempty"`
 	// Here is true when the server that answers is the one of this folder, known by the folder it says it runs in (a server that was started by hand, with
 	// the script of the install, is not the recorded one but it is this one). Ours is the stronger claim: it is the process this page started and can stop.
-	Here bool   `json:"here,omitempty"`
-	URL  string `json:"url,omitempty"` // where the product is, when a server answers
+	Here bool `json:"here,omitempty"`
+	// Serving is true when the server that answers is the one that serves this very page (`veritmo serve` with the page at /setup/): it is known to be the one of
+	// the folder it runs in, and a removal hands the work to a helper that waits for it to stop (see handleRemove).
+	Serving bool   `json:"serving,omitempty"`
+	URL     string `json:"url,omitempty"` // where the product is, when a server answers
 }
 
 // ManageState is what the management screen shows.
@@ -90,6 +95,10 @@ type ManageState struct {
 	// ServerOnly says the install was made as the server only; CanAddDashboard that the release in use carries a dashboard to add (the server fills it).
 	ServerOnly      bool `json:"server_only,omitempty"`
 	CanAddDashboard bool `json:"can_add_dashboard,omitempty"`
+	// Embedded says the page is served by the server of the install (so the address of the product is the one the page was opened with, not the local one),
+	// and Desktop that this machine has a desktop to leave an icon on: a container or a server with no screen has none, and the page does not talk about one.
+	Embedded bool `json:"embedded"`
+	Desktop  bool `json:"desktop"`
 }
 
 // WhereInfo is what the person needs to find Veritmo again: the address, the folder, the script that starts it (for when there is no icon) and the log.

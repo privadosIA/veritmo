@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"veritmo/internal/platform/cache"
+	"veritmo/internal/project/config"
 )
 
 func TestAnimationTrim_CutsThePartOfTheForwardAnimationWithoutMakingItAgain(t *testing.T) {
@@ -135,5 +136,17 @@ func TestKeptAnimation_KeptWithTheClipAndPrunedWhenTheSceneStopsAnimating(t *tes
 	}
 	if _, err := os.Stat("out/clips/moving.mp4"); err != nil {
 		t.Fatalf("the clip stays: %v", err)
+	}
+}
+
+// An animation played forward only is not stored twice over: all of its length can be cut from.
+func TestAnimationTrim_AForwardAnimationIsNotHalved(t *testing.T) {
+	cfg := animateProject(t)
+	cfg.Scenes[0].Playback = config.PlaybackForward
+	a := cfg.Defaults.Animate.ForScene(cfg.Scenes[0])
+	start, end := 0.5, float64(a.Frames)/float64(a.FPS)
+	cfg.Scenes[0].ClipStart, cfg.Scenes[0].ClipEnd = &start, &end
+	if _, err := runAnimateVideo(t, cfg, animateRunner(false), &cache.Manifest{Scenes: map[string]cache.SceneEntry{}}); err != nil {
+		t.Fatalf("%d frames at %d fps, cut %.2f-%.2f: %v", a.Frames, a.FPS, start, end, err)
 	}
 }

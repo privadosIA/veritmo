@@ -1,7 +1,7 @@
 # motion-scene-parts Specification
 
 ## Purpose
-TBD - created by archiving change add-scene-parts. Update Purpose after archive.
+Lets the assistant write a scene for each verse of a music video from the saved piece, one at a time or in a batch for the whole script, to be approved with previews. It covers the writer's input and instructions, the checks a scene must pass, the automatic repairs, and how scene parts belong to their piece.
 
 ## Requirements
 
@@ -63,7 +63,7 @@ scenes; a script piece of another piece SHALL NOT use it (`422` naming both piec
 ### Requirement: Scenes for a whole script are written in the background and approved with their previews
 
 `POST /api/music-motion/pieces/{id}/scenes` (optional `script_pieces`, `only: "failed"`, `brief_mode`, `model`, `provider`) SHALL answer `202` and write one draft per
-script piece in order, reporting `scenes: { state, done, total, drafts[] }` on the piece; `409` while a proposal, a render or another batch runs;
+script piece in order (a 3D (blender) script piece is left out, and naming one is `422`), reporting `scenes: { state, done, total, drafts[] }` on the piece; `409` while a proposal, a render or another batch runs;
 `DELETE` cancels after the current draft. `only: "failed"` SHALL select the script pieces whose last batch left them with an earlier scene. Each draft SHALL be approved as any draft; `POST /pieces/{id}/scenes/approve` SHALL approve every `ready`
 draft of the batch and set each script piece's `part` to its scene, validating and saving the script as `PUT /script` does, and SHALL refuse when
 the script changed since the batch started, naming the script piece. A script piece whose drafts all failed SHALL be reported in the batch with `kept_previous: true` and the last problems, and the piece review SHALL name the pieces whose scene is older than the last batch.
@@ -82,7 +82,7 @@ the script changed since the batch started, naming the script piece. A script pi
 
 ### Requirement: A scene carries no captions, draws big, and keeps the design's system
 
-A scene draft SHALL be refused by the page checks, with the reason, when, at the middle of the scene: its visible text contains a word that is in none of its lines, its keyword, the design's concept, the song's title or the brief (a section name, a timestamp, a counter, a route number: captions belong to the `hud-chrome` part); any visible text is under 2 vh; owning the verse, a verse word is under 4 vh or its largest text is under 12 vh; or the visible elements that are not text cover less than 25 % of the frame. Text sizes SHALL be measured on the rendered box of the text (so a word enlarged with a transform counts at the size it is seen), and the message for a small headline SHALL name the keyword and the CSS that reaches the floor. A page check whose failing texts all belong to the house layers (`#verse`, `#hit`) SHALL be recorded as the server's problem, logged, and SHALL NOT fail the draft nor spend an attempt. Before the browser, a scene's CSS and SVG SHALL be refused when a `font-family` does not reference `var(--display)` or `var(--body)`, or when a colour is a literal rather than `var(--bg)`, `var(--fg)`, `var(--accent)`, a mix or a relative colour of them, `transparent` or `currentColor`, except a neutral shadow (black or white with an alpha) inside `box-shadow`, `text-shadow` or `drop-shadow()`; the theme's assets are exempt. The writer's instruction SHALL state these rules with their numbers, and the writer's input SHALL carry the one-sentence descriptions of the neighbouring scenes and of every approved scene of the piece under "already used, do not repeat".
+A scene draft SHALL be refused by the page checks, with the reason, when, at the middle of the scene: its visible text contains a word that is in none of its lines, its keyword, the word hit, the design's concept, the song's title or the brief, words of one or two letters and pieces of a verse word apart (a section name, a timestamp, a counter, a route number: captions belong to the `hud-chrome` part); any visible text is under 2 vh; owning the verse, a verse word is under 4 vh or its largest text is under 12 vh; or the visible elements that are not text cover less than 25 % of the frame. Text sizes SHALL be measured on the rendered box of the text (so a word enlarged with a transform counts at the size it is seen), and the message for a small headline SHALL name the keyword and the CSS that reaches the floor. A page check whose failing texts all belong to the house layers (`#verse`, `#hit`), in a part that does not touch them, SHALL be recorded as the server's problem, logged, and SHALL NOT fail the draft nor spend an attempt. Before the browser, a scene's CSS and SVG SHALL be refused when a `font-family` does not reference `var(--display)` or `var(--body)`, or when a colour is a literal rather than `var(--bg)`, `var(--fg)`, `var(--accent)`, a mix or a relative colour of them, `transparent` or `currentColor`, except a neutral shadow (black or white with an alpha) inside `box-shadow`, `text-shadow` or `drop-shadow()`; the theme's assets are exempt. The writer's instruction SHALL state these rules with their numbers, and the writer's input SHALL carry the one-sentence descriptions of the neighbouring scenes and of every approved scene of the piece under "already used, do not repeat".
 
 #### Scenario: A caption
 - **WHEN** a scene shows `VERSE // 21` in a corner
@@ -138,14 +138,14 @@ The instruction given to the writer of a scene (and of a part draft) SHALL say t
 
 ### Requirement: A scene draft is repaired before it is refused
 
-Before the checks of a scene draft run on an answer of the assistant, the server SHALL repair what the checks would refuse and a program can fix without changing what the scene shows: a literal colour in a style, an SVG attribute or a custom property SHALL become `var(--bg)`, `var(--fg)` or `var(--accent)`, whichever is closest to it in the design's colours (an `rgba()` or `hsla()` keeps its opacity as a percentage in a `color-mix()` of that variable with `transparent`), a font of its own SHALL become `var(--display)`, and `Math.random()` SHALL become a seeded generator defined at the start of the scene's script. A colour the program cannot read (a name other than black and white) and a shadow of black or white that the check already allows SHALL be left as they are. The repair SHALL only run on an answer that has something the checks refuse, and the repaired answer SHALL go through the same checks as any answer. A draft that still fails SHALL go back to the assistant with its remaining problems as before, and an answer SHALL count as an attempt only when it fails the checks after being repaired.
+Before the checks of a scene draft run on an answer of the assistant, the server SHALL repair what the checks would refuse and a program can fix without changing what the scene shows: a literal colour in a style, an SVG attribute or a custom property SHALL become `var(--bg)`, `var(--fg)` or `var(--accent)`, whichever is closest to it in the design's colours (an `rgba()` or `hsla()` keeps its opacity as a percentage in a `color-mix()` of that variable with `transparent`), a font of its own SHALL become `var(--display)`, `Math.random()` SHALL become a seeded generator defined at the start of the scene's script, and a `var()` written with letters more or a `</style>` closed with a typo SHALL be written right. A colour the program cannot read (a name other than black and white) and a shadow of black or white that the check already allows SHALL be left as they are. The repair SHALL only run on an answer that has something the checks refuse, and the repaired answer SHALL go through the same checks as any answer. A draft that still fails SHALL go back to the assistant with its remaining problems as before, and an answer SHALL count as an attempt only when it fails the checks after being repaired. What only the drawn page shows (a largest text under 12 vh, texts that overlap, a text cut by the left or right edge) SHALL be repaired with a script added at the end of the fragment, which raises the word that matters, moves overlapping texts apart (hiding the second copy of a word drawn twice) and brings a cut text into the frame; that page SHALL be kept only when it passes every check, and otherwise the assistant's problems SHALL stand.
 
 #### Scenario: A colour literal is repaired
 - **WHEN** an answer has `background: linear-gradient(0deg, rgba(0,0,0,0.8) 0%, transparent 100%)` in a dark design
 - **THEN** the draft is checked with `color-mix(in srgb, var(--bg) 80%, transparent)` in its place and no attempt is spent on the colour
 
 #### Scenario: Nothing to repair
-- **WHEN** an answer has no colour literal, no font of its own and no `Math.random()`
+- **WHEN** an answer has no colour literal, no font of its own, no `Math.random()` and no such typo, and passes the page checks
 - **THEN** its page is the assistant's, byte for byte
 
 #### Scenario: The model is still asked when the repair is not enough
@@ -154,7 +154,7 @@ Before the checks of a scene draft run on an answer of the assistant, the server
 
 ### Requirement: A draft says what was repaired
 
-A draft SHALL carry `repairs`, a list of `{kind, count}` (`colour`, `font`, `clock`) with the number of places each one changed, empty when nothing was repaired. The preview, the review and the part that is approved SHALL be those of the repaired page. The scene batch's report of each draft SHALL carry the same list.
+A draft SHALL carry `repairs`, a list of `{kind, count}` (`typo`, `colour`, `font`, `clock`, `size`, `cut`, `overlap`) with the number of places each one changed (1 for `size`, `cut` and `overlap`, which the added script applies as the page is drawn), empty when nothing was repaired. The preview, the review and the part that is approved SHALL be those of the repaired page. The scene batch's report of each draft SHALL carry the same list.
 
 #### Scenario: Repairs are listed
 - **WHEN** a draft was repaired in 3 colours and 1 font

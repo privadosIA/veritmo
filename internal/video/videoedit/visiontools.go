@@ -128,15 +128,13 @@ func (c *Catalog) runRemoveBackground(ctx context.Context, job Job) (Result, err
 	switch {
 	case without >= n:
 		// Nobody anywhere: the video comes out as it was, and says so. It is not a failure.
-		msg := "no person was found in the video: the result is the video unchanged"
-		job.Warn(msg)
-		res.Notes = append(res.Notes, msg)
+		job.Warn(res.addNote(NoteNoPersonInVideo, nil, "no person was found in the video: the result is the video unchanged"))
 		if err := runFFmpeg(ctx, ffmpegArgs(job.Video, "", filepath.Join(job.OutDir, ResultName), true)); err != nil {
 			return Result{}, err
 		}
 		return c.finish(ctx, job, res, ResultName, "mp4")
 	case without > 0:
-		res.Notes = append(res.Notes, fmt.Sprintf("no person was found in %d of the %d frames: those show only the background", without, n))
+		res.addNote(NoteNoPersonInFrames, Values{"frames": without, "of": n}, "no person was found in %d of the %d frames: those show only the background", without, n)
 	}
 	if err := runFFmpeg(ctx, removeBackgroundArgs(job.Video, filepath.Join(masks, "f_%05d.png"), out, info, alpha, Str(job.Settings, "background"))); err != nil {
 		return Result{}, err

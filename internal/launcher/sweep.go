@@ -7,6 +7,7 @@ package launcher
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -30,7 +31,7 @@ func Sweep(o Options) (removed []string, left []Left) {
 				if root == filepath.Join(o.Home, "Desktop") && name == UninstallApp {
 					continue // it was never put on the desktop
 				}
-				sweepOne(filepath.Join(root, name), func(p string) bool { return appOpens(p, o.Dir) }, &removed, &left)
+				sweepOne(o, filepath.Join(root, name), func(p string) bool { return appOpens(p, o.Dir) }, &removed, &left)
 			}
 		}
 	case "linux":
@@ -39,7 +40,7 @@ func Sweep(o Options) (removed []string, left []Left) {
 			paths = append(paths, filepath.Join(d, linuxDesktopFile))
 		}
 		for _, p := range paths {
-			sweepOne(p, func(p string) bool { return fileMentions(p, o.Dir) }, &removed, &left)
+			sweepOne(o, p, func(p string) bool { return fileMentions(p, o.Dir) }, &removed, &left)
 		}
 	case "windows":
 		sweepWindows(o, &removed, &left)
@@ -48,8 +49,8 @@ func Sweep(o Options) (removed []string, left []Left) {
 }
 
 // sweepOne removes path when it is there and opens this install; one that cannot be removed is listed.
-func sweepOne(path string, ours func(string) bool, removed *[]string, left *[]Left) {
-	if _, err := os.Lstat(path); err != nil || !ours(path) {
+func sweepOne(o Options, path string, ours func(string) bool, removed *[]string, left *[]Left) {
+	if _, err := os.Lstat(path); err != nil || o.keeps(path) || !ours(path) {
 		return
 	}
 	if err := os.RemoveAll(path); err != nil {
@@ -95,13 +96,18 @@ func fileMentions(path, dir string) bool {
 // sweepWindows asks PowerShell, which knows where the desktop and the Start menu of this person are (they may be redirected to OneDrive), to remove each
 // Veritmo.lnk that opens the install in dir. It prints "REMOVED <path>" or "LEFT <path> <why>" for each one it found.
 func sweepWindows(o Options, removed *[]string, left *[]Left) {
+	keep := make([]string, len(o.Keep))
+	for i, k := range o.Keep {
+		keep[i] = psQuote(k)
+	}
 	script := `$ErrorActionPreference = 'Continue'
 $ws = New-Object -ComObject WScript.Shell
 $dir = ` + psQuote(o.Dir) + `
+$keep = @(` + strings.Join(keep, ",") + `)
 foreach ($f in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFolderPath('Programs'))) {
   if (-not $f) { continue }
   $path = Join-Path $f 'Veritmo.lnk'
-  if (-not (Test-Path -LiteralPath $path)) { continue }
+  if ($keep -contains $path -or -not (Test-Path -LiteralPath $path)) { continue }
   try {
     $s = $ws.CreateShortcut($path)
     if ((($s.Arguments + ' ' + $s.WorkingDirectory).ToLower()).Contains($dir.ToLower())) {
@@ -130,4 +136,9 @@ foreach ($f in @([Environment]::GetFolderPath('Desktop'), [Environment]::GetFold
 			*left = append(*left, Left{path, why})
 		}
 	}
+}
+
+// keeps says whether path is one the sweep was told to leave.
+func (o Options) keeps(path string) bool {
+	return slices.ContainsFunc(o.Keep, func(k string) bool { return filepath.Clean(k) == filepath.Clean(path) })
 }

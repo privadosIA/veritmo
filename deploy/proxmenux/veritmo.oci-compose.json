@@ -1,0 +1,406 @@
+{
+  "schema_version": "0.4.0",
+  "kind": "proxmenux.oci-template",
+  "id": "veritmo",
+  "status": "generated-review-required",
+  "catalog_ui": {
+    "title": {
+      "en_US": "Veritmo",
+      "es_ES": "Veritmo"
+    },
+    "tagline": {
+      "en_US": "Pictures, music and video made on your own graphics card.",
+      "es_ES": "Imágenes, música y vídeo hechos en tu propia tarjeta gráfica."
+    },
+    "description": {
+      "en_US": "Veritmo makes pictures, music and video with models that run on your own machine. The container holds the program and its web dashboard; open /setup/ after installing, paste the access key and choose what to download (engines and models come from the internet then, and are kept in the volumes). Cards: for NVIDIA, the Proxmox host needs the driver (570 or newer) and the NVIDIA Container Toolkit first, both installed from ProxMenux, Hardware: GPUs and Coral-TPU, Install/Update NVIDIA Drivers (Host + LXC); without them the NVIDIA choices are not listed. An NVIDIA choice passes every card the host driver sees. A card given to a virtual machine is not seen: in ProxMenux, Hardware: GPUs and Coral-TPU, Switch GPU Mode (VM to LXC), release it from the machine and reboot Proxmox. With no card the program starts and the editor works, but making pictures, music or video is very slow or not possible. Models and results take many GB: they can go to folders of the host or of a NAS, for example /mnt/pve/nas/veritmo/models and /mnt/pve/nas/veritmo/media. Those folders are not part of the container backup. The page is plain HTTP: keep it on your own network.",
+      "es_ES": "Veritmo hace imágenes, música y vídeo con modelos que corren en tu propia máquina. El contenedor lleva el programa y su panel web; después de instalar abre /setup/, pega la clave de acceso y elige qué descargar (los motores y los modelos se bajan entonces de internet y se quedan en los volúmenes). Tarjetas: con NVIDIA, el host Proxmox necesita antes el controlador (570 o posterior) y el NVIDIA Container Toolkit, que se instalan desde ProxMenux, Hardware: GPUs and Coral-TPU, Install/Update NVIDIA Drivers (Host + LXC); sin ellos no salen las opciones de NVIDIA. Una opción con NVIDIA pasa todas las tarjetas que ve el controlador del host. Una tarjeta entregada a una máquina virtual no se ve: en ProxMenux, Hardware: GPU y Coral-TPU, Cambiar modo GPU (VM a LXC), suéltala de la máquina y reinicia Proxmox. Sin tarjeta el programa arranca y el editor funciona, pero hacer imágenes, música o vídeo es muy lento o no es posible. Los modelos y los resultados ocupan muchos GB: pueden ir a carpetas del host o de un NAS, por ejemplo /mnt/pve/nas/veritmo/models y /mnt/pve/nas/veritmo/media. Esas carpetas no entran en la copia de seguridad del contenedor. La página es HTTP sin cifrar: déjala dentro de tu red."
+    },
+    "category": "creative",
+    "category_label": "Creative & Design",
+    "developer": "privadosIA",
+    "architectures": [
+      "amd64"
+    ],
+    "launch": {
+      "scheme": "http",
+      "port": 4666,
+      "path": "/setup/"
+    },
+    "website": "https://github.com/privadosIA/veritmo",
+    "documentation": "https://github.com/privadosIA/veritmo#readme",
+    "repository": "https://github.com/privadosIA/veritmo",
+    "tips": [
+      "NVIDIA: install the driver (570 or newer) and the NVIDIA Container Toolkit on the Proxmox host before installing, or the NVIDIA choices are not offered.",
+      "The access key is generated during the installation and shown when it ends; the /setup/ page asks for it.",
+      "Models and results can go to host or NAS folders; those folders are not included in the container backup.",
+      "A card that a virtual machine owns (a gaming VM) can work for Veritmo while the machine is off: on the Proxmox host run  bash veritmo-lxc.sh --share-gpu-with-vm VMID --id CTID  (VMID is the machine, CTID this container; undo it with  --stop-sharing-gpu --id CTID). Turning the machine on STOPS Veritmo, and with two cards the container needs about 20 GB of memory (pct set CTID --memory 20480) for them to work at once. Not tried on a container made by ProxMenux yet."
+    ],
+    "mini_changelog": [
+      {
+        "date": "2026-12-29",
+        "note": "First recipe: three volumes, access key, profiles for no card, NVIDIA, Intel or AMD, and both."
+      },
+      {
+        "date": "2026-12-30",
+        "note": "Tip and note about sharing a virtual machine's card by turns (veritmo-lxc.sh --share-gpu-with-vm), and the 20 GB of memory two cards need. Not tried on a ProxMenux container yet."
+      }
+    ],
+    "display_version": "0.8.0"
+  },
+  "source": {
+    "provider": "privadosIA",
+    "repository": "https://github.com/privadosIA/veritmo",
+    "default_branch": "main",
+    "revision": "32c458c9bc338637509811d080d9bc3574385a0b",
+    "compose_sha256": "bbe4a31068211b98bec4c8e55b2a75e4fd2a4f6e3754779fd0515750b1237a45",
+    "generated_at": "2026-12-29T15:32:56+00:00"
+  },
+  "container_contract": {
+    "service_name": "veritmo",
+    "container_name": "veritmo",
+    "image": {
+      "reference": "registry.invalid/veritmo:0.8.0",
+      "registry": "registry.invalid",
+      "repository": "registry.invalid/veritmo",
+      "tag": "0.8.0",
+      "digest": null,
+      "pull_policy": "resolve-selected-tag-to-architecture-digest-at-install"
+    },
+    "environment": [
+      {
+        "name": "VERITMO_TOKEN",
+        "example": "",
+        "required": true,
+        "sensitive": true,
+        "source": "veritmo-documentation"
+      }
+    ],
+    "volumes": [
+      {
+        "id": "data",
+        "container_path": "/data",
+        "compose_source_example": "./data",
+        "read_only": false,
+        "required": true,
+        "installation_choice": [
+          "managed-volume"
+        ],
+        "default": "managed-volume",
+        "managed_volume": {
+          "backup": true,
+          "default_size_gb": 32
+        }
+      },
+      {
+        "id": "models",
+        "container_path": "/models",
+        "compose_source_example": "./models",
+        "read_only": false,
+        "required": true,
+        "installation_choice": [
+          "managed-volume",
+          "host-bind"
+        ],
+        "default": "managed-volume",
+        "managed_volume": {
+          "backup": false,
+          "default_size_gb": 100
+        }
+      },
+      {
+        "id": "media",
+        "container_path": "/media",
+        "compose_source_example": "./media",
+        "read_only": false,
+        "required": true,
+        "installation_choice": [
+          "managed-volume",
+          "host-bind"
+        ],
+        "default": "managed-volume",
+        "managed_volume": {
+          "backup": false,
+          "default_size_gb": 32
+        }
+      }
+    ],
+    "ports": [
+      {
+        "container_port": 4666,
+        "published_example": 4666,
+        "protocol": "tcp",
+        "required": true,
+        "proxmox_behavior": "service-listens-on-container-address"
+      }
+    ],
+    "restart": "unless-stopped",
+    "stop_grace_period": "2m",
+    "original_compose": "services:\n  veritmo:\n    image: registry.invalid/veritmo:0.8.0\n    container_name: veritmo\n    ports:\n      - \"4666:4666\"\n    environment:\n      VERITMO_TOKEN: \"\"\n    volumes:\n      - ./data:/data\n      - ./models:/models\n      - ./media:/media\n    shm_size: 2g\n    stop_grace_period: 2m\n    healthcheck:\n      test: [\"CMD\", \"curl\", \"-fsS\", \"http://127.0.0.1:4666/api/health\"]\n      interval: 30s\n      timeout: 5s\n      start_period: 60s\n    restart: unless-stopped\n"
+  },
+  "first_run": {
+    "endpoints": [
+      {
+        "label": "Veritmo setup",
+        "scheme": "http",
+        "port": 4666,
+        "path": "/setup/",
+        "source": "veritmo-documentation"
+      },
+      {
+        "label": "Veritmo",
+        "scheme": "http",
+        "port": 4666,
+        "path": "/",
+        "source": "veritmo-documentation"
+      }
+    ],
+    "credentials": [
+      {
+        "label": "Veritmo access key",
+        "type": "configured-or-installer-generated",
+        "username": "Not required",
+        "password": null,
+        "password_environment": "VERITMO_TOKEN",
+        "change_required": false,
+        "source": "veritmo-documentation",
+        "retrieval": null
+      }
+    ]
+  },
+  "proxmox": {
+    "runtime": "native-oci-lxc",
+    "technology_status": "proxmox-technology-preview",
+    "defaults": {
+      "unprivileged": true,
+      "ostype": "auto-from-image",
+      "cores": 4,
+      "memory_mb": 8192,
+      "swap_mb": 512,
+      "rootfs_size_gb": 8,
+      "rootfs_storage": "local-lvm",
+      "volume_storage": "local-lvm",
+      "template_storage": "local",
+      "bridge": "vmbr0",
+      "ipv4": "dhcp",
+      "firewall": true,
+      "host_managed_network": true,
+      "onboot": false,
+      "features": [
+        "nesting=1"
+      ],
+      "shutdown_timeout_seconds": 120
+    },
+    "image_metadata_policy": {
+      "entrypoint": "import-from-oci-image",
+      "cmd": "import-from-oci-image",
+      "user": "import-from-oci-image",
+      "working_dir": "import-from-oci-image",
+      "stop_signal": "import-from-oci-image",
+      "environment": "import-image-env-then-apply-compose-overrides"
+    },
+    "installer_profile": {
+      "generated_sensitive_environment": {
+        "VERITMO_TOKEN": {
+          "strategy": "token-hex",
+          "bytes": 32,
+          "prompt": false
+        }
+      },
+      "volume_preparations": [
+        {
+          "container_path": "/data",
+          "remove_lost_found": true,
+          "owner_strategy": "mapped-application-user",
+          "only_when_mount_type": "managed-volume"
+        },
+        {
+          "container_path": "/models",
+          "remove_lost_found": true,
+          "owner_strategy": "mapped-application-user",
+          "only_when_mount_type": "managed-volume"
+        },
+        {
+          "container_path": "/media",
+          "remove_lost_found": true,
+          "owner_strategy": "mapped-application-user",
+          "only_when_mount_type": "managed-volume"
+        }
+      ],
+      "tmpfs_mounts": [
+        {
+          "id": "shm",
+          "container_path": "/dev/shm",
+          "default_size_mb": 2048,
+          "minimum_size_mb": 64,
+          "size_prompt": "Shared memory size in MB",
+          "mount_options": [
+            "rw",
+            "nosuid",
+            "nodev"
+          ]
+        }
+      ],
+      "startup_healthcheck": {
+        "scheme": "http",
+        "port": 4666,
+        "path": "/api/health",
+        "timeout_seconds": 300,
+        "request_timeout_seconds": 10,
+        "stability_seconds": 4,
+        "verify_tls": false
+      },
+      "hardware_acceleration": {
+        "prompt": "Graphics card for Veritmo",
+        "default": "none",
+        "preselect_detected": [
+          "nvidia"
+        ],
+        "profiles": [
+          {
+            "id": "none",
+            "label": "No graphics card (processor only)",
+            "device_requests": []
+          },
+          {
+            "id": "nvidia",
+            "label": "NVIDIA (CUDA)",
+            "device_requests": [
+              {
+                "id": "nvidia-runtime",
+                "kind": "nvidia-runtime",
+                "purpose": "cuda",
+                "device_selection": "all-requested-by-compose"
+              }
+            ],
+            "environment": [
+              {
+                "name": "NVIDIA_VISIBLE_DEVICES",
+                "value": "all"
+              },
+              {
+                "name": "NVIDIA_DRIVER_CAPABILITIES",
+                "value": "compute,utility,graphics,video"
+              }
+            ],
+            "completion_notes": [
+              "NVIDIA: every card the host driver sees was passed to this container. The host driver must be 570 or newer."
+            ]
+          },
+          {
+            "id": "dri",
+            "label": "Intel or AMD (/dev/dri, Vulkan)",
+            "device_requests": [
+              {
+                "id": "gpu-render",
+                "kind": "character-device",
+                "purpose": "vulkan",
+                "path_prompt": "Render device of the Intel or AMD card",
+                "host_path_default": "/dev/dri/renderD128",
+                "container_path_strategy": "same-as-host",
+                "drm_vendor_ids": [
+                  "0x8086",
+                  "0x1002"
+                ],
+                "mode": "0660",
+                "deny_write": false,
+                "gid_strategy": "host-device-gid",
+                "uid": 10001
+              }
+            ]
+          },
+          {
+            "id": "nvidia-dri",
+            "label": "NVIDIA plus an Intel or AMD card",
+            "device_requests": [
+              {
+                "id": "nvidia-runtime",
+                "kind": "nvidia-runtime",
+                "purpose": "cuda",
+                "device_selection": "all-requested-by-compose"
+              },
+              {
+                "id": "gpu-render",
+                "kind": "character-device",
+                "purpose": "vulkan",
+                "path_prompt": "Render device of the Intel or AMD card",
+                "host_path_default": "/dev/dri/renderD128",
+                "container_path_strategy": "same-as-host",
+                "drm_vendor_ids": [
+                  "0x8086",
+                  "0x1002"
+                ],
+                "mode": "0660",
+                "deny_write": false,
+                "gid_strategy": "host-device-gid",
+                "uid": 10001
+              }
+            ],
+            "environment": [
+              {
+                "name": "NVIDIA_VISIBLE_DEVICES",
+                "value": "all"
+              },
+              {
+                "name": "NVIDIA_DRIVER_CAPABILITIES",
+                "value": "compute,utility,graphics,video"
+              }
+            ],
+            "completion_notes": [
+              "NVIDIA: every card the host driver sees was passed to this container. The host driver must be 570 or newer."
+            ]
+          }
+        ]
+      },
+      "completion_notes": [
+        "Open the /setup/ address, paste the access key shown above and choose what to install.",
+        "A card given to a virtual machine does not reach this container. ProxMenux, Hardware: GPUs and Coral-TPU, Switch GPU Mode (VM to LXC): release it from the machine, then reboot Proxmox.",
+        "Folders of the host for /models or /media (for example /mnt/pve/nas/veritmo/models and /mnt/pve/nas/veritmo/media) are not in the container backup. A folder that already exists keeps its owner: it must be writable by UID and GID 110001 on the host (default mapping).",
+        "The models and results volumes of the container are not in the backup either: after a restore download the models again from /setup/, and keep your results in a folder of the host or the NAS to keep them safe.",
+        "Card shared with a virtual machine, by turns (not tried on a ProxMenux container yet): on the Proxmox host, bash veritmo-lxc.sh --share-gpu-with-vm VMID --id CTID. Veritmo uses that machine's card only while the machine is off; turning the machine on stops Veritmo and cuts what it was generating. With two cards the container needs about 20 GB of memory to work with both at once: pct set CTID --memory 20480. To undo it: --stop-sharing-gpu --id CTID."
+      ]
+    }
+  },
+  "compatibility": {
+    "automatic_install_candidate": true,
+    "validated": false,
+    "supported_compose_keys": [
+      "container_name",
+      "environment",
+      "healthcheck",
+      "image",
+      "ports",
+      "restart",
+      "shm_size",
+      "stop_grace_period",
+      "volumes"
+    ],
+    "untranslated_blockers": [],
+    "policy": "Written by hand by the Veritmo project; not yet tried on a Proxmox node."
+  },
+  "validation": {
+    "schema": "passed-at-generation",
+    "clean_install": "pending",
+    "service_health": "pending",
+    "restart_persistence": "pending",
+    "backup_restore": "pending",
+    "update_preserves_data": "pending"
+  },
+  "lifecycle": {
+    "update_strategy": "replace-rootfs-from-new-oci-image-preserve-managed-volumes",
+    "version_tracking": [
+      {
+        "repository": "registry.invalid/veritmo",
+        "pattern": "^([0-9]+)\\.([0-9]+)\\.([0-9]+)$"
+      }
+    ],
+    "registry_state": {
+      "resolved_architecture": null,
+      "resolved_digest": null,
+      "image_version_label": null,
+      "image_created": null
+    },
+    "change_detection": "compare-resolved-architecture-digest",
+    "automatic_unattended_updates": false
+  }
+}

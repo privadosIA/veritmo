@@ -35,15 +35,15 @@ func runVideoEdit(ctx context.Context, cfg *config.Config, tools *videoedit.Cata
 	}
 	settings, err := videoedit.ValidateSettings(ve.Tool, ve.Settings)
 	if err != nil {
-		return "", fail(emitter, VideoEditScene, err.Error())
+		return "", fail(emitter, VideoEditScene, err.Error(), err)
 	}
 	dir, err := filepath.Abs(joinDir(base, ""))
 	if err != nil {
-		return "", fail(emitter, VideoEditScene, err.Error())
+		return "", fail(emitter, VideoEditScene, err.Error(), err)
 	}
 	outDir := filepath.Join(dir, cfg.ExportDir())
 	if err := os.MkdirAll(outDir, 0o755); err != nil {
-		return "", fail(emitter, VideoEditScene, fmt.Sprintf("cannot create the output folder: %v", err))
+		return "", fail(emitter, VideoEditScene, fmt.Sprintf("cannot create the output folder: %v", err), err)
 	}
 	job := videoedit.Job{
 		Dir: dir, OutDir: outDir, Motion: ve.Motion, Settings: settings,
@@ -58,6 +58,9 @@ func runVideoEdit(ctx context.Context, cfg *config.Config, tools *videoedit.Cata
 	if ve.Image != "" {
 		job.Image = filepath.Join(dir, config.SourcesSubdir, ve.Image)
 	}
+	if ve.Gesture != "" {
+		job.Gesture = filepath.Join(dir, config.SourcesSubdir, ve.Gesture)
+	}
 
 	emitter.PhaseStart(VideoEditScene, "edit")
 	res, err := impl.Run(ctx, job)
@@ -65,17 +68,17 @@ func runVideoEdit(ctx context.Context, cfg *config.Config, tools *videoedit.Cata
 		if ctx.Err() != nil {
 			return "", ctx.Err()
 		}
-		return "", fail(emitter, VideoEditScene, fmt.Sprintf("%s failed: %v", ve.Tool, err))
+		return "", fail(emitter, VideoEditScene, fmt.Sprintf("%s failed: %v", ve.Tool, err), err)
 	}
 	if res.File == "" {
 		return "", fail(emitter, VideoEditScene, fmt.Sprintf("%s finished without a result", ve.Tool))
 	}
 	if _, err := os.Stat(filepath.Join(outDir, res.File)); err != nil {
-		return "", fail(emitter, VideoEditScene, fmt.Sprintf("%s did not leave its result: %v", ve.Tool, err))
+		return "", fail(emitter, VideoEditScene, fmt.Sprintf("%s did not leave its result: %v", ve.Tool, err), err)
 	}
 	raw, _ := json.MarshalIndent(res, "", "  ")
 	if err := os.WriteFile(filepath.Join(outDir, VideoEditResultFile), raw, 0o644); err != nil {
-		return "", fail(emitter, VideoEditScene, fmt.Sprintf("cannot write the description of the result: %v", err))
+		return "", fail(emitter, VideoEditScene, fmt.Sprintf("cannot write the description of the result: %v", err), err)
 	}
 	artifact := filepath.ToSlash(filepath.Join(cfg.ExportDir(), res.File))
 	emitter.PhaseEnd(VideoEditScene, "edit", artifact)

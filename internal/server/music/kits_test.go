@@ -15,6 +15,7 @@ import (
 
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/music/kit"
+	"veritmo/internal/platform/licence"
 	"veritmo/internal/platform/runner"
 )
 
@@ -105,6 +106,17 @@ func TestKits_UploadASoundAndListenToIt(t *testing.T) {
 	_ = json.Unmarshal(rec.Body.Bytes(), &snd)
 	if snd.Name != "boom" || snd.Kind != kit.Kick || snd.Origin != kit.OriginUploaded || snd.Seconds <= 0 || snd.Seconds > 0.6 {
 		t.Errorf("%+v", snd)
+	}
+	if snd.Licence == nil || snd.Licence.Commercial != licence.Yes || snd.Licence.Name != "uploaded by you" {
+		t.Errorf("the licence of an uploaded sound: %+v", snd.Licence)
+	}
+	for _, path := range []string{"/api/music/kits/mine", "/api/music/kits"} {
+		if rec := doJSON(t, h, http.MethodGet, path, nil); !strings.Contains(rec.Body.String(), `"uploaded by you"`) {
+			t.Errorf("GET %s says no licence: %s", path, rec.Body)
+		}
+	}
+	if k, err := s.mHandler.kitStore().Get("mine"); err != nil || k.Sounds[0].Licence != nil {
+		t.Errorf("the licence is for the answer, not for the kit's file: %+v %v", k.Sounds, err)
 	}
 	audio := doJSON(t, h, http.MethodGet, "/api/music/kits/mine/sounds/boom/audio", nil)
 	if audio.Code != 200 || audio.Header().Get("Content-Type") != "audio/wav" || !bytes.HasPrefix(audio.Body.Bytes(), []byte("RIFF")) {
@@ -238,6 +250,9 @@ func TestKits_GenerateSoundsKeepsOnlyCleanHits(t *testing.T) {
 	}
 	if got.Sounds[0].Origin != kit.OriginGenerated || got.Sounds[0].Model != "stable-audio-fake" || got.Sounds[0].Prompt != "a dry kick" || got.Sounds[0].Seconds > 0.6 {
 		t.Errorf("%+v", got.Sounds[0])
+	}
+	if l := got.Sounds[1].Licence; l == nil || l.Name != licence.StabilityCommunityTerms.Name {
+		t.Errorf("the licence of the model that made it: %+v", got.Sounds[1])
 	}
 	if len(prompts) != 4 || prompts[0] != "a dry kick, one shot, single hit, tight, studio" || got.Prompt != prompts[0] {
 		t.Errorf("the wording was not added: %q / %q", prompts, got.Prompt)

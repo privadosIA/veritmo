@@ -123,7 +123,9 @@ type VideoEdit struct {
 	// Image is the reference picture in the sources folder, for the tools that take one.
 	Image string `yaml:"image,omitempty" json:"image,omitempty"`
 	// Motion is the identifier of a motion of the library, instead of Source.
-	Motion   string         `yaml:"motion,omitempty" json:"motion,omitempty"`
+	Motion string `yaml:"motion,omitempty" json:"motion,omitempty"`
+	// Gesture is the file of a kept written movement in the sources folder, instead of Source (motion control).
+	Gesture  string         `yaml:"gesture,omitempty" json:"gesture,omitempty"`
 	Settings map[string]any `yaml:"settings,omitempty" json:"settings,omitempty"`
 }
 
@@ -553,6 +555,14 @@ type Motion struct {
 type Look struct {
 	Grain        float64 `yaml:"grain" json:"grain"`
 	WhiteBalance string  `yaml:"white_balance" json:"white_balance"`
+}
+
+// SpeechSpeed is how fast the scene is spoken: its speed, or 1 (the voice's own pace) when it gives none.
+func (s Scene) SpeechSpeed() float64 {
+	if s.Speed == 0 {
+		return 1
+	}
+	return s.Speed
 }
 
 // Scene represents a single scene entry.
@@ -1979,8 +1989,8 @@ func (c *Config) validate(statBase string) error {
 }
 
 // validateVideoEdit checks a video-edit project: a known tool, settings inside its limits, and the inputs the tool
-// needs in the sources folder (the video, or a motion of the library for motion control; the picture when the tool
-// takes one and none otherwise).
+// needs in the sources folder (the video, or a motion of the library or a kept movement for motion control; the picture
+// when the tool takes one and none otherwise).
 func (c *Config) validateVideoEdit(statPath func(string) string) []error {
 	var errs []error
 	if len(c.Scenes) > 0 {
@@ -2009,6 +2019,14 @@ func (c *Config) validateVideoEdit(statPath func(string) string) []error {
 	switch {
 	case ve.Motion != "" && ve.Source != "":
 		errs = append(errs, fmt.Errorf("config: video_edit takes a source or a motion, not both"))
+	case ve.Gesture != "" && (ve.Source != "" || ve.Motion != ""):
+		errs = append(errs, fmt.Errorf("config: video_edit takes one of a source, a motion and a gesture"))
+	case ve.Gesture != "":
+		if !tool.AcceptsGesture {
+			errs = append(errs, fmt.Errorf("config: video_edit.gesture: the tool %s does not take a gesture", tool.ID))
+			break
+		}
+		source("gesture", ve.Gesture, func(n string) bool { return n == filepath.Base(n) && strings.HasSuffix(n, ".json") }, "a .json file of a movement")
 	case ve.Motion != "":
 		if !tool.AcceptsMotion {
 			errs = append(errs, fmt.Errorf("config: video_edit.motion: the tool %s does not take a motion", tool.ID))
@@ -2211,6 +2229,9 @@ func validateSceneQuality(s Scene, engine string) []error {
 	}
 	return errs
 }
+
+// EngineName is the engine that moves the clips of this animation: "wan" when none is written.
+func (a *Animate) EngineName() string { return animateEngineName(a) }
 
 // animateEngineName is the engine of an animation as it is written, "wan" when none is.
 func animateEngineName(a *Animate) string {

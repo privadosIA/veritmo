@@ -21,7 +21,12 @@ func TestFixForIsOfTheSystem(t *testing.T) {
 	if got := fixFor("nvidia-smi", "x", "darwin"); strings.Contains(got, "driver") {
 		t.Error(got)
 	}
-	if got := fixFor("gsap", "bash scripts/get-gsap.sh", "windows"); !strings.Contains(got, "Git Bash") {
-		t.Error(got)
+	// GSAP and the libraries of the blocks are installed by the page now ("Motion graphics (Chrome)"): a Windows or Mac user is sent there, not to a script
+	for _, goos := range []string{"windows", "darwin"} {
+		for _, n := range []string{"gsap", "hyperframes-libs"} {
+			if got := fixFor(n, "bash scripts/get-"+n+".sh", goos); !strings.Contains(got, "veritmo setup") || strings.Contains(got, "Git Bash") {
+				t.Errorf("%s on %s: %q", n, goos, got)
+			}
+		}
 	}
 }

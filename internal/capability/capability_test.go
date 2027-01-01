@@ -35,6 +35,11 @@ func TestRowsMatchTheCatalog(t *testing.T) {
 		}
 	}
 	for _, r := range table {
+		for _, id := range r.Also {
+			if _, ok := catalog[id]; !ok || r.Model == "" {
+				t.Errorf("row %s: %q, beside its model %q, is not in the catalog", r.ID, id, r.Model)
+			}
+		}
 		if r.Model == "" {
 			continue
 		}
@@ -81,8 +86,11 @@ func TestBackendsAreOnlyWhatTheCodeShows(t *testing.T) {
 		"acestep": {"vulkan": "-DGGML_VULKAN=ON", "metal": "-DGGML_METAL=ON", "cuda": "-DGGML_CUDA=ON"},
 		// audio.cpp has its own switches for the ggml backends
 		"audiocpp": {"vulkan": "-DENGINE_ENABLE_VULKAN=ON", "metal": "-DENGINE_ENABLE_METAL=ON", "cuda": "-DENGINE_ENABLE_CUDA=ON"},
+		// kimodo.cpp has Vulkan and the processor only
+		"kimodo": {"vulkan": "-DKIMODO_ENABLE_VULKAN=ON"},
 	}
-	scripts := map[string]string{"sd": read("../../scripts/build-sd.sh"), "acestep": read("../../scripts/build-acestep.sh"), "audiocpp": read("../../scripts/build-audiocpp.sh")}
+	scripts := map[string]string{"sd": read("../../scripts/build-sd.sh"), "acestep": read("../../scripts/build-acestep.sh"), "audiocpp": read("../../scripts/build-audiocpp.sh"),
+		"kimodo": read("../../scripts/build-kimodo.sh")}
 	for _, r := range table {
 		for _, b := range r.Backends {
 			if want, ok := flags[r.Engine][b]; ok && !strings.Contains(scripts[r.Engine], want) {

@@ -290,7 +290,9 @@ func copyHistoryRows(src, tx *gorm.DB, server string, out *databaseCopyResult) e
 	for i := range samples {
 		samples[i].ID = 0
 	}
-	if err := insertAll(tx, &samples, out, "run_samples"); err != nil {
+	if err := insertNumbered(tx, samples, out, "run_samples", func(r RunSample) (string, string) {
+		return r.RunID, fmt.Sprint(r.RunID, "|", toMillis(r.TS), "|", r.GPU)
+	}); err != nil {
 		return err
 	}
 	var reviews []Review
@@ -322,7 +324,47 @@ func copyHistoryRows(src, tx *gorm.DB, server string, out *databaseCopyResult) e
 			cal[i].Server = server
 		}
 	}
-	return insertAll(tx, &cal, out, "calibration_samples")
+	return insertNumbered(tx, cal, out, "calibration_samples", func(c CalibrationSample) (string, string) {
+		return c.RunID, fmt.Sprint(c.RunID, "|", c.Server, "|", c.GPU, "|", c.Kind, "|", toMillis(c.At), "|", c.Expected, "|", c.Actual)
+	})
+}
+
+// toMillis is a moment as every database keeps it: MySQL rounds to the millisecond what SQLite keeps whole.
+func toMillis(t time.Time) int64 { return t.Round(time.Millisecond).UnixMilli() }
+
+// insertNumbered inserts the rows of a table whose only key is a number the destination gives, so a row already copied is recognised by what it says
+// (its run and, in the second value of of, the rest): one row of the destination stands for one of the source.
+func insertNumbered[T any](tx *gorm.DB, rows []T, out *databaseCopyResult, name string, of func(T) (run, key string)) error {
+	var runs []string
+	listed := map[string]bool{}
+	for _, r := range rows {
+		if run, _ := of(r); !listed[run] {
+			listed[run] = true
+			runs = append(runs, run)
+		}
+	}
+	there := map[string]int{}
+	for i := 0; i < len(runs); i += copyBatch {
+		var have []T
+		if err := tx.Where("run_id IN ?", runs[i:min(i+copyBatch, len(runs))]).Find(&have).Error; err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		for _, r := range have {
+			_, key := of(r)
+			there[key]++
+		}
+	}
+	var missing []T
+	for _, r := range rows {
+		if _, key := of(r); there[key] > 0 {
+			there[key]--
+			continue
+		}
+		missing = append(missing, r)
+	}
+	err := insertAll(tx, &missing, out, name)
+	out.Existing[name] = len(rows) - out.Copied[name]
+	return err
 }
 
 // insertAll inserts the rows in batches, leaving alone those whose key is already there, and counts what it added.

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"veritmo/internal/platform/reason"
 )
 
 // Why the engine cannot be used (the `reason` of the availability).
@@ -52,11 +54,18 @@ type Availability struct {
 
 // UnavailableError is an engine that cannot be used, with the reason code.
 type UnavailableError struct {
+	// Engine is the generator or the service that cannot be used, when it is known.
+	Engine string
 	Reason string
 	Detail string
 }
 
 func (e *UnavailableError) Error() string { return e.Detail }
+
+// ReasonCode says it for a screen (reason.Of): the engine that is unavailable and why.
+func (e *UnavailableError) ReasonCode() (string, map[string]any) {
+	return reason.EngineUnavailable, map[string]any{"engine": e.Engine, "reason": e.Reason}
+}
 
 func unavailable(reason, format string, args ...any) *UnavailableError {
 	return &UnavailableError{Reason: reason, Detail: fmt.Sprintf(format, args...)}
@@ -78,6 +87,9 @@ type Engine struct {
 	// WithStats asks for the memory the service uses.
 	WithStats bool
 	started   bool
+	// AnswersIsReady takes a local service that answers its health as ready, for a caller that needs only a part of it and has asked for the files of
+	// that part alone (Spec.Missing): the service says it is not ready while the files of the other parts are missing.
+	AnswersIsReady bool
 }
 
 func (e *Engine) externalClient() *Client {
@@ -204,6 +216,15 @@ func (e *Engine) localReady(ctx context.Context) error {
 // Open returns a client of a service that is ready to make a song, starting the service when the engine is local
 // and not running. Close stops what Open started.
 func (e *Engine) Open(ctx context.Context) (*Client, error) {
+	c, err := e.open(ctx)
+	var ue *UnavailableError
+	if errors.As(err, &ue) && ue.Engine == "" {
+		ue.Engine = e.Spec.Name
+	}
+	return c, err
+}
+
+func (e *Engine) open(ctx context.Context) (*Client, error) {
 	if e.External.Host != "" {
 		if !e.External.Consented {
 			return nil, unavailable(ReasonNoConsent, "sending %s to %s has not been accepted: accept it in Settings", e.Spec.Sends, e.External.Host)
@@ -221,7 +242,7 @@ func (e *Engine) Open(ctx context.Context) (*Client, error) {
 	l := e.local()
 	if port, ok := l.Running(ctx); ok {
 		c := e.client(fmt.Sprintf("127.0.0.1:%d", port), "")
-		if h, err := c.Health(ctx); err == nil && h.Ready {
+		if h, err := c.Health(ctx); err == nil && (h.Ready || e.AnswersIsReady) {
 			return c, nil
 		}
 		// A service that does not answer is replaced.
@@ -254,7 +275,7 @@ func (e *Engine) Open(ctx context.Context) (*Client, error) {
 	deadline := time.Now().Add(startTimeout)
 	for {
 		h, err := c.Health(ctx)
-		if err == nil && h.Ready {
+		if err == nil && (h.Ready || e.AnswersIsReady) {
 			return c, nil
 		}
 		if ctx.Err() != nil {

@@ -1,13 +1,13 @@
 # component-builds Specification
 
 ## Purpose
-TBD - created by archiving change build-platform-components. Update Purpose after archive.
+Defines how the engines and tools Veritmo installs are built or taken from upstream, packaged, verified and listed per system and backend. It covers the CI builds, the release manifest and the pinned lock the installer trusts.
 
 ## Requirements
 
 ### Requirement: The engines are built per system and backend in a components release
 
-A tag `components-<YYYY.MM.N>` SHALL build, on GitHub Actions, `sd` and acestep.cpp for Linux and Windows x64 with CUDA, Vulkan and CPU and for macOS arm64 with Metal, and whisper-cli and demucs for the three systems, each at the revision its script pins, and publish them with a manifest in that tag's release. A Veritmo release SHALL record the components release it was tested with.
+A tag `components-<YYYY.MM.N>` SHALL publish in that tag's release, with a manifest, `sd`, acestep.cpp and audio.cpp for Linux and Windows x64 with CUDA, Vulkan and CPU and for macOS arm64 with Metal, whisper-cli and demucs for the three systems, kimodo for Linux x64 with Vulkan and CPU, and the .NET services for the three systems, each engine at the revision its script pins. They SHALL be built on GitHub Actions for that tag, or taken from a full dry run of the same commit that passed. A Veritmo release SHALL record the components release it was tested with.
 
 #### Scenario: Components tag
 - **WHEN** `components-2026.12.1` is pushed to the public repository
@@ -19,7 +19,7 @@ A tag `components-<YYYY.MM.N>` SHALL build, on GitHub Actions, `sd` and acestep.
 
 ### Requirement: The manifest describes every file exactly
 
-`components.json` SHALL give, for each component, system, architecture and variant, its version or revision, URL, SHA-256, size, licence with its notice file, origin (`built` or `upstream`), the libraries of other parties it includes with their licence, and the capability-table engine it serves. Every backend the capability table lists for an engine SHALL have an entry, and no entry SHALL have a backend the table does not list.
+`components.json` SHALL give, for each component, system, architecture and variant, its version or revision, URL, SHA-256, size, licence (with its notice file for what the workflow builds), origin (`built`, `upstream` or `nuget`), the libraries of other parties it includes with their licence, and the engine it serves; a `nuget` entry SHALL name its packages with their version, SHA-512 and size instead of a URL and a SHA-256. Every backend the capability table lists for an engine SHALL have an entry, except for an engine that is only built on the machine (`sd-ideogram`), and no entry SHALL have a backend the table does not list; programs that serve every feature (ffmpeg, ffprobe, yt-dlp) need no row in the table.
 
 #### Scenario: Table and manifest disagree
 - **WHEN** the capability table lists `vulkan` for `sd` and the manifest has no `sd` Vulkan entry
@@ -27,7 +27,7 @@ A tag `components-<YYYY.MM.N>` SHALL build, on GitHub Actions, `sd` and acestep.
 
 ### Requirement: Upstream programs are pinned, verified and not re-hosted
 
-Piper, Chrome for Testing, Real-ESRGAN, RIFE, yt-dlp, ffmpeg and Blender SHALL be listed per system with their upstream URL and SHA-256, verified by the workflow on every run, and SHALL NOT be uploaded to the components release.
+Piper, Chrome for Testing, Real-ESRGAN, RIFE, yt-dlp, ffmpeg and Blender SHALL be listed, for each system the installer fetches them on, with their upstream URL and SHA-256, verified by the workflow on every run, and SHALL NOT be uploaded to the components release.
 
 #### Scenario: Upstream file changed
 - **WHEN** an upstream archive no longer matches its SHA-256

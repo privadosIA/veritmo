@@ -94,3 +94,32 @@ func TestEstimateMeasuresTheWholeInstall(t *testing.T) {
 		t.Errorf("remaining = %d, want %d: what the archive carries is not left to download", got.RemainingBytes, want)
 	}
 }
+
+// A model of several files: what came in is the files that are done plus what came of the one that is coming in, and what is left is what is left of all of them.
+// Before, the figures of the file that was coming in stood for the whole model ("7,5 of 10,3 GB" with "1 MB left" while two more files were waiting).
+func TestEstimateOfAModelOfSeveralFilesCountsAllItsFiles(t *testing.T) {
+	m := Item{Kind: "model", ID: "big", Size: 10 << 30, Files: []ModelFile{{Name: "a"}, {Name: "b"}, {Name: "c"}}}
+	p := &Plan{Items: []Item{m}}
+	ev := map[string]Progress{itemKey(m): {Phase: PhaseDownload, Step: StepDownload, File: "a", Done: (4 << 30) - (1 << 20), Total: 4 << 30, Files: []FileProgress{
+		{Name: "a", Done: (4 << 30) - (1 << 20), Total: 4 << 30, State: "downloading"},
+		{Name: "b", Total: 3 << 30, State: "waiting"},
+		{Name: "c", Total: 3 << 30, State: "waiting"},
+	}}}
+	e := estimate(p, ev, float64(25<<20), 30*time.Second)
+	if want := int64(6<<30) + 1<<20; e.RemainingBytes != want {
+		t.Errorf("remaining = %d, want %d: two files are still to come", e.RemainingBytes, want)
+	}
+	if want := int64(4<<30) - 1<<20; e.DownloadedBytes != want || e.TotalBytes != 10<<30 {
+		t.Errorf("downloaded %d of %d, want %d of %d", e.DownloadedBytes, e.TotalBytes, want, int64(10<<30))
+	}
+	// the first is done and the second comes in: what is done counts whole
+	ev[itemKey(m)] = Progress{Phase: PhaseDownload, Step: StepDownload, File: "b", Done: 1 << 30, Total: 3 << 30, Files: []FileProgress{
+		{Name: "a", Done: 4 << 30, Total: 4 << 30, State: "done"},
+		{Name: "b", Done: 1 << 30, Total: 3 << 30, State: "downloading"},
+		{Name: "c", Total: 3 << 30, State: "waiting"},
+	}}
+	e = estimate(p, ev, float64(25<<20), 30*time.Second)
+	if e.DownloadedBytes != 5<<30 || e.RemainingBytes != 5<<30 {
+		t.Errorf("downloaded %d, remaining %d: 5 GB and 5 GB", e.DownloadedBytes, e.RemainingBytes)
+	}
+}

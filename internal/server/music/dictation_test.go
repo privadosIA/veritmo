@@ -190,6 +190,7 @@ func TestDictation_DoesNotWaitForARun(t *testing.T) {
 
 func TestEnvironment_SaysWhetherDictationCanWork(t *testing.T) {
 	s, _ := newProjectsServer(t)
+	s.EnvRunner = runner.NewFakeRunner() // the programs of this machine are not asked: every one starts
 	whisperSetup(t, s, false, sentence)
 	if st := getEnvironment(t, s, "").Dictation; st.Available || !strings.Contains(st.Reason, "model") {
 		t.Errorf("without the model: %+v", st)
@@ -206,5 +207,32 @@ func TestEnvironment_SaysWhetherDictationCanWork(t *testing.T) {
 	}
 	if st := getEnvironment(t, s, "").Dictation; st.Available || !strings.Contains(st.Reason, "ffmpeg") {
 		t.Errorf("without ffmpeg: %+v", st)
+	}
+}
+
+// A number said alone is what was said: a transcription of a song drops a line with no letters, a dictation does not.
+func TestDictation_ANumberAloneIsText(t *testing.T) {
+	s, _ := newProjectsServer(t)
+	dictationSetup(t, s, `{"result":{"language":"es"},"transcription":[{"offsets":{"from":0,"to":1500},"text":" 2026."},{"offsets":{"from":1500,"to":2000},"text":" [Música]"}]}`, 2)
+	code, body := postAudio(s, "/api/transcribe", []byte("x"))
+	if code != http.StatusOK || !strings.Contains(body, `"text":"2026."`) {
+		t.Fatalf("%d %s", code, body)
+	}
+}
+
+// Without ffmpeg the voice reader is not installed, and the answer says how to install it.
+func TestDictation_WithoutFFmpegItSaysHowToInstallIt(t *testing.T) {
+	s, _ := newProjectsServer(t)
+	dictationSetup(t, s, sentence, 2)
+	old := s.Look
+	s.Look = func(n string) (string, error) {
+		if n == "ffmpeg" {
+			return "", errors.New("not found")
+		}
+		return old(n)
+	}
+	code, body := postAudio(s, "/api/transcribe", []byte("x"))
+	if code != http.StatusServiceUnavailable || !strings.Contains(body, "voice reader is not installed") || !strings.Contains(body, "install ffmpeg") {
+		t.Fatalf("%d %s", code, body)
 	}
 }

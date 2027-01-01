@@ -88,6 +88,76 @@ func TestServiceStartStateStop(t *testing.T) {
 	}
 }
 
+// A service this program starts listens on this machine only, whatever the program inherited: an address for it, or
+// more endpoints for its web server.
+func TestAStartedServiceListensOnThisMachineOnly(t *testing.T) {
+	// the machine running the test may have its own variables that name every interface (OLLAMA_HOST=0.0.0.0, say): they are not what is tested
+	for _, kv := range os.Environ() {
+		if name, val, ok := strings.Cut(kv, "="); ok && strings.Contains(val, "0.0.0.0") {
+			t.Setenv(name, "")
+		}
+	}
+	t.Setenv("DEMO_HOST", "0.0.0.0")
+	t.Setenv("Kestrel__Endpoints__Other__Url", "http://0.0.0.0:9")
+	t.Setenv("ASPNETCORE_Kestrel__Endpoints__More__Url", "http://*:10")
+	h, l := fakeHost(t)
+	ctx := context.Background()
+	if err := l.Start(ctx, GPUInfo{Index: -1}, 4323); err != nil {
+		t.Fatal(err)
+	}
+	defer l.Stop(ctx)
+	var env string
+	for i := 0; i < 50 && env == ""; i++ {
+		if b, err := os.ReadFile(filepath.Join(h.Dir, "demo", "env.txt")); err == nil {
+			env = string(b)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
+	for _, want := range []string{"DEMO_HOST=127.0.0.1", "Kestrel__Endpoints__Http__Url=http://127.0.0.1:4323"} {
+		if !strings.Contains(env, want+"\n") {
+			t.Errorf("the environment lacks %q", want)
+		}
+	}
+	for _, gone := range []string{"0.0.0.0", "Endpoints__Other", "Endpoints__More"} {
+		if strings.Contains(env, gone) {
+			t.Errorf("%q came through from the program's environment", gone)
+		}
+	}
+}
+
+// A service an earlier version started is stopped when the server starts: it may be listening on every interface. One started held to this machine
+// is left running.
+func TestAServiceAnEarlierVersionStartedIsStopped(t *testing.T) {
+	h, l := fakeHost(t)
+	ctx := context.Background()
+	if err := l.Start(ctx, GPUInfo{Index: -1}, 4324); err != nil {
+		t.Fatal(err)
+	}
+	defer l.Stop(ctx)
+	if got, left := h.StopOpen(ctx); len(got) != 0 || len(left) != 0 {
+		t.Fatalf("stopped %v and left %v, for a service that listens on this machine only", got, left)
+	}
+	// its state file as the earlier version wrote it
+	p := filepath.Join(h.StateDir, "vt-demo.json")
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := strings.Replace(string(b), `,"local":true`, "", 1)
+	if old == string(b) {
+		t.Fatalf("the state file does not say the service is local: %s", b)
+	}
+	if err := os.WriteFile(p, []byte(old), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got, left := h.StopOpen(ctx); len(got) != 1 || got[0] != "vt-demo" || len(left) != 0 {
+		t.Fatalf("stopped %v and left %v, want vt-demo stopped", got, left)
+	}
+	if _, ok := l.Running(ctx); ok {
+		t.Error("it still runs")
+	}
+}
+
 // A service that takes its devices by number (HeartMuLa) keeps every card visible: the model goes to the card chosen
 // and the codec to the other card with most free memory.
 func TestServiceWithCardsPutsTheCodecOnTheOtherCard(t *testing.T) {

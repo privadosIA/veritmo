@@ -2,7 +2,7 @@
 # scripts/check-toolchain.sh
 #
 # Prints the version of every tool the component builds need and fails, listing what is missing, when one is not there. It is the first
-# step of the trial workflows on the owner's runners (.gitea/workflows/components-*.yml), where nothing is installed by the workflow.
+# step of the trial workflows on self-hosted runners, where nothing is installed by the workflow.
 #
 #   bash scripts/check-toolchain.sh [--cmake] [--msvc] [--cuda] [--vulkan] [--dotnet] [--go]
 #

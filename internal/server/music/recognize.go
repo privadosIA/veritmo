@@ -19,6 +19,7 @@ import (
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/music/clap"
 	"veritmo/internal/platform/musicsvc"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/server/api"
 )
 
@@ -122,7 +123,7 @@ func (h *Handler) readSound(ctx context.Context, file string) (clapReading, erro
 	defer os.RemoveAll(dir)
 	wav := filepath.Join(dir, "clip.wav")
 	if _, err := h.host.Runner().Run(ctx, "ffmpeg", []string{"-y", "-v", "error", "-t", fmt.Sprint(clapSeconds), "-i", file, "-vn", "-ac", "1", "-ar", "48000", wav}); err != nil {
-		return clapReading{}, fmt.Errorf("cannot read this audio (does it have sound?): %s", api.LastLines(err.Error(), 3))
+		return clapReading{}, reason.Unreadable(filepath.Base(file), fmt.Errorf("cannot read this audio (does it have sound?): %s", api.LastLines(err.Error(), 3)))
 	}
 	data, err := os.ReadFile(wav)
 	if err != nil {
@@ -193,7 +194,7 @@ func (h *Handler) handleRecognize(w http.ResponseWriter, r *http.Request) {
 			api.WriteJSON(w, http.StatusServiceUnavailable, api.APIError{Error: api.APIErrorBody{Code: api.CodeUnavailable, Message: down.detail, Reason: down.reason}})
 			return
 		}
-		api.WriteError(w, http.StatusBadGateway, api.CodeInternal, err.Error())
+		api.WriteCoded(w, http.StatusBadGateway, api.CodeInternal, err)
 		return
 	}
 	api.WriteJSON(w, http.StatusOK, map[string]any{"method": req.Method, "genre": reading.Genre, "mood": reading.Mood, "instrument": reading.Instrument, "tags": reading.Tags()})

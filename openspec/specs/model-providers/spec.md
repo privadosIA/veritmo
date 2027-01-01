@@ -165,29 +165,26 @@ With only the built-in provider, the prompt assistant, describe and the clip qua
 - **WHEN** a picture of an apparent minor is described
 - **THEN** it is refused before any description, as before
 
-### Requirement: The public edition accepts only listed provider hosts
+### Requirement: Only listed provider hosts are accepted
 
-In the public edition an `openai` provider SHALL be added or edited only when its host is on a list kept in the program (the hosts of the OpenAI API, OpenRouter, Anthropic's OpenAI-compatible layer, Google's Gemini OpenAI-compatible endpoint and the like, written in one place with the presets); any other host SHALL be refused with the reason and nothing saved. The built-in Ollama keeps its free address. A provider already saved with a host not on the list SHALL be listed as `blocked` and SHALL NOT be used by any task, as if it were unreachable. The private edition accepts any host that the existing rules accept.
+An `openai` provider SHALL be added or edited only when its host is on a list kept in the program (the hosts of the OpenAI API, OpenRouter, Anthropic's OpenAI-compatible layer, Google's Gemini OpenAI-compatible endpoint and the like, written in one place with the presets); any other host SHALL be refused with the reason and nothing saved. The built-in Ollama keeps its free address. A provider already saved with a host not on the list SHALL be listed as `blocked` and SHALL NOT be used by any task, as if it were unreachable.
 
 #### Scenario: host not on the list
-- **WHEN** a public build is asked to add an `openai` provider with base `https://my-server.example/v1`
-- **THEN** the request is refused saying the host is not allowed in this edition and nothing is saved
+- **WHEN** the server is asked to add an `openai` provider with base `https://my-server.example/v1`
+- **THEN** the request is refused saying the host is not allowed and nothing is saved
 
 #### Scenario: a preset's host
-- **WHEN** a public build is asked to add the `gemini` preset
+- **WHEN** the server is asked to add the `gemini` preset
 - **THEN** it is accepted
 
-#### Scenario: a saved provider after moving to the public build
-- **WHEN** the settings hold a provider whose host is not on the list and the build is public
+#### Scenario: a saved provider that is not on the list
+- **WHEN** the settings hold a provider whose host is not on the list
 - **THEN** it is listed as blocked and a task routed to it fails as unavailable
 
-#### Scenario: private edition
-- **WHEN** the same request is made in a private build
-- **THEN** it follows the existing rules
 
 ### Requirement: Known providers come as presets
 
-`GET /api/providers/presets` SHALL list the OpenAI-compatible providers the program knows, each `{id, name, base_url, lists_models, text_models[], vision_models[], key_hint, notes}`: at least `anthropic` (`https://api.anthropic.com/v1/`, the Claude API key as the Bearer token, `lists_models: false`, the note that the layer is for testing, that `response_format` is not honoured and that thinking is off), `gemini` (`https://generativelanguage.googleapis.com/v1beta/openai/`, the Google AI Studio key, `lists_models: true`), `openrouter` and `openai`, with suggested text and vision model names dated in the docs. `POST /api/providers` SHALL accept `preset: <id>` and fill `type`, `base_url`, `text_model`, `vision_model` and `name` from it when the request leaves them empty; every field SHALL stay editable. The presets SHALL be written in one place in the program, next to the public edition's host list, and their hosts SHALL be on that list.
+`GET /api/providers/presets` SHALL list the OpenAI-compatible providers the program knows, each `{id, name, base_url, lists_models, text_models[], vision_models[], key_hint, notes}`: at least `anthropic` (`https://api.anthropic.com/v1/`, the Claude API key as the Bearer token, `lists_models: false`, the note that the layer is for testing, that `response_format` is not honoured and that thinking is off), `gemini` (`https://generativelanguage.googleapis.com/v1beta/openai/`, the Google AI Studio key, `lists_models: true`), `openrouter` and `openai`, with suggested text and vision model names dated in the docs. `POST /api/providers` SHALL accept `preset: <id>` and fill `type`, `base_url`, `text_model`, `vision_model` and `name` from it when the request leaves them empty; every field SHALL stay editable. The presets SHALL be written in one place in the program, next to the list of accepted hosts, and their hosts SHALL be on that list.
 
 #### Scenario: Creating from a preset
 - **WHEN** `POST /api/providers` carries `{"preset": "anthropic", "key": "…"}`

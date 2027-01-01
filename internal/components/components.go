@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
@@ -49,6 +50,19 @@ type Package struct {
 	Size    int64  `json:"size"`
 }
 
+// File is one file of an entry of origin "upstream" that is a set of small files (a library of scripts, not a program): where it is kept under the
+// folder of the component, where the owner publishes it, and the SHA-256 and size it is pinned to.
+type File struct {
+	Path   string `json:"path"`
+	URL    string `json:"url"`
+	SHA256 string `json:"sha256"`
+	Size   int64  `json:"size,omitempty"`
+}
+
+// ListHyperframesLibs is the one pinned list the program carries that an entry can name in List, instead of repeating its files for every system: the libraries the
+// HyperFrames blocks load (internal/music/hyperframes/libs.txt, which holds the address and the SHA-256 of each).
+const ListHyperframesLibs = "hyperframes-libs"
+
 // Entry is one file (or one set of NuGet packages): a component for a system, an architecture and a variant.
 type Entry struct {
 	ID      string `json:"id"`
@@ -71,7 +85,11 @@ type Entry struct {
 	Licence  Licence    `json:"licence"`
 	Includes []Included `json:"includes,omitempty"`
 	Packages []Package  `json:"packages,omitempty"`
-	Evidence string     `json:"evidence"`
+	// Files, for an entry of origin "upstream" that is a few small files with their own address each (GSAP): they are installed under the folder of the
+	// component. List names a list the program carries (ListHyperframesLibs) when they are many. Neither has URL or SHA256 of its own.
+	Files    []File `json:"files,omitempty"`
+	List     string `json:"list,omitempty"`
+	Evidence string `json:"evidence"`
 }
 
 // Manifest is a components.json.
@@ -218,7 +236,36 @@ func checkFile(e Entry, mode Mode, bad func(Entry, string, ...any)) {
 			}
 		}
 	case OriginUpstream:
-		// pinned to what the owner publishes: always a URL and a hash
+		// pinned to what the owner publishes: always a URL and a hash (for a set of files, the URL and the hash of each)
+		if e.List != "" && e.List != ListHyperframesLibs {
+			bad(e, "the list %q is not one the program carries", e.List)
+		}
+		if len(e.Files) > 0 || e.List != "" {
+			if len(e.Files) > 0 && e.List != "" {
+				bad(e, "an entry has its own files or a list, not both")
+			}
+			if e.URL != "" || e.SHA256 != "" {
+				bad(e, "an entry that is a set of files has no URL or SHA-256 of its own")
+			}
+			seen := map[string]bool{}
+			for _, f := range e.Files {
+				clean := path.Clean(f.Path)
+				switch {
+				case f.Path == "" || clean != f.Path || path.IsAbs(clean) || clean == ".." || strings.HasPrefix(clean, "../"):
+					bad(e, "file %q is not a plain relative path", f.Path)
+				case seen[f.Path]:
+					bad(e, "file %q listed twice", f.Path)
+				}
+				seen[f.Path] = true
+				if u, err := url.Parse(f.URL); err != nil || u.Host == "" || u.Scheme != "https" {
+					bad(e, "file %q: the URL %q is not an https URL", f.Path, f.URL)
+				}
+				if !hex64.MatchString(f.SHA256) {
+					bad(e, "file %q: no SHA-256 (64 hex digits)", f.Path)
+				}
+			}
+			break
+		}
 		checkURLHash(e, true, bad)
 	case OriginBuilt:
 		checkURLHash(e, mode == Release, bad)

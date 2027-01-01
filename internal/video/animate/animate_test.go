@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"veritmo/internal/platform/agegate/gatetest"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
 )
@@ -33,6 +34,7 @@ func testParams() Params {
 		Image:   "cache/scene_s1.png",
 		RawPath: "tmp/anim_s1.avi",
 		OutPath: "tmp/anim_s1.mp4",
+		Cleared: gatetest.Everything(), // these tests are about the engine; the check has its own (cleared_test.go)
 	}
 }
 

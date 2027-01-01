@@ -4,7 +4,7 @@ package server
 
 import "veritmo/internal/assistant/usage"
 
-// registerExtraRoutes adds no route: the public build has no compression service to set up.
+// registerExtraRoutes adds no route: this build has none of its own.
 func (s *Server) registerExtraRoutes() {}
 
 // decorateUsage adds nothing: the public report has no block about compression.

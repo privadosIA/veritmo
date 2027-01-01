@@ -149,7 +149,7 @@ func PlanRemoval(dir string, keys []string) (RemovalPlan, error) {
 }
 
 // dataOf lists what is in dir and is neither recorded, nor a file of setup itself, nor something that was there before the first install (preexisting), one entry per top-level name (a folder counts as one, with its size);
-// inside models/ and bin/ it lists the files one by one, because those folders hold the install and what the person added to it side by side.
+// inside bin/ it lists the files one by one, because that folder holds the install and what the person added to it side by side. models/ is not data at all: what is in it and the record does not list was not Veritmo's to delete.
 func dataOf(dir string, recorded map[string]bool, preexisting []string) []DataEntry {
 	skip := map[string]bool{".partial": true, launcher.Folder: true}
 	for _, n := range preexisting {
@@ -168,7 +168,12 @@ func dataOf(dir string, recorded map[string]bool, preexisting []string) []DataEn
 		if skip[name] || strings.HasSuffix(name, ".tmp") {
 			continue
 		}
-		if e.IsDir() && (name == "models" || name == "bin") {
+		if e.IsDir() && name == "models" {
+			// what is in the folder of models and the record does not list was not put there by Veritmo (models that were already there, the person's own):
+			// it is never offered as data, so that no uninstall, not even the one that deletes the data, takes it away. Deleting one is done from Models.
+			continue
+		}
+		if e.IsDir() && name == "bin" {
 			_ = filepath.WalkDir(filepath.Join(dir, name), func(p string, d os.DirEntry, err error) error {
 				if err != nil || d.IsDir() {
 					return nil
@@ -287,10 +292,12 @@ func RemoveReport(ctx context.Context, dir string, plan RemovalPlan, withData bo
 func removeIcons(dir string, rec Record) []KeptFile {
 	out := []KeptFile{}
 	_, left := launcher.Remove(dir, rec.Launchers)
+	var keep []string
 	for _, l := range left {
 		out = append(out, KeptFile{l.Path, l.Reason})
+		keep = append(keep, l.Path)
 	}
-	_, swept := sweepIcons(dir)
+	_, swept := sweepIcons(dir, keep) // what was just left stays, though it still opens this folder
 	for _, l := range swept {
 		out = append(out, KeptFile{l.Path, l.Reason})
 	}
@@ -298,12 +305,12 @@ func removeIcons(dir string, rec Record) []KeptFile {
 }
 
 // sweepIcons looks for the icons of the install in the known places of this system (a variable so that a test does not touch the real home folder).
-var sweepIcons = func(dir string) ([]string, []launcher.Left) {
+var sweepIcons = func(dir string, keep []string) ([]string, []launcher.Left) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return nil, nil
 	}
-	return launcher.Sweep(launcher.Options{System: runtime.GOOS, Dir: dir, Home: home})
+	return launcher.Sweep(launcher.Options{System: runtime.GOOS, Dir: dir, Home: home, Keep: keep})
 }
 
 // removeUninstallEntry takes the entry of Windows' list of installed apps away (a variable so that a test does not need Windows). Best effort: a key that

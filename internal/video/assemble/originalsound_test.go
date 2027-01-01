@@ -60,6 +60,9 @@ func TestUseOriginalSoundCopiesTheSourceStream(t *testing.T) {
 	}
 
 	// a stream the container does not take (Vorbis in an .mkv) is encoded, once
+	if enc, _ := exec.Command("ffmpeg", "-hide_banner", "-encoders").Output(); !strings.Contains(string(enc), "libvorbis") {
+		t.Skip("this ffmpeg has no libvorbis encoder (the one of Homebrew has none): a Vorbis stream cannot be made to test the re-encoding")
+	}
 	mkv := filepath.Join(dir, "vorbis.mkv")
 	run("-f", "lavfi", "-i", "sine=d=2:r=44100", "-c:a", "libvorbis", mkv)
 	enc := filepath.Join(dir, "encoded.mp4")

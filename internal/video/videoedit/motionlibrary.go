@@ -10,9 +10,10 @@ import (
 	"veritmo/internal/video/motionlib"
 )
 
-// Library is the library of motions as motion control uses it: it gives a window of the control of a ready motion.
+// Library is the library of motions as motion control uses it: it says how long the control of a ready motion is and gives a window of it.
 type Library interface {
-	Window(id string, start float64) (motionlib.Window, error)
+	Pictures(id string) (int, error)
+	Window(id string, start float64, frames int) (motionlib.Window, error)
 }
 
 // peopleSamples is how many frames of a video are looked at to say whether anybody is in it.
@@ -130,10 +131,10 @@ func PrepareMotion(ctx context.Context, v Vision, video string, info Info, contr
 func refitArgs(win motionlib.Window, w, h int, dir string) []string {
 	filter := fmt.Sprintf("scale=%d:%d:force_original_aspect_ratio=decrease:flags=bicubic,pad=%d:%d:(ow-iw)/2:(oh-ih)/2:color=black,format=rgb24", w, h, w, h)
 	return []string{"-hide_banner", "-loglevel", "error", "-y", "-start_number", fmt.Sprint(win.First + 1), "-framerate", fmt.Sprint(MotionFPS),
-		"-i", filepath.Join(win.Dir, "%04d.png"), "-frames:v", fmt.Sprint(MotionFrames), "-vf", filter, filepath.Join(dir, "%04d.png")}
+		"-i", filepath.Join(win.Dir, "%04d.png"), "-frames:v", fmt.Sprint(win.Frames), "-vf", filter, filepath.Join(dir, "%04d.png")}
 }
 
-// RefitControl writes into dir the 33 frames of a window of a motion's control, fitted to w x h, and checks them.
+// RefitControl writes into dir the frames of a window of a motion's control, fitted to w x h, and checks them.
 func RefitControl(ctx context.Context, win motionlib.Window, w, h int, dir string) error {
 	if err := os.RemoveAll(dir); err != nil {
 		return err
@@ -144,5 +145,5 @@ func RefitControl(ctx context.Context, win motionlib.Window, w, h int, dir strin
 	if err := runFFmpeg(ctx, refitArgs(win, w, h, dir)); err != nil {
 		return err
 	}
-	return CheckControlDir(dir)
+	return checkControlFrames(dir, win.Frames)
 }

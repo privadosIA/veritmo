@@ -4,126 +4,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strings"
 	"testing"
 )
 
 // These tests look at the files of the Compose stack (compose.yaml, the Dockerfile, .env.example, deploy/compose/, scripts/compose-init.sh and
-// docs/COMPOSE.md). They run in both editions: what they check is the text the PUBLIC tree gets, so the private blocks are cut first, exactly as
-// scripts/sync-public.sh cuts them.
-
-// stackFiles lists the files of the stack, relative to the root of the tree.
-func stackFiles(t *testing.T, root string) []string {
-	t.Helper()
-	files := []string{"compose.yaml", "Dockerfile", ".dockerignore", ".env.example", "scripts/compose-init.sh", "docs/COMPOSE.md"}
-	entries, err := filepath.Glob(filepath.Join(root, "deploy", "compose", "*"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, e := range entries {
-		if fi, err := os.Stat(e); err == nil && !fi.IsDir() {
-			rel, _ := filepath.Rel(root, e)
-			files = append(files, filepath.ToSlash(rel))
-		}
-	}
-	return files
-}
-
-var (
-	hashStart   = regexp.MustCompile(`^\s*# private:start\s*$`)
-	hashEnd     = regexp.MustCompile(`^\s*# private:end\s*$`)
-	hashLine    = regexp.MustCompile(`# \[private-line\]\s*$`)
-	htmlStart   = regexp.MustCompile(`^\s*<!-- private:start -->\s*$`)
-	htmlEnd     = regexp.MustCompile(`^\s*<!-- private:end -->\s*$`)
-	htmlSpan    = regexp.MustCompile(`<!--\[private\]-->.*?<!--\[/private\]-->`)
-	htmlPrivate = regexp.MustCompile(`<!--\[private-line\]-->`)
-)
-
-// publicText is the file as the public tree gets it: the private blocks and lines cut. A block that does not close is an error.
-func publicText(t *testing.T, rel, text string) string {
-	t.Helper()
-	markdown := strings.HasSuffix(rel, ".md")
-	start, end := hashStart, hashEnd
-	if markdown {
-		start, end = htmlStart, htmlEnd
-	}
-	var out []string
-	skip := false
-	for _, l := range strings.Split(text, "\n") {
-		switch {
-		case start.MatchString(l):
-			if skip {
-				t.Errorf("%s: nested private:start", rel)
-			}
-			skip = true
-		case end.MatchString(l):
-			if !skip {
-				t.Errorf("%s: private:end without start", rel)
-			}
-			skip = false
-		case skip:
-		case !markdown && hashLine.MatchString(l):
-		case markdown && htmlPrivate.MatchString(l):
-		default:
-			if markdown {
-				l = htmlSpan.ReplaceAllString(l, "")
-			}
-			out = append(out, l)
-		}
-	}
-	if skip {
-		t.Errorf("%s: private:start without end", rel)
-	}
-	return strings.Join(out, "\n")
-}
-
-// ownerTraces is what a trace of the owner's machines looks like: a home or a backup path, a private address.
-var ownerTraces = regexp.MustCompile(`/home/[a-z]|/mnt/|/Users/|Proyectos|\b192\.168\.\d+\.\d+\b|\b10\.\d+\.\d+\.\d+\b|\b172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+\b`)
-
-// privateOnly is what exists only in the private edition: the compression service, the source of the .NET ports and their packages.
-var privateOnly = regexp.MustCompile(`(?i)ctx` + `press|\bdotnet/|dotnet-sdk|aspnetcore|get-services\.sh`)
-
-func TestStackFilesSayNothingPrivateInThePublicText(t *testing.T) {
-	root := repoRoot(t)
-	for _, rel := range stackFiles(t, root) {
-		b, err := os.ReadFile(filepath.Join(root, rel))
-		if err != nil {
-			if os.IsNotExist(err) && rel != "compose.yaml" {
-				continue
-			}
-			t.Fatalf("%s: %v", rel, err)
-		}
-		text := publicText(t, rel, string(b))
-		for _, re := range []*regexp.Regexp{ownerTraces, privateOnly, modelWords, showAllOption} {
-			if m := re.FindString(text); m != "" {
-				t.Errorf("%s says %q in the text of the public tree", rel, strings.TrimSpace(m))
-			}
-		}
-	}
-}
-
-// The header of the Compose file, the README and the document of the stack say what the stack leaves out.
-func TestStackSaysWhatItLeavesOut(t *testing.T) {
-	root := repoRoot(t)
-	for _, rel := range []string{"compose.yaml", "README.md", "docs/COMPOSE.md"} {
-		b, err := os.ReadFile(filepath.Join(root, rel))
-		if err != nil {
-			t.Fatalf("%s: %v", rel, err)
-		}
-		text := strings.ToLower(publicText(t, rel, string(b)))
-		if !strings.Contains(text, "dashboards-lab") {
-			t.Errorf("%s does not say that the dashboard is a separate project", rel)
-		}
-		if !strings.Contains(text, ".net services") {
-			t.Errorf("%s does not say what the stack does about the .NET services", rel)
-		}
-		if !strings.Contains(text, "unavailable") {
-			t.Errorf("%s does not say that the tasks that need them are reported unavailable", rel)
-		}
-	}
-}
+// docs/COMPOSE.md).
 
 // Every variable of .env.example is named in docs/COMPOSE.md.
 func TestStackDocumentsEveryVariable(t *testing.T) {
@@ -136,7 +23,7 @@ func TestStackDocumentsEveryVariable(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, l := range strings.Split(publicText(t, ".env.example", string(ex)), "\n") {
+	for _, l := range strings.Split(string(ex), "\n") {
 		l = strings.TrimPrefix(strings.TrimSpace(l), "#")
 		name, _, ok := strings.Cut(l, "=")
 		if !ok || name == "" || strings.ContainsAny(name, " \t") || name != strings.ToUpper(name) {

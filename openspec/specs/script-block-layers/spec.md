@@ -1,7 +1,7 @@
 # script-block-layers Specification
 
 ## Purpose
-TBD - created by archiving change add-block-layers-to-script-writer. Update Purpose after archive.
+Lets the music video script writer add ready-made animated blocks and components as layers over the song. It covers which blocks the writer is offered, how invalid proposals are dropped with a warning, and how the reviewer treats them.
 
 ## Requirements
 
@@ -15,7 +15,7 @@ The script writer SHALL be given a compact list of the blocks and components tha
 
 ### Requirement: The writer may add block layers
 
-A proposal MAY carry layer items that name a block or a component with variables and a range of the song. An item that does not pass the validation of a script (unknown or unusable block, bad range, overlap, too many parts in a page) SHALL be dropped and named in the proposal's warnings; the rest of the script SHALL be kept.
+A proposal MAY carry layer items that name a block or a component with variables and a range of the song. An item whose block is not in the writer's list, whose range is outside the song, that overlaps the one before it or is over the limits (2 block layers, 8 items each) SHALL be dropped and named in the proposal's warnings; the rest of the script SHALL be kept. When the script still fails validation with its block layers (for instance too many parts in a page), all the block layers SHALL be dropped, the warning SHALL say why and the script SHALL be kept without them.
 
 #### Scenario: A usable block
 - **WHEN** the model names a block that is `ok` over a section

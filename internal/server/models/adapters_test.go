@@ -174,7 +174,7 @@ func TestAdapters_NamesAllowOneFolderLevelOnly(t *testing.T) {
 
 func TestAdapters_CatalogEntryIsTwoFilesInOneFolder(t *testing.T) {
 	e := catalogEntryByID(t, idAdapterCNY)
-	if e.Kind != "adapter" || len(e.Files) != 2 || e.SizeBytes <= 0 || e.VRAMMB != 0 {
+	if e.Kind != "adapter" || len(e.Files) != 2 || e.SizeBytes <= 0 || e.BaseModel == "" || e.VRAMMB != catalogEntryByID(t, e.BaseModel).VRAMMB { // an adapter carries what its base model needs
 		t.Fatalf("%+v", e)
 	}
 	names := map[string]bool{}

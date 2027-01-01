@@ -103,6 +103,19 @@
             "es": "necesita 14 GB de memoria de vídeo y la tarjeta ofrece 7.6 GB",
             "en": "needs 14 GB of video memory and the card offers 7.6 GB"
           }
+        },
+        {
+          "id": "pictures.age-check",
+          "area": "pictures",
+          "title": {
+            "es": "Comprobar la edad de lo que subes: detector de personas",
+            "en": "Age check of what you upload: people detector"
+          },
+          "verdict": "yes",
+          "reason": {
+            "es": "no necesita memoria de vídeo",
+            "en": "needs no video memory"
+          }
         }
       ]
     },
@@ -253,11 +266,24 @@
           }
         },
         {
+          "id": "video.wan-vace-fun-14b-motion-control",
+          "area": "video",
+          "title": {
+            "es": "Vídeo: control de movimiento (Wan VACE-Fun 14B)",
+            "en": "Video: motion control (Wan VACE-Fun 14B)"
+          },
+          "verdict": "no",
+          "reason": {
+            "es": "necesita 11.2 GB de memoria de vídeo y la tarjeta ofrece 7.6 GB",
+            "en": "needs 11.2 GB of video memory and the card offers 7.6 GB"
+          }
+        },
+        {
           "id": "video.wan-vace-motion-control",
           "area": "video",
           "title": {
-            "es": "Vídeo: control de movimiento (Wan VACE 1.3B)",
-            "en": "Video: motion control (Wan VACE 1.3B)"
+            "es": "Vídeo: control de movimiento en tarjetas pequeñas (Wan VACE 1.3B, sale peor)",
+            "en": "Video: motion control on small cards (Wan VACE 1.3B, comes out worse)"
           },
           "verdict": "yes",
           "reason": {
@@ -447,6 +473,19 @@
             "es": "no necesita memoria de vídeo",
             "en": "needs no video memory"
           }
+        },
+        {
+          "id": "motion.gestures",
+          "area": "motion",
+          "title": {
+            "es": "Gestos escritos de la figura (Kimodo)",
+            "en": "Written gestures of the figure (Kimodo)"
+          },
+          "verdict": "yes",
+          "reason": {
+            "es": "necesita 4.8 GB de memoria de vídeo; la tarjeta ofrece 8 GB (7.6 GB con el escritorio) y sobran 2.8 GB",
+            "en": "needs 4.8 GB of video memory; the card has 8 GB (7.6 GB with the desktop) and 2.8 GB are left"
+          }
         }
       ]
     },
@@ -476,6 +515,28 @@
           "title": {
             "es": "Letras: separar la voz (demucs)",
             "en": "Lyrics: voice separation (demucs)"
+          },
+          "verdict": "yes",
+          "reason": {
+            "es": "no necesita memoria de vídeo",
+            "en": "needs no video memory"
+          }
+        }
+      ]
+    },
+    {
+      "id": "sources",
+      "title": {
+        "es": "Fuentes",
+        "en": "Sources"
+      },
+      "verdicts": [
+        {
+          "id": "sources.yt-dlp",
+          "area": "sources",
+          "title": {
+            "es": "Traer un vídeo o una canción de una dirección (yt-dlp)",
+            "en": "Bring in a video or a song from an address (yt-dlp)"
           },
           "verdict": "yes",
           "reason": {

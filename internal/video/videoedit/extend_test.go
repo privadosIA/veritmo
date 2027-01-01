@@ -2,6 +2,7 @@ package videoedit
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"image/color"
 	"os"
@@ -9,6 +10,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"veritmo/internal/platform/agegate"
+	"veritmo/internal/platform/runner"
 )
 
 // standIn is a maker of clips that writes a real clip with ffmpeg: a yellow one, 640x360 at 24 frames per second.
@@ -259,5 +263,28 @@ func TestExtendArgs(t *testing.T) {
 	}
 	if l := strings.Join(lastFrameArgs("v.mp4", "l.png"), " "); !strings.Contains(l, "-sseof -1") || !strings.Contains(l, "-update 1") {
 		t.Errorf("last frame args: %s", l)
+	}
+}
+
+// A video that does not pass the age check is not continued: no clip is asked of any engine.
+func TestExtend_ARefusedVideoNeverReachesTheEngine(t *testing.T) {
+	c := NewCatalog()
+	maker := &standIn{engines: both(true, true)}
+	withMaker(c, maker)
+	src := segments(t, false)
+	t.Cleanup(agegate.Install(&agegate.Gate{Runner: runner.NewExecRunner()})) // no model to judge: nothing with somebody in it, or in doubt, is used
+	settings, err := ValidateSettings(Extend, map[string]any{"seconds": 4, "prompt": "she waves"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	impl, _ := c.ImplOf(Extend)
+	dir := t.TempDir()
+	_, err = impl.Run(context.Background(), Job{Dir: dir, OutDir: dir, Video: src, Settings: settings, Warn: func(string) {}})
+	var no *agegate.NoJudge
+	if !errors.As(err, &no) {
+		t.Fatalf("err = %v", err)
+	}
+	if len(maker.asked) != 0 {
+		t.Errorf("clips asked = %d", len(maker.asked))
 	}
 }

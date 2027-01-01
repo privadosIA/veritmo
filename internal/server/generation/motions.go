@@ -497,17 +497,11 @@ func (h *Handler) finishLibraryMotion(st *motionlib.Store, m, done motionlib.Mot
 // libraryBridge gives motion control the windows of the control of the motions.
 type libraryBridge struct{ h *Handler }
 
-func (b libraryBridge) Window(id string, start float64) (motionlib.Window, error) {
-	return b.h.libraryStore().WindowAt(id, start)
+func (b libraryBridge) Window(id string, start float64, frames int) (motionlib.Window, error) {
+	return b.h.libraryStore().WindowAt(id, start, frames)
 }
 
-// motionReady says whether a motion can be used now with the window asked for, and why not when it cannot.
-func (h *Handler) libraryMotionReady(id string, start float64) (bool, string) {
-	if _, err := h.libraryStore().WindowAt(id, start); err != nil {
-		if errors.Is(err, motionlib.ErrNotFound) {
-			return false, fmt.Sprintf("motion %q does not exist", id)
-		}
-		return false, fmt.Sprintf("motion %s cannot be used: %v", id, err)
-	}
-	return true, ""
+func (b libraryBridge) Pictures(id string) (int, error) {
+	m, err := b.h.libraryStore().Ready(id)
+	return m.Frames, err
 }

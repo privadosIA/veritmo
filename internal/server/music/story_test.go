@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"gopkg.in/yaml.v3"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -119,7 +120,7 @@ func storyProject(t *testing.T) (*testServer, *storyModel, string) {
 	return s, model, "/api/projects/film/story"
 }
 
-// keepSample writes an answer under the folder the STORY_SAMPLES variable names (the samples of docs/requests/samples are made this way, from the real
+// keepSample writes an answer under the folder the STORY_SAMPLES variable names (the sample answers are made this way, from the real
 // handlers with a scripted model); without the variable it does nothing.
 func keepSample(t *testing.T, name string, body []byte) {
 	t.Helper()
@@ -280,6 +281,26 @@ func TestStory_FromAStoryToTheFilm(t *testing.T) {
 	}
 	if out.Scenes != 3 || !out.Subtitles || out.Score != "" || !strings.Contains(out.ScoreLeftOut, "no music engine") || !strings.Contains(strings.Join(out.Warnings, "\n"), "score: no music engine") {
 		t.Errorf("answer: %+v", out)
+	}
+	// a project that animates without writing the engine animates with Wan, and the answer says so
+	plain, _ := s.Workspace.ProjectDefinition("film")
+	wanCfg, err := config.LoadBytes(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wanCfg.Defaults.Animate = &config.Animate{Frames: 17, DiffusionModel: "models/k.gguf", T5XXL: "models/t.safetensors", VAE: "models/ae.safetensors"}
+	animated, _ := yaml.Marshal(wanCfg)
+	if err := s.Workspace.SaveProjectDefinition("film", animated, "test"); err != nil {
+		t.Fatal(err)
+	}
+	rec = doJSON(t, s.Handler(), http.MethodPost, base+"/project", map[string]any{"dry_run": true})
+	var wan storyProjectResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &wan)
+	if rec.Code != http.StatusOK || wan.AnimationEngine != config.EngineWan {
+		t.Errorf("a film moved by Wan: %d %q %s", rec.Code, wan.AnimationEngine, rec.Body)
+	}
+	if err := s.Workspace.SaveProjectDefinition("film", plain, "test"); err != nil {
+		t.Fatal(err)
 	}
 	def, _ := s.Workspace.ProjectDefinition("film")
 	cfg, err := config.LoadBytes(def)

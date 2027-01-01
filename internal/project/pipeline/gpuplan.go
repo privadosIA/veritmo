@@ -4,7 +4,8 @@ package pipeline
 // PlanGPUs is a pure function of the cards and of what the project needs, so it is tested with made-up cards and never touches one.
 
 import (
-	"os/exec"
+	"context"
+	"veritmo/internal/platform/runner"
 
 	"fmt"
 	"sort"
@@ -86,6 +87,9 @@ type Needs struct {
 	// AnimateSlots is how many videos the RAM lets run at once (the budget of the run over the estimate of one); 0 when it is not known. With one, a second card
 	// cannot animate at the same time: it waits for the first, as the two cards did in videoclip2 (67 videos, not one second of overlap).
 	AnimateSlots int
+	// AnimateRAM is the RAM budget one video takes (bytes, from the size of its model files) and AvailRAM what the machine has available now; with them the plan can
+	// say how much memory would let every card that could animate do it at the same time. 0 when not known.
+	AnimateRAM, AvailRAM int64
 	// Blocker, when not empty, names a scene that cannot be split into a picture job and a video job (a browser, Cycles, lip sync use the cards in their own way).
 	Blocker string
 }
@@ -94,10 +98,15 @@ type Needs struct {
 type Plan struct {
 	Mode PlanMode `json:"mode"`
 	// Cards are the cards the run uses, the fastest first; Animate are the ones of them that take video jobs in the phase mode (the rest only draw).
-	Cards    []string `json:"cards"`
-	Animate  []string `json:"animate,omitempty"`
-	Reason   string   `json:"reason"`
-	Warnings []string `json:"warnings,omitempty"`
+	Cards   []string `json:"cards"`
+	Animate []string `json:"animate,omitempty"`
+	Reason  string   `json:"reason"`
+	// RAMForAllGB is, when the RAM kept a card from making videos (it draws instead), the RAM in GB with which all the cards that could make them would do it at
+	// the same time; 0 when the RAM did not decide.
+	RAMForAllGB int      `json:"ram_for_all_gb,omitempty"`
+	Warnings    []string `json:"warnings,omitempty"`
+	// why is the code of Reason, which the warning of a run carries.
+	why string
 }
 
 // GPUList is the value of the --gpu flag that makes the run use the cards of the plan ("" when it pins none).
@@ -106,17 +115,17 @@ func (p Plan) GPUList() string { return strings.Join(p.Cards, ",") }
 // PlanGPUs decides the mode and the cards. choice is "", "auto", "scene", "phase" or "single".
 func PlanGPUs(cards []Card, need Needs, choice string) Plan {
 	if len(cards) == 0 {
-		return Plan{Mode: PlanSingle, Reason: "the cards could not be read, so nothing is pinned"}
+		return Plan{Mode: PlanSingle, why: "cards_unreadable", Reason: "the cards could not be read, so nothing is pinned"}
 	}
 	cards = fastestFirst(cards)
 	if len(cards) == 1 {
-		return Plan{Mode: PlanSingle, Cards: []string{cards[0].Index}, Reason: fmt.Sprintf("one card (%s)", cards[0].Index)}
+		return Plan{Mode: PlanSingle, Cards: []string{cards[0].Index}, why: "one_card", Reason: fmt.Sprintf("one card (%s)", cards[0].Index)}
 	}
 	switch choice {
 	case GPUPlanSingle:
-		return Plan{Mode: PlanSingle, Cards: []string{cards[0].Index}, Reason: fmt.Sprintf("asked: one card, the fastest (%s)", cards[0].Index)}
+		return Plan{Mode: PlanSingle, Cards: []string{cards[0].Index}, why: "asked_single", Reason: fmt.Sprintf("asked: one card, the fastest (%s)", cards[0].Index)}
 	case GPUPlanScene:
-		return Plan{Mode: PlanScene, Cards: indexes(cards), Reason: "asked: every card takes whole scenes"}
+		return Plan{Mode: PlanScene, Cards: indexes(cards), why: "asked_scene", Reason: "asked: every card takes whole scenes"}
 	}
 
 	var draw, anim, drawOnly []Card
@@ -136,7 +145,11 @@ func PlanGPUs(cards []Card, need Needs, choice string) Plan {
 	}
 
 	// the RAM lets only so many videos run at once: the others would wait for them, so they draw instead; the ones that animate are the fastest
+	ramForAll := 0
 	if need.AnimateSlots > 0 && len(anim) > need.AnimateSlots {
+		if need.AnimateRAM > 0 {
+			ramForAll = int((sched.Margin + int64(len(anim))*need.AnimateRAM + sched.GiB - 1) / sched.GiB)
+		}
 		anim = animFirst(anim)
 		for _, c := range anim[need.AnimateSlots:] {
 			if c.fits(need.DrawMB) {
@@ -154,27 +167,31 @@ func PlanGPUs(cards []Card, need Needs, choice string) Plan {
 			who = draw
 		}
 		warns = append(warns, "the work is not split into pictures and videos: "+need.Blocker)
-		return sceneOrSingle(cards, who, warns, "every card takes whole scenes")
+		return sceneOrSingle(cards, who, warns, "work_not_split", "every card takes whole scenes")
 	}
 	if need.Animated == 0 {
-		return sceneOrSingle(cards, draw, warns, "no scene makes a video, so every card that can draw takes pictures")
+		return sceneOrSingle(cards, draw, warns, "no_video", "no scene makes a video, so every card that can draw takes pictures")
 	}
 	if len(anim) == 0 {
 		best := mostFree(cards)
-		return Plan{Mode: PlanNone, Cards: []string{best.Index}, Warnings: warns,
+		return Plan{Mode: PlanNone, Cards: []string{best.Index}, Warnings: warns, why: "video_fits_no_card",
 			Reason: fmt.Sprintf("no card takes the video model as it is (%d MB needed): the card with the most memory (%s) runs it as before", need.AnimateMB, best.Index)}
 	}
 	if len(drawOnly) == 0 {
-		return sceneOrSingle(cards, anim, warns, "every card takes the video model, so each takes whole scenes")
+		return sceneOrSingle(cards, anim, warns, "all_take_video", "every card takes the video model, so each takes whole scenes")
 	}
-	return Plan{Mode: PlanPhase, Cards: indexes(append(append([]Card{}, anim...), drawOnly...)), Animate: indexes(anim), Warnings: warns,
-		Reason: phaseReason(anim, drawOnly, need)}
+	return Plan{Mode: PlanPhase, Cards: indexes(append(append([]Card{}, anim...), drawOnly...)), Animate: indexes(anim), Warnings: warns, why: "split_by_phase",
+		Reason: phaseReason(anim, drawOnly, need, ramForAll), RAMForAllGB: ramForAll}
 }
 
 // phaseReason says why the cards were split.
-func phaseReason(anim, drawOnly []Card, need Needs) string {
+func phaseReason(anim, drawOnly []Card, need Needs, ramForAllGB int) string {
 	if need.AnimateSlots > 0 && need.AnimateSlots <= len(anim) && len(drawOnly) > 0 && drawOnly[0].fits(need.AnimateMB) {
-		return fmt.Sprintf("the RAM lets %d video(s) run at once, so card %s (the fastest at them) animates and %s draws the pictures meanwhile", need.AnimateSlots, joinIdx(anim), joinIdx(drawOnly))
+		more := ""
+		if ramForAllGB > 0 {
+			more = fmt.Sprintf(" With about %d GB of RAM (this machine has %d GB available) they would all make videos at the same time.", ramForAllGB, need.AvailRAM/sched.GiB)
+		}
+		return fmt.Sprintf("the RAM lets %d video(s) run at once, so card %s (the fastest at them) animates and %s only draws pictures: the videos are made one at a time, not by both cards together.%s", need.AnimateSlots, joinIdx(anim), joinIdx(drawOnly), more)
 	}
 	return fmt.Sprintf("card %s takes the videos (%d MB needed) and %s only draws pictures: it does not fit them", joinIdx(anim), need.AnimateMB, joinIdx(drawOnly))
 }
@@ -196,15 +213,15 @@ func animFirst(cards []Card) []Card {
 }
 
 // sceneOrSingle is the scene mode over who, or one card when who has fewer than two.
-func sceneOrSingle(all, who []Card, warns []string, why string) Plan {
+func sceneOrSingle(all, who []Card, warns []string, code, why string) Plan {
 	switch len(who) {
 	case 0:
 		best := mostFree(all)
-		return Plan{Mode: PlanSingle, Cards: []string{best.Index}, Warnings: warns, Reason: fmt.Sprintf("no card is known to take the work: the card with the most memory (%s) runs it", best.Index)}
+		return Plan{Mode: PlanSingle, Cards: []string{best.Index}, Warnings: warns, why: "no_card_known", Reason: fmt.Sprintf("no card is known to take the work: the card with the most memory (%s) runs it", best.Index)}
 	case 1:
-		return Plan{Mode: PlanSingle, Cards: []string{who[0].Index}, Warnings: warns, Reason: fmt.Sprintf("only card %s takes the work", who[0].Index)}
+		return Plan{Mode: PlanSingle, Cards: []string{who[0].Index}, Warnings: warns, why: "only_card", Reason: fmt.Sprintf("only card %s takes the work", who[0].Index)}
 	}
-	return Plan{Mode: PlanScene, Cards: indexes(who), Warnings: warns, Reason: why}
+	return Plan{Mode: PlanScene, Cards: indexes(who), Warnings: warns, why: code, Reason: why}
 }
 
 // fastestFirst orders the cards by measured speed (a card with none counts as the reference) and then by free memory, then by index.
@@ -284,6 +301,7 @@ func NeedsFor(cfg *config.Config, base string, table capability.Table, availRAM 
 		}
 		n.AnimateMB = rowOrFiles(table, videoRowID(&asVideo), animateFootprint(cfg, base))
 		n.AnimateSlots = animateSlots(animateFootprint(cfg, base), availRAM)
+		n.AnimateRAM, n.AvailRAM = sched.Estimate(animateFootprint(cfg, base)), availRAM
 	}
 	return n
 }
@@ -352,16 +370,16 @@ func planForRun(cfg *config.Config, opts Options, listed []string) Plan {
 // announcePlan tells the run's stream where the work goes, when it is shared among cards (the stream has no event for information: a notice of the run).
 func announcePlan(e *events.Emitter, p Plan) {
 	if p.Mode != PlanSingle || len(p.Warnings) > 0 {
-		e.Warn("_global", fmt.Sprintf("gpu plan (%s): %s", p.Mode, p.Reason))
+		e.WarnAs("_global", warnGPUPlan, map[string]any{"mode": string(p.Mode), "reason": p.why, "ram_for_all_gb": p.RAMForAllGB}, fmt.Sprintf("gpu plan (%s): %s", p.Mode, p.Reason))
 	}
 	for _, w := range p.Warnings {
-		e.Warn("_global", "gpu plan: "+w)
+		e.WarnAs("_global", warnGPUPlan, map[string]any{"mode": string(p.Mode), "detail": w}, "gpu plan: "+w)
 	}
 }
 
 // QueryCards reads the cards through nvidia-smi: index, total and free memory. Empty when it is not there or fails.
 func QueryCards() []Card {
-	out, err := exec.Command("nvidia-smi", "--query-gpu=index,memory.total,memory.free", "--format=csv,noheader,nounits").Output()
+	out, err := runner.NvidiaSMI(context.Background(), "--query-gpu=index,memory.total,memory.free", "--format=csv,noheader,nounits")
 	if err != nil {
 		return nil
 	}

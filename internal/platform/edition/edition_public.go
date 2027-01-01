@@ -9,10 +9,10 @@ import (
 	"veritmo/internal/platform/providers"
 )
 
-// Name is "public" or "private".
+// Name is what `GET /api/environment` and `veritmo --version` call this build.
 const Name = "public"
 
-// Private reports whether this is the private edition.
+// Private reports false: this build keeps the deny list of models and the list of provider hosts.
 func Private() bool { return false }
 
 // denyWords are the words that mark a model without safety training. A model is
@@ -79,14 +79,14 @@ func ProviderHostAllowed(base string) bool {
 // when any other file does.
 func AllowProviderHostsForTest(hosts ...string) { providerHosts = append(providerHosts, hosts...) }
 
-// DescribeLiteral is the sentence that asks the describing model for a literal
-// description; the public edition does not ask for it.
+// DescribeLiteral is what this edition adds to the instructions of the
+// describing model: nothing.
 func DescribeLiteral() string { return "" }
 
-// MergeLiteral is the clause that asks the merging model for a literal prompt.
+// MergeLiteral is what this edition adds to those of the merging model: nothing.
 func MergeLiteral() string { return "" }
 
-// DetailModel is the "more detail" descriptor; the public edition has none.
+// DetailModel is the "more detail" descriptor: there is none.
 func DetailModel() string { return "" }
 
 // RefusalAdvice is whether a refusal may suggest another model or provider.

@@ -10,7 +10,7 @@ import (
 func TestCatalogVision_TheTwoOnnxModelsAreOneEntryThatMatchesWhatTheServiceReads(t *testing.T) {
 	var found []catalogEntry
 	for _, e := range catalog {
-		if e.Kind == "vision" {
+		if e.Kind == "vision" && e.ID != "vision-age-check" { // the detector of the age check has its own entry and test
 			found = append(found, e)
 		}
 	}
@@ -65,4 +65,18 @@ func TestCatalogVision_TheVideoKindDoesNotListTheOnnxFiles(t *testing.T) {
 	if ValidateAssetName(vision, "Wan2.2-TI2V-5B-Q4_K_S.gguf") == nil {
 		t.Error("a video model would be taken for a vision one")
 	}
+}
+
+// The detector of the age check is an entry of its own, so that whoever has the video tools installed is not told their entry is incomplete.
+func TestCatalogVision_TheDetectorOfTheAgeCheckIsItsOwnEntry(t *testing.T) {
+	for _, e := range catalog {
+		if e.ID != "vision-age-check" {
+			continue
+		}
+		if len(e.Files) != 1 || e.Files[0].Name != videovision.PeopleFile || e.License != "MIT" || e.SizeBytes != 351685709 || e.DescriptionEN == "" {
+			t.Errorf("the entry: %+v", e)
+		}
+		return
+	}
+	t.Error("no entry installs the detector of the age check")
 }

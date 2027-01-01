@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"time"
 
 	"veritmo/internal/assistant/describe"
 	"veritmo/internal/assistant/llm"
@@ -44,6 +45,9 @@ func runAgeModel(args []string, stdout, stderr io.Writer) int {
 			state := "not verified"
 			if m.VerifiedBy != "" {
 				state = fmt.Sprintf("verified (%s, %d of %d)", m.VerifiedBy, m.Right, m.Of)
+				if m.VerifiedWith != "" && m.VerifiedAt != nil {
+					state = fmt.Sprintf("verified (%s, %d of %d, measured %s with %s)", m.VerifiedBy, m.Right, m.Of, m.VerifiedAt.Format(time.DateOnly), m.VerifiedWith)
+				}
 			}
 			if !m.Fits {
 				state += ", does not fit now"

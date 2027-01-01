@@ -37,10 +37,14 @@ type Deps struct {
 	HasDashboard bool
 	// AddDashboard makes a server-only install a full one (see setup.AddDashboard). Nil: the page cannot do it.
 	AddDashboard func(dir string) error
-	Detect       func(ctx context.Context) machine.Machine
-	FreeDisk     func(path string) (free, total uint64, err error)
-	Table        capability.Table
-	Catalog      []Model
+	// ResultsFolder and ModelsFolder are where the server keeps the results and the models when they are not inside the install ("" when they are).
+	ResultsFolder, ModelsFolder string
+	// FoundBudget is how long the list of the models that were already in the folder of models may take (3 s when zero).
+	FoundBudget time.Duration
+	Detect      func(ctx context.Context) machine.Machine
+	FreeDisk    func(path string) (free, total uint64, err error)
+	Table       capability.Table
+	Catalog     []Model
 	// Manifest gives the manifest to install from, a label that says where it came from and an error when there is none (no components release
 	// is recorded yet): the page then shows the machine and the plan, and cannot install.
 	Manifest    func(ctx context.Context) (components.Manifest, string, error)
@@ -91,6 +95,11 @@ type Server struct {
 
 	browsing sync.Mutex // one dialog to pick a folder at a time
 
+	// the machine as it was read a moment ago: one click of the page asks for the plan, the plan reads the machine, and so does the check of the device
+	detMu sync.Mutex
+	detAt time.Time
+	det   machine.Machine
+
 	mu       sync.Mutex
 	job      jobState
 	cancel   context.CancelFunc
@@ -118,7 +127,9 @@ type jobState struct {
 	Events  map[string]Progress
 	URL     string
 	Plan    *Plan
-	Before  map[string]bool // the items the record of the folder held when this run started: what is not in it was added by this run
+	// Problems are the programs of the install that are on the disk and do not start (see CheckPrograms): the run is done, but it does not say it is ready.
+	Problems []StartProblem
+	Before   map[string]bool // the items the record of the folder held when this run started: what is not in it was added by this run
 }
 
 // New makes the server. Listen starts it.
@@ -248,6 +259,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("GET /setup/api/machine", s.handleMachine)
 	s.mux.HandleFunc("GET /setup/api/tools", s.handleTools)
 	s.mux.HandleFunc("POST /setup/api/plan", s.handlePlan)
+	s.mux.HandleFunc("POST /setup/api/folders/check", s.handleFoldersCheck)
 	s.mux.HandleFunc("POST /setup/api/install", s.handleInstall)
 	s.mux.HandleFunc("GET /setup/api/progress", s.handleProgress)
 	s.mux.HandleFunc("POST /setup/api/cancel", s.handleCancel)
@@ -257,6 +269,7 @@ func (s *Server) routes() {
 	s.mux.HandleFunc("POST /setup/api/heartbeat", s.handleHeartbeat)
 	s.mux.HandleFunc("GET /setup/api/manage", s.handleManage)
 	s.mux.HandleFunc("GET /setup/api/installs", s.handleInstalls)
+	s.mux.HandleFunc("GET /setup/api/manage/found", s.handleManageFound)
 	s.mux.HandleFunc("POST /setup/api/manage/open", s.handleManageOpen)
 	s.mux.HandleFunc("POST /setup/api/manage/launcher", s.handleManageLauncher)
 	s.mux.HandleFunc("POST /setup/api/manage/dashboard", s.handleManageDashboard)
@@ -298,14 +311,23 @@ type MachineAnswer struct {
 	} `json:"manifest"`
 	Installed bool `json:"installed"`
 	// Devices is what the person can choose to run the engines on; Recorded is the device of the install in Dir, when it has one.
-	Devices  []DeviceOption  `json:"devices"`
-	Recorded *RecordedDevice `json:"recorded_device,omitempty"`
+	Devices []DeviceOption `json:"devices"`
+	// Container is the kind of container the server runs in ("" outside one); NoCard why no graphics card reached it; Folders where the models and
+	// the results go when not inside the install.
+	Container string `json:"container,omitempty"`
+	// Desktop says there is a desktop to leave the icon on (a Mac or a Windows always; Linux when it has a display): a server with no screen leaves no icon.
+	Desktop bool `json:"desktop"`
+	// Embedded says the page is served by the server of the install (`veritmo serve`): the address of the product is then the one the page was opened with.
+	Embedded bool             `json:"embedded"`
+	NoCard   *capability.Text `json:"no_card,omitempty"`
+	Folders  []FolderStatus   `json:"folders,omitempty"`
+	Recorded *RecordedDevice  `json:"recorded_device,omitempty"`
 }
 
 // handleTools answers the checklist of what building the programs yourself needs on this machine, each one looked for now: the page asks again
 // when the person says they installed something.
 func (s *Server) handleTools(w http.ResponseWriter, r *http.Request) {
-	m := s.d.Detect(r.Context())
+	m := s.detect(r.Context())
 	sys, _ := SystemArch(m)
 	backend := capability.CPU
 	if gpu, _ := capability.Resolve(m, "auto"); gpu != nil && gpu.Backend != "" {
@@ -318,8 +340,36 @@ func (s *Server) handleTools(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"system": sys, "backend": backend, "tools": tools(sys, backend)})
 }
 
+// detectTTL is how long a reading of the machine is reused. A person who installs a driver and asks to look again gets a new one (handleMachine, the install).
+const detectTTL = 4 * time.Second
+
+// detect reads the machine unless it was read a few seconds ago; calls that arrive together wait for the same reading.
+func (s *Server) detect(ctx context.Context) machine.Machine {
+	s.detMu.Lock()
+	defer s.detMu.Unlock()
+	if !s.detAt.IsZero() && time.Since(s.detAt) < detectTTL {
+		return s.det
+	}
+	return s.readMachine(ctx)
+}
+
+// detectFresh always reads it, and keeps the reading for the calls that follow.
+func (s *Server) detectFresh(ctx context.Context) machine.Machine {
+	s.detMu.Lock()
+	defer s.detMu.Unlock()
+	return s.readMachine(ctx)
+}
+
+func (s *Server) readMachine(ctx context.Context) machine.Machine {
+	s.det = s.d.Detect(ctx)
+	s.detAt = time.Now()
+	return s.det
+}
+
 func (s *Server) handleMachine(w http.ResponseWriter, r *http.Request) {
-	m := s.d.Detect(r.Context())
+	t0 := time.Now()
+	m := s.detectFresh(r.Context())
+	w.Header().Add("Server-Timing", fmt.Sprintf("detect;dur=%d", time.Since(t0).Milliseconds()))
 	rep, err := capability.BuildReport(s.d.Table, m, "auto")
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, err.Error())
@@ -331,6 +381,13 @@ func (s *Server) handleMachine(w http.ResponseWriter, r *http.Request) {
 	}
 	a.FreeBytes, a.TotalDisk, _ = s.d.FreeDisk(a.Dir)
 	a.Recorded = RecordedDeviceOf(a.Dir)
+	a.Container = containerKind()
+	a.Desktop = hasDesktop(m.OS)
+	a.Embedded = s.embedded
+	if why := noCardReason(a.Container, pathExists); len(m.GPUs) == 0 && why.EN != "" {
+		a.NoCard = &why
+	}
+	a.Folders = s.folders(a.Dir)
 	if s.d.DockerFound != nil {
 		a.Docker = s.d.DockerFound(r.Context())
 	}
@@ -347,7 +404,7 @@ func (s *Server) handleMachine(w http.ResponseWriter, r *http.Request) {
 
 // plan reads the choices of a request and makes the plan, adding what only the server knows: that there is no manifest to install from.
 func (s *Server) plan(ctx context.Context, c Choices) Plan {
-	m := s.d.Detect(ctx)
+	m := s.detect(ctx)
 	// engines already installed are the variants of their device: the device of that folder is the one it was made for, whatever the page asks
 	locked := false
 	if rd := RecordedDeviceOf(c.Dir); c.Dir != "" && rd != nil && rd.Locked {
@@ -355,6 +412,10 @@ func (s *Server) plan(ctx context.Context, c Choices) Plan {
 	}
 	if rec, ok := LoadRecord(c.Dir); ok && c.Dir != "" && rec.ServerOnly {
 		c.ServerOnly = true // an install made as the server only stays so: only adding the dashboard clears it
+	}
+	normalizeFolders(&c)
+	if c.SharedModels == "" {
+		c.SharedModels = LinkedModels(c.Dir)
 	}
 	man, _, merr := s.d.Manifest(ctx)
 	free, _, _ := s.d.FreeDisk(c.Dir)
@@ -367,6 +428,16 @@ func (s *Server) plan(ctx context.Context, c Choices) Plan {
 	}
 	p := NewPlan(in, c)
 	p.DeviceLocked = locked
+	s.foldersPlan(&p, c, c.FoldersAccept)
+	s.modelsSummaryPlan(&p, c, m)
+	// a folder that cannot be written is said before anything is downloaded
+	for _, f := range s.folders(c.Dir) {
+		if f.Problem != "" {
+			p.Blockers = append(p.Blockers, Problem{Code: "folder", Text: capability.Text{
+				ES: "No se puede usar la carpeta " + f.Dir + ": " + f.Problem + ". Arréglalo (que esté montada y que el usuario de Veritmo pueda escribir en ella) y recarga.",
+				EN: "The folder " + f.Dir + " cannot be used: " + f.Problem + ". Fix it (mounted, and writable by the user of Veritmo) and reload."}})
+		}
+	}
 	if rec, ok := LoadRecord(c.Dir); ok && c.Dir != "" {
 		markInstalledAndNew(&p, rec, NewForMachine(rec, s.d.Table, m))
 	}
@@ -377,6 +448,10 @@ func (s *Server) plan(ctx context.Context, c Choices) Plan {
 		p.Blockers = append(p.Blockers, Problem{Code: "no-release", Text: capability.Text{
 			ES: "Esta versión no tiene una release de componentes registrada: aún no hay nada que descargar.",
 			EN: "This version has no components release recorded: there is nothing to download yet."}})
+	}
+	for i := range p.Items {
+		t := ItemTitle(p.Items[i], s.d.Catalog)
+		p.Items[i].Title = &t
 	}
 	return p
 }
@@ -391,21 +466,42 @@ func decodeChoices(r *http.Request) (Choices, error) {
 	if c.Mode != "" && c.Mode != ModeNative && c.Mode != ModeDocker {
 		return c, fmt.Errorf("mode %q is not native or docker", c.Mode)
 	}
-	c.SharedModels = "" // only the command line sets it (it is `json:"-"`; this keeps it so if that ever changes)
+	c.SharedModels = "" // only the command line or the "home" use of the folder of models set it (it is `json:"-"`)
 	return c, nil
 }
 
 func (s *Server) handlePlan(w http.ResponseWriter, r *http.Request) {
+	t0 := time.Now()
 	c, err := decodeChoices(r)
 	if err != nil {
 		apiError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	if err := ValidateChoice(s.d.Detect(r.Context()), c.Device, c.Backend); err != nil {
+	if err := ValidateChoice(s.detect(r.Context()), c.Device, c.Backend); err != nil {
 		apiError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	writeJSON(w, http.StatusOK, s.plan(r.Context(), c))
+	tDetect := time.Since(t0)
+	p := s.plan(r.Context(), c)
+	if c.Seed {
+		// the first time the page asks, what fits of the essential package is chosen here, so that one answer is enough (the page used to ask three times in a row)
+		c.Features = SeedFeatures(p)
+		p = s.plan(r.Context(), c)
+		p.Seeded = c.Features
+	}
+	w.Header().Add("Server-Timing", fmt.Sprintf("detect;dur=%d, plan;dur=%d", tDetect.Milliseconds(), (time.Since(t0)-tDetect).Milliseconds()))
+	writeJSON(w, http.StatusOK, p)
+}
+
+// SeedFeatures are the ids chosen at first: the essential features that fit and need no licence accepted.
+func SeedFeatures(p Plan) []string {
+	ids := []string{}
+	for _, f := range p.Features {
+		if f.Essential && f.Preselected && !f.NeedsAcceptance {
+			ids = append(ids, f.ID)
+		}
+	}
+	return ids
 }
 
 func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
@@ -418,7 +514,7 @@ func (s *Server) handleInstall(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "choose the install folder")
 		return
 	}
-	if err := ValidateChoice(s.d.Detect(r.Context()), c.Device, c.Backend); err != nil {
+	if err := ValidateChoice(s.detectFresh(r.Context()), c.Device, c.Backend); err != nil {
 		apiError(w, http.StatusBadRequest, err.Error())
 		return
 	}
@@ -496,9 +592,23 @@ func (s *Server) runJob(ctx context.Context, p Plan) {
 		s.job.Events[k] = Progress{Item: k, Phase: "waiting", Files: filesOf(it)}
 	}
 	s.mu.Unlock()
-	err := s.d.Run(ctx, p, opts)
+	err := prepareFolders(p)
+	if err == nil {
+		err = s.d.Run(ctx, p, opts)
+	}
+	if err == nil {
+		err = recordSharedModels(p)
+	}
+	if err == nil {
+		err = recordFolderChoice(p)
+	}
+	var problems []StartProblem
+	if err == nil { // every program of the install is run once: unpacked is not the same as working
+		problems = CheckPrograms(ctx, p)
+	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.job.Problems = problems
 	if s.release != nil {
 		s.release()
 		s.release = nil
@@ -518,10 +628,23 @@ func (s *Server) handleProgress(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	items := make([]Progress, 0, len(s.job.Order))
+	titles := map[string]capability.Text{}
+	if s.job.Plan != nil {
+		for _, it := range s.job.Plan.Items {
+			titles[itemKey(it)] = ItemTitle(it, s.d.Catalog)
+		}
+	}
 	for _, k := range s.job.Order {
-		items = append(items, s.job.Events[k])
+		ev := s.job.Events[k]
+		if t, ok := titles[k]; ok {
+			ev.Title = &t
+		}
+		items = append(items, ev)
 	}
 	out := map[string]any{"state": orIdle(s.job.State), "error": s.job.Err, "items": items, "url": s.job.URL}
+	if len(s.job.Problems) > 0 {
+		out["problems"] = s.job.Problems
+	}
 	if s.job.Plan != nil {
 		out["dir"] = s.job.Plan.Dir
 		out["server_only"] = s.job.Plan.ServerOnly
@@ -786,14 +909,47 @@ func (s *Server) handleManage(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.manageOf(r.Context(), dir))
 }
 
+// GET /setup/api/manage/found?dir=: the models the folder of models in use has that this install did not put there (listed apart, never deleted by an uninstall).
+// It is asked for after the screen is drawn: a network folder that does not answer must not hold the page back, and gives up after a few seconds.
+func (s *Server) handleManageFound(w http.ResponseWriter, r *http.Request) {
+	dir := r.URL.Query().Get("dir")
+	if dir == "" {
+		dir = s.d.DefaultDir
+	}
+	models := ModelsFolderOf(dir)
+	if s.d.ModelsFolder != "" && LinkedModels(dir) == "" && filepath.Clean(dir) == filepath.Clean(s.d.DefaultDir) {
+		models = s.d.ModelsFolder // the server of this install keeps its models outside of it
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"found": InspectFound(models, s.d.Catalog, OwnedModels(dir), s.foundBudget())})
+}
+
+func (s *Server) foundBudget() time.Duration {
+	if s.d.FoundBudget > 0 {
+		return s.d.FoundBudget
+	}
+	return 3 * time.Second
+}
+
 // manageOf is what the management screen shows of the install in dir.
 func (s *Server) manageOf(ctx context.Context, dir string) ManageState {
 	m := ReadManage(ctx, dir)
 	if rec, ok := LoadRecord(dir); ok {
 		registerInstall(dir)
-		m.New = NewForMachine(rec, s.d.Table, s.d.Detect(ctx))
+		m.New = NewForMachine(rec, s.d.Table, s.detect(ctx))
 	}
 	m.CanAddDashboard = m.ServerOnly && s.d.HasDashboard && s.d.AddDashboard != nil
+	m.Embedded = s.embedded
+	m.Desktop = hasDesktop(s.detect(ctx).OS)
+	if s.embedded && cleanDir(dir) == cleanDir(s.d.DefaultDir) {
+		// the server that answers this request is the one of this install: there is nothing to guess about it
+		m.Server = ServerState{Running: true, Here: true, Serving: true, PID: os.Getpid(), URL: m.Server.URL}
+		if m.Server.URL == "" {
+			m.Server.URL = m.Where.URL
+		}
+	}
+	for i := range m.Items {
+		m.Items[i].Title = ItemTitleOfKey(m.Items[i].Key, s.d.Catalog)
+	}
 	return m
 }
 
@@ -1122,3 +1278,17 @@ func foldFiles(prev []FileProgress, pr Progress) []FileProgress {
 	}
 	return files
 }
+
+// HasDesktop says whether the machine has a desktop where an icon makes sense: Windows and macOS always, Linux only with a graphical session.
+func HasDesktop(goos string, getenv func(string) string) bool {
+	if goos != "linux" {
+		return true
+	}
+	return getenv("DISPLAY") != "" || getenv("WAYLAND_DISPLAY") != ""
+}
+
+// containerKind and hasDesktop are what the machine answer asks; variables so that a test can stand in for the machine it runs on.
+var (
+	containerKind = ContainerKind
+	hasDesktop    = func(goos string) bool { return HasDesktop(goos, os.Getenv) }
+)

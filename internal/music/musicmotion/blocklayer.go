@@ -15,6 +15,7 @@ import (
 	"strings"
 
 	"veritmo/internal/music/hyperframes"
+	"veritmo/internal/platform/reason"
 )
 
 // BlockStore is the catalog of blocks the layers read (the server's own folder); a test seam.
@@ -29,7 +30,7 @@ type SceneBlock struct {
 	Vars map[string]any
 }
 
-// checkBlockItem says whether a block can be an item of a layer: it is in the catalog, did not fail its checks and the libraries
+// checkBlockItem says whether a block can be an item of a layer: it is in the catalog, passed its checks and the libraries
 // it loads are installed. It does not look at the parameters (the block declares its own variables).
 func checkBlockItem(name string) error {
 	if !hyperframes.ValidName(name) {
@@ -39,15 +40,12 @@ func checkBlockItem(name string) error {
 	if err != nil {
 		return fmt.Errorf("the block %q is not in the catalog of blocks", name)
 	}
-	if st := hyperframes.StateOf(b); st == "failed" || st == "needs-files" || st == "needs-gpu" {
-		why := ""
-		if b.Checks != nil && len(b.Checks.Problems) > 0 {
-			why = ": " + b.Checks.Problems[0]
-		}
-		return fmt.Errorf("the block %q cannot be used (%s)%s", name, st, why)
+	if err := hyperframes.Unusable(b); err != nil {
+		return err
 	}
 	if n := len(hyperframes.Missing(hyperframes.LibsDir)); n > 0 {
-		return fmt.Errorf("the block %q needs the HyperFrames libraries (%d are not installed: bash scripts/get-hyperframes-libs.sh)", name, n)
+		return reason.Missing("HyperFrames libraries", "program", "bash scripts/get-hyperframes-libs.sh",
+			fmt.Errorf("the block %q needs the HyperFrames libraries (%d are not installed: bash scripts/get-hyperframes-libs.sh)", name, n))
 	}
 	return nil
 }

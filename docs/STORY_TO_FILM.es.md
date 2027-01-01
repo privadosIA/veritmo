@@ -100,11 +100,11 @@ y el proyecto se crea sin ella. El formato dataset no puede llevar una historia 
 
 ## Habla el modelo
 
-Las voces de Piper se entienden pero son frías, y el lip sync que las acompaña es experimental y se nota (el veredicto del dueño tras la primera película). `speech: "model"` hace la
+Las voces de Piper se entienden pero son frías, y el lip sync que las acompaña es experimental y se nota. `speech: "model"` hace la
 película de otra manera: **LTX 2.3 dice cada frase él mismo**, así que la voz, la expresión y la boca salen de un solo clip y no hace falta lip sync.
 
 - La animación del proyecto pasa a ser LTX 2.3 con `model_audio` y `model_audio_speech` (ver [SCENES_YAML.md](SCENES_YAML.md#faster-video-with-audio-ltx-23)); el modelo debe estar instalado (`422` si no).
-- Cada frase es un clip propio, desde la imagen del plano, pedido como *el movimiento del plano y luego «The woman Marta says clearly in Spanish, with feeling: "…"»*: se nombra al que habla con lo que
+- Cada frase es un clip propio, desde la imagen del plano, pedido como *el movimiento del plano y luego «The woman Marta says clearly in Spanish, with feeling: "…"»* (el idioma es el `language` de la historia; solo se ha medido en español): se nombra al que habla con lo que
   dice la historia de él o ella, porque un plano puede mostrar a dos personas. Un plano mudo es un clip de sus segundos.
 - Un clip dura lo que piden sus palabras (unas 2,5 palabras por segundo y 1,2 s más: la voz empieza al cabo de un momento y una palabra después de la última se corta), sobre los fotogramas del motor (8k+1). Una frase
   que no cabe en 185 fotogramas (7,7 s: medido en una tarjeta de 16 GB a 768x416, con 177 y 185 arranca y con 193 o más falla al preparar los pesos) se corta en sus pausas, en varios clips

@@ -10,7 +10,7 @@ import (
 	"veritmo/internal/platform/edition"
 )
 
-// The public edition never sends anything to a model on the deny list, whichever
+// This build never sends anything to a model on the deny list, whichever
 // way it was chosen (flag, environment variable or the request).
 func TestDeniedModelIsNeverCalled(t *testing.T) {
 	f := &fakeOllama{answer: "A photo."}

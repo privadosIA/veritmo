@@ -29,7 +29,7 @@ func rolesByName(e catalogEntry) map[string]string {
 	return m
 }
 
-// keyedIDs are the entries whose files need a Civitai key; the private edition's tests add theirs.
+// keyedIDs are the entries whose files need a Civitai key: none here.
 var keyedIDs = map[string]bool{idIntr: true}
 
 func TestCatalogKrea2_OnlyIntoRealismRequiresAKey(t *testing.T) {
@@ -184,7 +184,7 @@ func TestCatalogSDXL_InstalledWhenTheCheckpointIsInModels(t *testing.T) {
 	if installed(idJugg) {
 		t.Fatal("nothing is installed yet")
 	}
-	writeAsset(t, s, "model", catalogEntryByID(t, idJugg).Files[0].Name, 1)
+	writeSparse(t, s, "model", catalogEntryByID(t, idJugg).Files[0].Name, catalogEntryByID(t, idJugg).SizeBytes)
 	if !installed(idJugg) || installed(idPony) {
 		t.Error("only Juggernaut must count as installed")
 	}

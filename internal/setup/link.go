@@ -33,6 +33,35 @@ func CheckSharedFolder(dir string) error {
 	return os.Remove(name)
 }
 
+// LinkedModels is the folder models/ of the install already leads to (a container whose models are on another disk), or "" when it is a folder of its own.
+func LinkedModels(installDir string) string {
+	link := filepath.Join(installDir, "models")
+	if fi, err := os.Lstat(link); installDir == "" || err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		return ""
+	}
+	to, err := filepath.EvalSymlinks(link)
+	if err != nil {
+		return ""
+	}
+	return to
+}
+
+// recordSharedModels says in the record that the models are not this install's alone: an uninstall leaves them where they are.
+func recordSharedModels(p Plan) error {
+	if p.SharedModels == "" {
+		return nil
+	}
+	rec, ok := LoadRecord(p.Dir)
+	if !ok {
+		return nil
+	}
+	rec.SharedModels = p.SharedModels
+	if err := rec.save(p.Dir); err != nil {
+		return fmt.Errorf("writing the record of the install: %w", err)
+	}
+	return nil
+}
+
 // LinkSharedModels makes <install>/models a link to the shared folder. It is safe to repeat (a link that already goes there stays), replaces an empty models/
 // folder, and refuses one that holds files or a link that goes somewhere else: that is moving models, which `veritmo models migrate` does with checks.
 func LinkSharedModels(installDir, shared string) error {

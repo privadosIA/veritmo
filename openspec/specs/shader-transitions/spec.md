@@ -1,7 +1,7 @@
 # shader-transitions Specification
 
 ## Purpose
-TBD - created by archiving change add-shader-transitions. Update Purpose after archive.
+Adds the HyperFrames shader transitions as a kind of join between scenes of a video. When a shader transition cannot be drawn, the join falls back to a crossfade with a warning.
 
 ## Requirements
 

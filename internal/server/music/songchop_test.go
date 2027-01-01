@@ -338,17 +338,23 @@ func TestSongChop_DeleteLeavesTheSongAsIfItWasNeverChopped(t *testing.T) {
 	if rec := doJSON(t, s.Handler(), http.MethodDelete, "/api/projects/songs/songs/nope/0/chop", nil); rec.Code != http.StatusUnprocessableEntity {
 		t.Errorf("unknown song: %d", rec.Code)
 	}
-	// it waits while the song is being chopped, while the director writes for it and while the project has a run
-	choppingNow.Store(dir, true)
+	// it waits while the song is being chopped, while the director writes for it and while the project has a run.
+	// The server keys its locks by the folder with its links resolved (ConfinedArtifactPath), so the test does too: on macOS the
+	// temporary folder is under /var, a link to /private/var, and the unresolved path would be another key.
+	locked, err := filepath.EvalSymlinks(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	choppingNow.Store(locked, true)
 	if code := del(); code != http.StatusConflict {
 		t.Errorf("while chopping: %d", code)
 	}
-	choppingNow.Delete(dir)
-	directingNow.Store(dir, &directWork{task: "prompts", started: time.Now()})
+	choppingNow.Delete(locked)
+	directingNow.Store(locked, &directWork{task: "prompts", started: time.Now()})
 	if code := del(); code != http.StatusConflict {
 		t.Errorf("while the director writes: %d", code)
 	}
-	directingNow.Delete(dir)
+	directingNow.Delete(locked)
 	release := s.Workspace.SimulateProjectRun("songs")
 	if code := del(); code != http.StatusConflict {
 		t.Errorf("while the project has a run: %d", code)

@@ -44,8 +44,8 @@ func TestThePageOfAnInstalledFolderOpensOnWhatIsThereAndUninstalls(t *testing.T)
 	if pg.eval(`document.querySelector('#with-data') ? String(document.querySelector('#with-data').checked) : 'none'`) != "false" {
 		t.Error("the person's data is listed and its box is unchecked")
 	}
-	if d := pg.eval(`document.querySelector('#data') ? document.querySelector('#data').innerText : ''`); !strings.Contains(d, "projects") || !strings.Contains(d, "own.bin") {
-		t.Errorf("the data that stays is shown: %q", d)
+	if d := pg.eval(`document.querySelector('#data') ? document.querySelector('#data').innerText : ''`); !strings.Contains(d, "projects") || strings.Contains(d, "own.bin") {
+		t.Errorf("the data that stays is shown, and the models that were there are not data (they are never deleted): %q", d)
 	}
 	if !exists(dir, "bin/sd") {
 		t.Fatal("the plan removed something before the confirmation")
@@ -151,6 +151,9 @@ func TestTheFunctionsAreInFoldsByGroup(t *testing.T) {
 // The icon that opens Veritmo: the management screen says there is none and offers to make it; once it is there it says where, in the tone of the house, and
 // the uninstall says it goes with Veritmo.
 func TestThePageMakesAndShowsTheIconAndSaysItGoesWithTheUninstall(t *testing.T) {
+	oldDesktop := hasDesktop // the page offers an icon only on a machine with a desktop: this one has one, whatever the machine that runs the test is (an SSH session has none)
+	hasDesktop = func(string) bool { return true }
+	t.Cleanup(func() { hasDesktop = oldDesktop })
 	dir := installFolder(t, twoFiles, twoItems)
 	home := filepath.Join(t.TempDir(), "home")
 	if err := os.MkdirAll(filepath.Join(home, "Desktop"), 0o755); err != nil {
@@ -248,6 +251,10 @@ func TestThePageOpenedForUninstallingGoesStraightToTheRemoval(t *testing.T) {
 // Mounted at /setup/ behind a gate that asks for an access token (what `veritmo serve` does), the page loads its own files by relative addresses, carries the token to
 // its API and opens on the manage screen of the install it serves.
 func TestThePageWorksMountedUnderSetupBehindATokenGate(t *testing.T) {
+	// a container with no screen: the page does not talk about an icon there
+	oldC, oldD := containerKind, hasDesktop
+	containerKind, hasDesktop = func() string { return "lxc" }, func(string) bool { return false }
+	defer func() { containerKind, hasDesktop = oldC, oldD }()
 	dir := installFolder(t, twoFiles, twoItems)
 	s, _ := newTestServer(t, &fakeEnv{mach: nvidia8GB, dir: dir})
 	const tok = "the-access-token"
@@ -278,6 +285,22 @@ func TestThePageWorksMountedUnderSetupBehindATokenGate(t *testing.T) {
 	if n := pg.eval(`document.querySelectorAll('[data-item]').length`); n != "2" {
 		t.Errorf("the two installed items are listed: %s", n)
 	}
+	// the key is not left in the address bar (history, screenshots): it was used to come in, the session and the cookie carry it from here, the language stays
+	if got := pg.eval(`location.search`); got != "?lang=en" {
+		t.Errorf("the address after coming in: %q", got)
+	}
+	// the server that serves the page is known to be the one of this install, and it is not a warning
+	if got := pg.eval(`document.querySelector('#server-note').className + '|' + document.querySelector('#server-note').innerText`); !strings.HasPrefix(got, "msg ok|") || !strings.Contains(got, "serving you this page") {
+		t.Errorf("the server that serves the page: %q", got)
+	}
+	// where the product is: the address the person came in with, not the local one, and no "only on this machine" for it
+	if got := pg.eval(`document.querySelector('#where-url').href`); got != ts.URL+"/" {
+		t.Errorf("the address of the product: %q (came in by %s)", got, ts.URL)
+	}
+	// no icon to remake where there is no desktop
+	if pg.eval(`document.querySelector('#btn-icon') ? 'yes' : 'no'`) != "no" || strings.Contains(strings.ToLower(pg.eval(`document.querySelector('#screen-manage').innerText`)), "icon") {
+		t.Errorf("the page talks about an icon in a container with no desktop: %q", pg.eval(`(document.querySelector("#screen-manage").innerText.match(/.{0,40}icon.{0,40}/i) || [""])[0]`))
+	}
 	// the stylesheet and the fonts came by their relative addresses: they are loaded and applied
 	if pg.eval(`document.styleSheets.length > 0 && document.styleSheets[0].cssRules.length > 0 ? 'yes' : ''`) != "yes" {
 		t.Error("the stylesheet did not load under /setup/")
@@ -295,6 +318,23 @@ func TestThePageWorksMountedUnderSetupBehindATokenGate(t *testing.T) {
 	pg.waitFor("the refusal", `document.body.innerText.includes('served by the server of this install') ? 'yes' : ''`)
 	if !exists(dir, "bin/sd") {
 		t.Error("it removed what it was served from")
+	}
+	pg.navigate(ts.URL + "/setup/?t=" + tok + "&lang=en")
+	pg.waitFor("the manage screen again", `document.querySelector('#screen-manage') ? 'yes' : ''`)
+	// adding to this install: its folders are shown as they are, with no field to fill and a way to change them where they are changed
+	pg.click("#btn-add")
+	pg.waitFor("the machine", `document.querySelector('#tier-name') ? 'yes' : ''`)
+	pg.click("#btn-continue")
+	pg.waitFor("the features", `document.querySelectorAll('[data-feature]').length > 5 ? 'yes' : ''`)
+	pg.waitFor("the folders in use", `document.querySelector('#folders-in-use') ? 'yes' : ''`)
+	if pg.eval(`document.querySelector('#models-dir') || document.querySelector('#media-dir') ? 'yes' : 'no'`) != "no" {
+		t.Error("an install that exists has no field to choose its folders in")
+	}
+	if got := pg.eval(`document.querySelector('#folders-in-use').innerText`); !strings.Contains(got, dir) || strings.Contains(got, "Leave it empty") {
+		t.Errorf("the folders in use: %q", got)
+	}
+	if got := pg.eval(`document.querySelector('#folders-settings-link').getAttribute('href')`); got != "/settings/data" {
+		t.Errorf("the link to Settings > Data: %q", got)
 	}
 }
 

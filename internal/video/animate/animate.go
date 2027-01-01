@@ -11,6 +11,7 @@ import (
 	"strconv"
 	"strings"
 
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
 	"veritmo/internal/video/render"
@@ -336,6 +337,8 @@ type Params struct {
 	// Dir is the project folder, for what animate creates on disk itself (the runner already runs in it); empty is
 	// the working directory.
 	Dir string
+	// Cleared covers every picture and video the engine is given (see Inputs): without it nothing is animated.
+	Cleared agegate.Cleared
 }
 
 // Run generates the clip with sd and converts it. env carries per-run
@@ -343,6 +346,10 @@ type Params struct {
 // the captured stderr; there is no fallback to the still image. loadMs is the milliseconds sd said it spent loading
 // model weights (0 when it did not say), also when the run fails after sd ran.
 func Run(ctx context.Context, r runner.CommandRunner, p Params, env []string) (loadMs int, err error) {
+	// Nothing is animated from a picture or a video that did not go through the age check.
+	if err := p.Cleared.Covers(append(Sources(p.Scene), p.Image)...); err != nil {
+		return 0, fmt.Errorf("animate: scene %q: %w", p.Scene.ID, err)
+	}
 	var opts []runner.Option
 	if len(env) > 0 {
 		opts = append(opts, runner.WithEnv(env...))

@@ -52,8 +52,13 @@ type UnattendedOptions struct {
 	// ShareModels is a folder of this machine, outside the install folder, where the models live: models/ of the install becomes a link to it before anything
 	// is downloaded, so that a container with a small disk installs models of any size, and several installs share them.
 	ShareModels string
+	// MediaDir is a folder outside the install folder where what Veritmo makes is kept (--media-dir). It and ShareModels are written as the choice of the
+	// install at the end.
+	MediaDir string
 	// ServerOnly installs the server and its engines and leaves the dashboard out (--server-only).
 	ServerOnly bool
+	// FoldersAccept are the warnings about the folders that are accepted (--accept-folder-warning).
+	FoldersAccept []string
 	// Lang is the language of what is printed: "es" or "en" (the default).
 	Lang string
 }
@@ -81,16 +86,19 @@ func (s *Server) RunUnattended(ctx context.Context, o UnattendedOptions, out io.
 		return usageError("the install folder is empty")
 	}
 
-	choices := Choices{Mode: ModeNative, Build: o.Build, Dir: o.Dir, Accepted: o.Accepted, ServerOnly: o.ServerOnly}
+	choices := Choices{Mode: ModeNative, Build: o.Build, Dir: o.Dir, Accepted: o.Accepted, ServerOnly: o.ServerOnly, MediaDir: o.MediaDir, FoldersAccept: o.FoldersAccept}
 	if o.ShareModels != "" {
+		choices.ModelsDir, choices.ModelsDirUse = o.ShareModels, ModelsDirHome
 		abs, err := filepath.Abs(o.ShareModels)
 		if err != nil {
 			return usageError("--share-models: %v", err)
 		}
-		if err := CheckSharedFolder(abs); err != nil {
+		if err := CheckSharedFolder(abs); err != nil { // one that is not there is a disk that is not mounted, not an empty folder
 			return usageError("--share-models: %v", err)
 		}
 		choices.SharedModels = abs
+	} else {
+		choices.SharedModels = LinkedModels(choices.Dir)
 	}
 	want := strings.ToLower(strings.TrimSpace(o.Backend))
 	switch want {
@@ -130,7 +138,7 @@ func (s *Server) RunUnattended(ctx context.Context, o UnattendedOptions, out io.
 		fmt.Fprintln(out, say("Solo el servidor: sin panel de control.", "Server only: no dashboard."))
 	}
 	for _, f := range left {
-		fmt.Fprintf(out, say("No se incluye %s: su licencia pide aceptación explícita (--accept-licence %s)\n", "Not included: %s: its licence asks for an explicit acceptance (--accept-licence %s)\n"), f.ID, licenceIDOf(f))
+		fmt.Fprintf(out, say("No se incluye %s: su licencia pide aceptación explícita (--accept-licence %s)\n", "Not included: %s: its licence asks for an explicit acceptance (--accept-licence %s)\n"), f.ID, strings.Join(licenceIDsOf(f), ","))
 	}
 	if p.SharedModels != "" {
 		models := p.NeededBytes - p.ProgramBytes
@@ -185,10 +193,8 @@ func (s *Server) RunUnattended(ctx context.Context, o UnattendedOptions, out io.
 	}
 	defer release()
 
-	if p.SharedModels != "" {
-		if err := LinkSharedModels(p.Dir, p.SharedModels); err != nil {
-			return usageError("--share-models: %v", err)
-		}
+	if err := prepareFolders(p); err != nil {
+		return usageError("--share-models / --media-dir: %v", err)
 	}
 	opts := s.d.RunOptions
 	if p.LocalModels != nil && p.LocalModels.Error == "" && p.LocalModels.Dir != "" {
@@ -206,13 +212,11 @@ func (s *Server) RunUnattended(ctx context.Context, o UnattendedOptions, out io.
 		return &ExitError{Code: ExitFailed, Err: fmt.Errorf(say("la instalación se detuvo (volver a ejecutarla sigue desde ahí): %w", "the install stopped (running it again goes on from there): %w"), err)}
 	}
 
-	if p.SharedModels != "" { // the record says the models are not this install's alone: an uninstall leaves them where they are
-		if rec, ok := LoadRecord(p.Dir); ok {
-			rec.SharedModels = p.SharedModels
-			if err := rec.save(p.Dir); err != nil {
-				return &ExitError{Code: ExitFailed, Err: fmt.Errorf("writing the record of the install: %w", err)}
-			}
-		}
+	if err := recordSharedModels(p); err != nil {
+		return &ExitError{Code: ExitFailed, Err: err}
+	}
+	if err := recordFolderChoice(p); err != nil {
+		return &ExitError{Code: ExitFailed, Err: err}
 	}
 	fmt.Fprintf(out, say("Hecho en %s. Sin un solo clic.\n", "Done in %s. Not a single click.\n"), time.Since(started).Round(time.Second))
 	if repErr == nil {
@@ -242,8 +246,8 @@ func deviceOf(c Choices) string {
 func chooseFeatures(features []Feature, spec string, accepted []string) (ids []string, left []Feature, err error) {
 	spec = strings.TrimSpace(spec)
 	needs := func(f Feature) bool {
-		id := licenceIDOf(f)
-		return f.NeedsAcceptance && id != "" && !slices.Contains(accepted, id)
+		missing := func(id string) bool { return !slices.Contains(accepted, id) }
+		return f.NeedsAcceptance && slices.ContainsFunc(licenceIDsOf(f), missing)
 	}
 	switch strings.ToLower(spec) {
 	case "", "essential", "all":
@@ -282,12 +286,19 @@ func chooseFeatures(features []Feature, spec string, accepted []string) (ids []s
 	return ids, left, nil
 }
 
-// licenceIDOf is the licence a feature asks to be accepted explicitly: the one of its model, or the one of the program that is built on the machine for it.
-func licenceIDOf(f Feature) string {
-	if f.Licence != nil && f.Licence.ID != "" {
-		return f.Licence.ID
+// licenceIDsOf are the licences a feature asks to be accepted explicitly: those of its models, or the one of the program that is built on the machine
+// for it.
+func licenceIDsOf(f Feature) []string {
+	var ids []string
+	for _, l := range f.licences() {
+		if l.ID != "" {
+			ids = append(ids, l.ID)
+		}
 	}
-	return localBuilds[f.ID].NeedsLicence
+	if id := localBuilds[f.ID].NeedsLicence; len(ids) == 0 && id != "" {
+		ids = []string{id}
+	}
+	return ids
 }
 
 // newTextProgress prints one line when an item changes phase or step, and one at every tenth of a download: a log that can be read over SSH or in a file.

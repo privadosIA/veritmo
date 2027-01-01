@@ -26,11 +26,13 @@ const pageURL = "http://motion.invalid/index.html"
 
 // Page is what a session renders.
 type Page struct {
-	HTML        string
-	Width       int
-	Height      int
-	Duration    float64 // seconds; told to the page as window.__motionDuration
-	Transparent bool    // the background is left transparent (overlays)
+	HTML     string
+	Width    int
+	Height   int
+	Duration float64 // seconds; told to the page as window.__motionDuration
+	// Scale is how many pixels of the frame each unit of the page takes; 0 is 1. A frame is Width by Height, times Scale.
+	Scale       float64
+	Transparent bool // the background is left transparent (overlays)
 	// Song is the song map (JSON) of the piece this page belongs to; the page then reads the beat clock. Empty
 	// for any other page.
 	Song json.RawMessage
@@ -383,6 +385,10 @@ func clip(s string, n int) string {
 }
 
 func (s *Session) load(ctx context.Context) error {
+	scale := s.page.Scale
+	if scale <= 0 {
+		scale = 1
+	}
 	for _, step := range []struct {
 		method string
 		params any
@@ -390,7 +396,7 @@ func (s *Session) load(ctx context.Context) error {
 		{"Page.enable", nil},
 		{"Runtime.enable", nil},
 		{"Fetch.enable", map[string]any{"patterns": []map[string]string{{"urlPattern": "*"}}}},
-		{"Emulation.setDeviceMetricsOverride", map[string]any{"width": s.page.Width, "height": s.page.Height, "deviceScaleFactor": 1, "mobile": false}},
+		{"Emulation.setDeviceMetricsOverride", map[string]any{"width": s.page.Width, "height": s.page.Height, "deviceScaleFactor": scale, "mobile": false}},
 		{"Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": ShimSong(s.page.Duration, s.page.Song) + "\n" + s.gpuShim() + s.page.Init}},
 	} {
 		if err := s.c.call(ctx, step.method, step.params, nil); err != nil {

@@ -99,11 +99,11 @@ is made without it. The dataset format cannot carry a story (`X-Export-Notes` sa
 
 ## The model speaks
 
-The Piper voices are clear but cold, and the lip sync that goes with them is experimental and shows (the owner's verdict after the first film). `speech: "model"` makes the
+The Piper voices are clear but cold, and the lip sync that goes with them is experimental and shows. `speech: "model"` makes the
 film another way: **LTX 2.3 says each line itself**, so the voice, the expression and the mouth come out of one clip and no lip sync is needed.
 
 - The project's animation becomes LTX 2.3 with `model_audio` and `model_audio_speech` (see [SCENES_YAML.md](SCENES_YAML.md#faster-video-with-audio-ltx-23)); the model must be installed (`422` otherwise).
-- Each line is a clip of its own, from the shot's picture, asked as *the movement of the shot, then «The woman Marta says clearly in Spanish, with feeling: "…"»*: the speaker is named with
+- Each line is a clip of its own, from the shot's picture, asked as *the movement of the shot, then «The woman Marta says clearly in Spanish, with feeling: "…"»* (the language is the story's `language`; only Spanish has been measured): the speaker is named with
   what the story says of them, because a shot may show two people. A silent shot is a clip of its seconds.
 - A clip lasts what its words need (about 2.5 words a second and 1.2 s more: the voice starts after a moment and a word after the last is cut), on the engine's frames (8k+1). A line that does not
   fit in 185 frames (7.7 s: measured on a 16 GB card at 768x416, 177 and 185 frames start and 193 or more fail while the weights are prepared) is cut at its pauses, in several clips

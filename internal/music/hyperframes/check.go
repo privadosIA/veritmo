@@ -47,7 +47,7 @@ func (d Drawer) Run(ctx context.Context, name, html string) (CheckResult, error)
 	if _, pg, err := d.Page(name, html, 0, nil); err == nil && d.UsesUpstream(pg.HTML) {
 		res.Runtime = "upstream"
 	}
-	sess, _, err := d.Open(ctx, name, html)
+	sess, _, lacked, err := d.Open(ctx, name, html)
 	if err != nil {
 		res.Problems = append(res.Problems, "does not open: "+err.Error())
 		return d.finish(res)
@@ -102,12 +102,15 @@ func (d Drawer) Run(ctx context.Context, name, html string) (CheckResult, error)
 	if still {
 		res.Warnings = append(res.Warnings, "static: nothing changes over its length")
 	}
+	if err := lacked(); err != nil {
+		res.Problems = append(res.Problems, err.Error())
+	}
 	return d.finishWith(res, sess.Problems())
 }
 
 // pass draws the moments in order in a browser of its own and gives each frame (PNG).
 func (d Drawer) pass(ctx context.Context, name, html string, moments []float64) ([][]byte, error) {
-	sess, _, err := d.Open(ctx, name, html)
+	sess, _, _, err := d.Open(ctx, name, html)
 	if err != nil {
 		return nil, err
 	}

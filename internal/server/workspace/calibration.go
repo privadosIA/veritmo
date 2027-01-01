@@ -272,6 +272,9 @@ func CalibrationSamplesOn(cat []modelcat.Entry, runID, gpu string, names map[str
 const (
 	kindScene = "scene"
 	kindJoin  = "join"
+	// kindMotion is a whole run of motion control, against the figure of the reference card for its model, length and size. It forecasts that tool and
+	// says nothing of the rest, so speedOf does not read it either.
+	kindMotion = "motion-control"
 )
 
 // cpuSamples is one sample per scene that ran any of its CPU phases (what they took together) and one for the final
@@ -351,7 +354,7 @@ func (h *historyStore) addCalibration(samples []CalibrationSample) error {
 // speedOf is the measured speed of a card: the median ratio of its latest samples (2 means twice as slow as
 // the reference machine) and how many samples that is; ok is false until there are enough.
 func (h *historyStore) speedOf(gpu string) (factor float64, samples int, ok bool) {
-	return h.speedOfKinds(gpu, []string{kindScene, kindJoin}, true)
+	return h.speedOfKinds(gpu, []string{kindScene, kindJoin, kindMotion}, true)
 }
 
 // speedOfAnimate is the measured speed of a card at making videos alone (the pictures it draws do not count), which decides the card that animates.

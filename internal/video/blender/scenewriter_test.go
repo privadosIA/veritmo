@@ -171,7 +171,7 @@ func TestWriterPrompt_FollowsTheProjectAndTheContract(t *testing.T) {
 			[]string{"TEMPO: none", "display = Playfair Display"}, []string{"beats:"}},
 	} {
 		t.Run(name, func(t *testing.T) {
-			system, user := writerSystemPrompt(ExampleFor(tc.env.BPM, 5)), writerUserPrompt(request("the idea", tc.env))
+			system, user := writerSystemPrompt(ExampleFor(tc.env.BPM, 5), 0, 0), writerUserPrompt(request("the idea", tc.env))
 			for _, w := range tc.want {
 				if !strings.Contains(user, w) {
 					t.Errorf("the project part is missing %q:\n%s", w, user)
@@ -193,11 +193,11 @@ func TestWriterPrompt_FollowsTheProjectAndTheContract(t *testing.T) {
 			}
 		})
 	}
-	if !strings.Contains(writerSystemPrompt(WriterExample), "FRAMING") || !strings.Contains(writerSystemPrompt(WriterExample), "at 9 m the frame is 3.6 m high and 6.5 m wide") {
+	if !strings.Contains(writerSystemPrompt(WriterExample, 0, 0), "FRAMING") || !strings.Contains(writerSystemPrompt(WriterExample, 0, 0), "at 9 m the frame is 3.6 m high and 6.5 m wide") {
 		t.Error("the prompt tells the model what the camera sees")
 	}
 	// every name of the contract's tables is in the prompt, so a new easing cannot be added without telling the model
-	system := writerSystemPrompt(WriterExample)
+	system := writerSystemPrompt(WriterExample, 0, 0)
 	for _, group := range [][]string{ObjectTypes(), LightTypes(), Eases(), Aligns()} {
 		for _, name := range group {
 			if !strings.Contains(system, name) {
@@ -282,5 +282,21 @@ func TestPrompt_TheEndOfTheSceneIsNeverRoundedUp(t *testing.T) {
 	}
 	if got := floorFloat(10); got != "10" {
 		t.Errorf("10 beats are written 10, not %q", got)
+	}
+}
+
+// The model is told the frame it writes for: a vertical project is not described as a 16:9 one.
+func TestWriterPrompt_TheFramingIsTheFramesOwn(t *testing.T) {
+	for _, tc := range []struct {
+		w, h int
+		want string
+	}{
+		{0, 0, "The frame is 16:9. At a distance of d metres a lens of L mm sees about d*20/L metres in height and d*36/L in width: with the default 50 mm lens, at 9 m the frame is 3.6 m high and 6.5 m wide"},
+		{1080, 1920, "The frame is 9:16. At a distance of d metres a lens of L mm sees about d*36/L metres in height and d*20/L in width: with the default 50 mm lens, at 9 m the frame is 6.5 m high and 3.6 m wide"},
+		{1000, 1000, "The frame is 1:1. At a distance of d metres a lens of L mm sees about d*36/L metres in height and d*36/L in width"},
+	} {
+		if p := writerSystemPrompt(WriterExample, tc.w, tc.h); !strings.Contains(p, tc.want) {
+			t.Errorf("%dx%d: the framing is not said:\n%s", tc.w, tc.h, p[strings.Index(p, "FRAMING"):][:400])
+		}
 	}
 }

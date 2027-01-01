@@ -60,3 +60,11 @@ Deleting a project SHALL also remove `<media>/<project>/`. Exporting a project S
 #### Scenario: Delete
 - **WHEN** a project is deleted
 - **THEN** its folder in the media directory is gone and the folders of other projects are not touched
+
+### Requirement: The media directory follows the choice of the person
+
+The media directory SHALL be resolved as the models directory is (spec folder-choice): the choice kept next to the database, else `--media-dir`, else `MEDIA_DIR`, else the projects stay in the projects directory. The storage answer SHALL say where the directory comes from and whether it is locked.
+
+#### Scenario: Choice over environment
+- **WHEN** `MEDIA_DIR` names one folder and the choice another
+- **THEN** the choice is used and the storage answer says `source: "choice"`

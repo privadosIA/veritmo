@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/events"
 	"veritmo/internal/platform/runner"
@@ -28,7 +29,7 @@ type fakeLipsync struct {
 }
 
 func (f *fakeLipsync) Ready(context.Context) (bool, string) { return f.ready, f.why }
-func (f *fakeLipsync) Lipsync(_ context.Context, video, audio, out string) (lipsync.Result, error) {
+func (f *fakeLipsync) Lipsync(_ context.Context, video, audio, out string, _ agegate.Cleared) (lipsync.Result, error) {
 	f.jobs = append(f.jobs, [3]string{video, audio, out})
 	if len(f.errs) >= len(f.jobs) && f.errs[len(f.jobs)-1] != nil {
 		return lipsync.Result{}, f.errs[len(f.jobs)-1]

@@ -1,7 +1,7 @@
 # hyperframes-runtime Specification
 
 ## Purpose
-TBD - created by archiving change add-hyperframes-runtime-and-components. Update Purpose after archive.
+Drawing pages with the HyperFrames runtime built once from a pinned upstream commit and served locally. It covers that build, importing the registry's components as catalog blocks, pages with sub-compositions, and using a component as a layer over a verse.
 
 ## Requirements
 

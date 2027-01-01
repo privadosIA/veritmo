@@ -175,6 +175,13 @@ func TestHyperFramesCatalog_RendersAClipWithoutASong(t *testing.T) {
 			t.Errorf("%v: %d", bad, rec.Code)
 		}
 	}
+	// a block nobody has checked is not rendered
+	if rec := doJSON(t, s.Handler(), http.MethodPost, "/api/hyperframes/blocks/aurora/render", map[string]any{"duration": 1, "fps": 10}); rec.Code != 422 || !strings.Contains(rec.Body.String(), "has not been checked") {
+		t.Fatalf("an unchecked block: %d %s", rec.Code, rec.Body.String())
+	}
+	if rec := doJSON(t, s.Handler(), http.MethodPost, "/api/hyperframes/blocks/aurora/check", nil); rec.Code != 200 {
+		t.Fatalf("%d %s", rec.Code, rec.Body.String())
+	}
 	rec := doJSON(t, s.Handler(), http.MethodPost, "/api/hyperframes/blocks/aurora/render", map[string]any{"duration": 1, "fps": 10})
 	var clip HFClip
 	if rec.Code != 200 || json.Unmarshal(rec.Body.Bytes(), &clip) != nil || clip.Frames != 10 || clip.Width != 320 || !strings.HasSuffix(clip.File, ".mp4") {

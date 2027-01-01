@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"veritmo/internal/platform/media"
 	"veritmo/internal/platform/probe"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/speech/tts"
@@ -54,7 +55,8 @@ type Library struct {
 	mu      sync.Mutex
 }
 
-func (l *Library) metaPath() string { return l.Dir + ".json" }
+// metaPath is beside the folder of the voices, also when that folder is a link (the media directory): the index travels with them.
+func (l *Library) metaPath() string { return media.Real(l.Dir) + ".json" }
 
 func (l *Library) load() map[string]Meta {
 	m := map[string]Meta{}

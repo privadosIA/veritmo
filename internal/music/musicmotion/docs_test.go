@@ -96,7 +96,7 @@ func TestTheCraftRulesOfTheDocsAndOfTheSkillAreTheSameList(t *testing.T) {
 	if n := strings.Count(docs, "\n- *"); n < 15 {
 		t.Fatalf("the craft list has %d rules, want the full list", n)
 	}
-	// the skill is not part of the public edition (.claude is never exported): there the docs alone are checked
+	// a tree may not carry the skill (.claude): there the docs alone are checked
 	const skillPath = "../../../.claude/skills/music-video/references/craft.md"
 	if _, err := os.Stat(skillPath); err != nil {
 		t.Skip("the music-video skill is not in this edition: only the docs were checked")

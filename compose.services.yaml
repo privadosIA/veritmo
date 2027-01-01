@@ -13,7 +13,7 @@
 # through host.docker.internal, so the server must listen on an address the containers can reach: scripts/serve.sh does (0.0.0.0), `serve --addr
 # 127.0.0.1:4666` does not.
 #
-# What it leaves out besides the server: the dashboard (dashboards-lab) and the .NET services, as in compose.yaml. The installer is not here either: with
+# What it leaves out besides the server: the dashboard (dashboards-labs) and the .NET services, as in compose.yaml. The installer is not here either: with
 # the server on the host the programs are installed with scripts/install.sh.
 
 name: veritmo

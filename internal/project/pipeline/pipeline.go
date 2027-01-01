@@ -40,6 +40,7 @@ import (
 	"veritmo/internal/platform/machine"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/probe"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/platform/sched"
 	"veritmo/internal/project/config"
@@ -241,6 +242,10 @@ func RequiredBinariesFor(cfg *config.Config, only string) []string {
 	if cfg.Output.Mode == config.ModeModels3D && !modelsNeedPictures(cfg, only) {
 		return nil
 	}
+	// a video where nobody speaks needs no voice program: the smallest install makes silent clips without it
+	if cfg.Output.Mode == config.ModeVideo && !needsVoice(cfg, only) {
+		bins = slices.DeleteFunc(bins, func(b string) bool { return b == tts.Binary })
+	}
 	if cfg.Output.Mode == config.ModeVideo && !needsRender(cfg) {
 		bins = slices.DeleteFunc(bins, func(b string) bool { return b == render.Binary })
 	}
@@ -342,11 +347,25 @@ func tracksNeedEngine(cfg *config.Config, only string) bool {
 	return false
 }
 
+// needsVoice reports whether a run limited to only ("" for all) has any line to synthesize.
+func needsVoice(cfg *config.Config, only string) bool {
+	filter := cache.NewOnlyFilter(only)
+	for _, s := range cfg.Scenes {
+		if !filter.ShouldProcess(s.ID) {
+			continue
+		}
+		if len(s.OffscreenLines) > 0 || (!s.IsSilent() && (s.TTSText != "" || s.HasLines())) {
+			return true
+		}
+	}
+	return false
+}
+
 // PreflightFor verifies the binaries RequiredBinariesFor lists.
 func PreflightFor(cfg *config.Config, only string, look func(string) (string, error)) error {
 	for _, bin := range RequiredBinariesFor(cfg, only) {
 		if _, err := look(bin); err != nil {
-			return fmt.Errorf("required binary %q not found on PATH (output mode %q): %w", bin, cfg.Output.Mode, err)
+			return reason.Missing(bin, "program", "", fmt.Errorf("required binary %q not found on PATH (output mode %q): %w", bin, cfg.Output.Mode, err))
 		}
 	}
 	return nil
@@ -357,7 +376,7 @@ func PreflightFor(cfg *config.Config, only string, look func(string) (string, er
 func Preflight(mode config.OutputMode, contactSheet bool, look func(string) (string, error)) error {
 	for _, bin := range RequiredBinaries(mode, contactSheet) {
 		if _, err := look(bin); err != nil {
-			return fmt.Errorf("required binary %q not found on PATH (output mode %q): %w", bin, mode, err)
+			return reason.Missing(bin, "program", "", fmt.Errorf("required binary %q not found on PATH (output mode %q): %w", bin, mode, err))
 		}
 	}
 	return nil
@@ -439,7 +458,7 @@ func Run(ctx context.Context, cfg *config.Config, opts Options, emitter *events.
 
 	gpus, err := ParseGPUs(opts.GPU)
 	if err != nil {
-		return "", fail(emitter, "", err.Error())
+		return "", fail(emitter, "", err.Error(), err)
 	}
 	var animateCards []string // the cards that take video jobs when the plan splits the work; nil otherwise
 	var gpuPlan *Plan
@@ -475,7 +494,7 @@ func Run(ctx context.Context, cfg *config.Config, opts Options, emitter *events.
 		applyMusicSetForCard(cfg, opts, gpus, emitter)
 	}
 	applyLowVRAMForCard(cfg, opts, gpus, emitter)
-	applyPlannedLowMode(cfg, opts, gpus, emitter)
+	applyPlannedLowMode(cfg, opts, gpus, animateCards, emitter)
 	applyAskedLowVRAM(cfg, opts, emitter)
 	if opts.OnMemoryMode != nil {
 		opts.OnMemoryMode(memoryMode(cfg))
@@ -484,19 +503,23 @@ func Run(ctx context.Context, cfg *config.Config, opts Options, emitter *events.
 	// --- Working directories ---
 	tmpDir := filepath.Join("tmp")
 	if err := os.MkdirAll(joinDir(opts.Dir, tmpDir), 0o755); err != nil {
-		return "", fail(emitter, "", fmt.Sprintf("cannot create tmp dir: %v", err))
+		return "", fail(emitter, "", fmt.Sprintf("cannot create tmp dir: %v", err), err)
+	}
+	// temporaries kept on the local disk (the media directory is a network folder) do not stay after a run that stops half way either
+	if media.LocalTemporaries() && !opts.KeepTmp {
+		defer func() { _ = media.RemoveTree(joinDir(opts.Dir, tmpDir)) }()
 	}
 	// The cache lives in its own folder, which a run never deletes; one that still has it in tmp/ gets it moved.
 	if err := cache.MigrateLegacy(opts.Dir); err != nil {
 		emitter.Warn("_global", fmt.Sprintf("cannot move the old cache from tmp/ to %s/: %v", cache.Dir, err))
 	}
 	if err := os.MkdirAll(joinDir(opts.Dir, cache.Dir), 0o755); err != nil {
-		return "", fail(emitter, "", fmt.Sprintf("cannot create %s dir: %v", cache.Dir, err))
+		return "", fail(emitter, "", fmt.Sprintf("cannot create %s dir: %v", cache.Dir, err), err)
 	}
 	if cfg.Output.Mode == config.ModeVideo {
 		if dir := filepath.Dir(cfg.Output.File); dir != "." && dir != "" {
 			if err := os.MkdirAll(joinDir(opts.Dir, dir), 0o755); err != nil {
-				return "", fail(emitter, "", fmt.Sprintf("cannot create output dir: %v", err))
+				return "", fail(emitter, "", fmt.Sprintf("cannot create output dir: %v", err), err)
 			}
 		}
 	}
@@ -507,7 +530,7 @@ func Run(ctx context.Context, cfg *config.Config, opts Options, emitter *events.
 	// --- Cache manifest (persists across runs: it lives in cache/, which a run does not delete) ---
 	manifest, err := cache.LoadManifest(joinDir(opts.Dir, cache.ManifestPath()))
 	if err != nil {
-		return "", fail(emitter, "", fmt.Sprintf("cannot load cache manifest: %v", err))
+		return "", fail(emitter, "", fmt.Sprintf("cannot load cache manifest: %v", err), err)
 	}
 
 	onlyFilter := cache.NewOnlyFilter(opts.Only)
@@ -575,7 +598,7 @@ func runVideo(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Emitter, execRunner runner.CommandRunner, synthRunner ttsRunnerAdapter, ffmpegRunner assembleRunnerAdapter, manifest *cache.Manifest, onlyFilter cache.OnlyFilter, force bool, renderEnv []string, tmpDir, base string, gpus, animateCards []string, budget *sched.Budget, overlap int, parts MotionParts) (string, error) {
 	width, height, err := render.ParseResolution(cfg.Defaults.Resolution)
 	if err != nil {
-		return "", fail(emitter, "", fmt.Sprintf("render failed: %v", err))
+		return "", fail(emitter, "", fmt.Sprintf("render failed: %v", err), err)
 	}
 
 	st := &runState{emitter: emitter, manifest: manifest, budget: budget}
@@ -604,7 +627,7 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 		// The pages of a motion graphic or an overlay are written first (the model is asked only for
 		// the ones the project does not have yet): their content is part of the cache keys.
 		if _, err := mo.ensureMotionPages(ctx, cfg, scene, base, width, height, emitter); err != nil {
-			return nil, st.fail(scene.ID, fmt.Sprintf("motion failed: %v", err))
+			return nil, st.fail(scene.ID, fmt.Sprintf("motion failed: %v", err), err)
 		}
 		var imageHash string
 		var err error
@@ -613,13 +636,13 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 		} else if scene.IsBlender() {
 			imageHash = BlenderImageHash(cfg, scene, base, audioHash)
 		} else if imageHash, err = VideoImageHash(cfg, scene, base); err != nil {
-			return nil, fail(emitter, scene.ID, fmt.Sprintf("render failed: %v", err))
+			return nil, fail(emitter, scene.ID, fmt.Sprintf("render failed: %v", err), err)
 		}
 		clipHash := SceneClipHash(cfg, scene, base)
 		// The size this scene's picture is drawn (or fitted) at; the video keeps the project's size.
 		renderW, renderH, err := sceneRenderSize(cfg, scene)
 		if err != nil {
-			return nil, fail(emitter, scene.ID, fmt.Sprintf("render failed: %v", err))
+			return nil, fail(emitter, scene.ID, fmt.Sprintf("render failed: %v", err), err)
 		}
 		animated := isAnimated(cfg, scene)
 		var animateHash string
@@ -642,7 +665,7 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 			// a layer is a transparent video laid over the video track (see trackstack.go): it is its own artifact and has no clip of its own
 			ext, err := motion.OverlayExt()
 			if err != nil {
-				return nil, st.fail(scene.ID, fmt.Sprintf("layer failed: %v", err))
+				return nil, st.fail(scene.ID, fmt.Sprintf("layer failed: %v", err), err)
 			}
 			mp4Path = LayerPath(scene.ID, ext)
 		}
@@ -669,10 +692,10 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 				if scene.HasLines() {
 					// a scene spoken by lines of dialogue: each line with its voice, laid one after another (see lines.go)
 					if _, _, err := synthesizeLines(ctx, cfg, scene, synthRunner, execRunner, ffmpegRunner, store, emitter, base, tmpDir, wavPath, force); err != nil {
-						return nil, st.fail(scene.ID, fmt.Sprintf("tts failed: %v", err))
+						return nil, st.fail(scene.ID, fmt.Sprintf("tts failed: %v", err), err)
 					}
-				} else if err := tts.SynthesizeSpeaker(ctx, synthRunner, scene.TTSText, scene.Speed, cfg.VoiceFor(scene), cfg.SpeakerFor(scene), joinDir(base, wavPath)); err != nil {
-					return nil, st.fail(scene.ID, fmt.Sprintf("tts failed: %v", err))
+				} else if err := tts.SynthesizeSpeaker(ctx, synthRunner, scene.TTSText, scene.SpeechSpeed(), cfg.VoiceFor(scene), cfg.SpeakerFor(scene), joinDir(base, wavPath)); err != nil {
+					return nil, st.fail(scene.ID, fmt.Sprintf("tts failed: %v", err), err)
 				}
 				emitter.PhaseEnd(scene.ID, "tts", wavPath)
 				keepInStore(store, emitter, scene.ID, audioHash, ".wav", joinDir(base, wavPath))
@@ -682,7 +705,7 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 			emitter.PhaseStart(scene.ID, "probe")
 			duration, err := probe.Duration(ctx, execRunner, wavPath)
 			if err != nil {
-				return nil, st.fail(scene.ID, fmt.Sprintf("probe failed: %v", err))
+				return nil, st.fail(scene.ID, fmt.Sprintf("probe failed: %v", err), err)
 			}
 			emitter.PhaseEnd(scene.ID, "probe", "")
 			durationSeconds = duration.Seconds()
@@ -752,14 +775,20 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 				} else if scene.DependsOn != "" {
 					// The scene goes on from another: its picture is a frame of that scene's animation, with the colours of the picture the chain started from.
 					err = continueFromScene(ctx, execRunner, cfg, scene, pngPath)
+					if err == nil {
+						_, prevAnim := cache.AnimatePaths(scene.DependsOn)
+						ageSame(base, prevAnim, pngPath)
+					}
 					if err == nil && scene.Refresh != "" {
 						// The frame is refreshed with the reference of the cast before it is animated, so the face does not drift along the chain.
 						renderLoadMs, err = refreshFrame(ctx, execRunner, emitter, cfg, scene, base, pngPath, renderEnv)
 					}
 					if err == nil {
-						if cerr := matchToChainStart(cfg, scene, base, pngPath); cerr != nil {
-							emitter.Warn(scene.ID, fmt.Sprintf("the colours of the frame were not brought back to those of the chain's first picture: %v", cerr))
-						}
+						ageRewritten(base, pngPath, func() {
+							if cerr := matchToChainStart(cfg, scene, base, pngPath); cerr != nil {
+								emitter.Warn(scene.ID, fmt.Sprintf("the colours of the frame were not brought back to those of the chain's first picture: %v", cerr))
+							}
+						})
 					}
 				} else if scene.Clip != "" {
 					// The scene's own clip: its first frame is the scene picture.
@@ -768,15 +797,16 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 					// The scene's own picture: no diffusion, just fit it to the resolution.
 					err = fitSceneImage(ctx, execRunner, scene, renderW, renderH, pngPath)
 				} else {
-					renderLoadMs, err = drawScenePicture(ctx, execRunner, emitter, cfg, scene, renderW, renderH, pngPath, renderEnv)
+					renderLoadMs, err = drawScenePicture(ctx, execRunner, emitter, cfg, scene, base, renderW, renderH, pngPath, renderEnv)
 				}
 				release()
 				if err != nil {
-					return st.fail(scene.ID, fmt.Sprintf("render failed: %v", err))
+					return st.fail(scene.ID, fmt.Sprintf("render failed: %v", err), err)
 				}
 				emitter.PhaseEndLoadOn(scene.ID, "render", pngPath, renderLoadMs, onCard)
 				if drawn {
-					stampPicture(emitter, cfg, scene, base, pngPath) // before the store keeps it: the stored picture carries its recipe
+					// before the store keeps it: the stored picture carries its recipe
+					ageRewritten(base, pngPath, func() { stampPicture(emitter, cfg, scene, base, pngPath) })
 					keepInStore(store, emitter, scene.ID, job.imageHash, ".png", joinDir(base, pngPath))
 				}
 			}
@@ -803,10 +833,23 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 					// the clip ends on the picture of a later scene: draw it now (the scene will find it in the store and not draw it again)
 					endPNG, err := ensureKeyframe(ctx, st, store, emitter, execRunner, cfg, base, scene.EndFrom, renderBytes, renderEnv)
 					if err != nil {
-						return st.fail(scene.ID, fmt.Sprintf("render failed: the picture the clip ends on (scene %q): %v", scene.EndFrom, err))
+						return st.fail(scene.ID, fmt.Sprintf("render failed: the picture the clip ends on (scene %q): %v", scene.EndFrom, err), err)
 					}
 					// sources/<name> with a path that climbs out of sources/ is the picture in cache/: it is only the input of the engine, not a file the person gave
 					animScene.EndImage = path.Join("..", endPNG)
+				}
+				// The person's own photo first, so that it is the one a refusal names; then what the engine is given.
+				if scene.Image != "" {
+					own := filepath.Join(config.SourcesSubdir, scene.Image)
+					if _, err := ageFiles(ctx, base, own); err != nil {
+						return st.fail(scene.ID, fmt.Sprintf("animate failed: %v", err), err)
+					}
+					ageSame(base, own, pngPath)
+				}
+				animInputs := append(animate.Sources(animScene), pngPath)
+				cleared, err := ageFiles(ctx, base, animInputs...)
+				if err != nil {
+					return st.fail(scene.ID, fmt.Sprintf("animate failed: %v", err), err)
 				}
 				release, err := st.reserve(ctx, animateBytes)
 				if err != nil {
@@ -823,13 +866,15 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 					RawPath:  animRawPath,
 					OutPath:  animPath,
 					Dir:      base,
+					Cleared:  cleared,
 				}, renderEnv)
 				release()
 				if err != nil {
-					return st.fail(scene.ID, fmt.Sprintf("animate failed: %v", err))
+					return st.fail(scene.ID, fmt.Sprintf("animate failed: %v", err), err)
 				}
 				emitter.PhaseEndLoadOn(scene.ID, "animate", animPath, animateLoadMs, onCard)
-				stampClip(ctx, execRunner, emitter, cfg, scene, base, animPath)
+				ageProduced(cleared, base, animPath, animInputs...)
+				ageRewritten(base, animPath, func() { stampClip(ctx, execRunner, emitter, cfg, scene, base, animPath) })
 			}
 		}
 
@@ -888,7 +933,7 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 						// a voice that is not on screen goes over the model's audio (see offscreen.go)
 						mixed, err := mixOffscreen(ctx, scene, clipScene.AmbientPath, durationSeconds, synthRunner, execRunner, ffmpegRunner, store, emitter, base, tmpDir, force)
 						if err != nil {
-							return st.fail(scene.ID, fmt.Sprintf("clip failed: %v", err))
+							return st.fail(scene.ID, fmt.Sprintf("clip failed: %v", err), err)
 						}
 						clipScene.AmbientPath = mixed
 					}
@@ -898,18 +943,18 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 				own := filepath.Join(config.SourcesSubdir, scene.Clip)
 				length, err := probe.Duration(ctx, execRunner, own)
 				if err != nil {
-					return st.fail(scene.ID, fmt.Sprintf("probe failed: cannot read the clip %s: %v", scene.Clip, err))
+					return st.fail(scene.ID, fmt.Sprintf("probe failed: cannot read the clip %s: %v", scene.Clip, err), err)
 				}
 				clipScene.AnimatedPath = own
 				clipScene.AnimatedDuration = length.Seconds()
 				if scene.ClipAudio {
 					// the clip's own sound, which a scene drops unless it asks for it, goes under the scene (and under the song, in the mix)
 					if _, err := probe.SampleRate(ctx, execRunner, own); err != nil {
-						emitter.Warn(scene.ID, fmt.Sprintf("clip_audio: the clip %s has no sound: the scene stays silent", scene.Clip))
+						emitter.WarnAs(scene.ID, warnClipWithoutSound, map[string]any{"clip": scene.Clip}, fmt.Sprintf("clip_audio: the clip %s has no sound: the scene stays silent", scene.Clip))
 					} else {
 						wav := path.Join(cache.Dir, fmt.Sprintf("scene_%s.clipaudio.wav", scene.ID))
 						if _, err := execRunner.Run(ctx, "ffmpeg", assemble.BuildClipAudioArgs(own, scene.ResolvedClipStart(), durationSeconds, wav)); err != nil {
-							return st.fail(scene.ID, fmt.Sprintf("clip failed: cannot take the sound of %s: %v", scene.Clip, err))
+							return st.fail(scene.ID, fmt.Sprintf("clip failed: cannot take the sound of %s: %v", scene.Clip, err), err)
 						}
 						clipScene.AmbientPath = wav
 					}
@@ -934,25 +979,30 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 			if o := scene.Overlay; o != nil {
 				start, end := overlayWindow(*o, durationSeconds)
 				if start >= end-0.05 {
-					emitter.Warn(scene.ID, fmt.Sprintf("the overlay starts at %.2f s but the scene lasts %.2f s: it is not drawn", start, durationSeconds))
+					emitter.WarnAs(scene.ID, warnOverlayOutsideClip, map[string]any{"start_seconds": start, "scene_seconds": durationSeconds},
+						fmt.Sprintf("the overlay starts at %.2f s but the scene lasts %.2f s: it is not drawn", start, durationSeconds))
 				} else {
 					ext, err := motion.OverlayExt()
 					if err != nil {
-						return st.fail(scene.ID, fmt.Sprintf("clip failed: %v", err))
+						return st.fail(scene.ID, fmt.Sprintf("clip failed: %v", err), err)
 					}
 					ovPath := OverlayVideoPath(scene.ID, ext)
 					if err := mo.renderPage(ctx, base, scene.ID, true, width, height, cfg.Defaults.FPS, end-start, ovPath); err != nil {
-						return st.fail(scene.ID, fmt.Sprintf("clip failed: cannot draw the overlay: %v", err))
+						return st.fail(scene.ID, fmt.Sprintf("clip failed: cannot draw the overlay: %v", err), err)
 					}
 					clipScene.OverlayPath, clipScene.OverlayStart, clipScene.OverlayEnd = ovPath, start, end
 				}
 			}
 			if scene.ClipTrimmed() && clipScene.AnimatedPath != "" {
 				// Only part of the video: an own clip counts from the start of the file; an animation,
-				// from the start of its forward half (the file is the ping-pong, twice that long).
+				// from the start of its forward half (the file is the ping-pong, twice that long, unless the
+				// animation plays forward only: then the file is that half and nothing else).
 				source, total, label := clipScene.AnimatedPath, clipScene.AnimatedDuration, scene.Clip
 				if scene.Clip == "" {
-					total, label = total/2, "the animation"
+					label = "the animation"
+					if !clipScene.AnimatedHold {
+						total /= 2
+					}
 				}
 				start, end := scene.ResolvedClipStart(), total
 				if scene.ClipEnd != nil {
@@ -963,7 +1013,7 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 				}
 				cut := path.Join(cache.Dir, fmt.Sprintf("scene_%s.cut.mp4", scene.ID))
 				if _, err := execRunner.Run(ctx, "ffmpeg", assemble.BuildCutArgs(source, start, end-start, cut)); err != nil {
-					return st.fail(scene.ID, fmt.Sprintf("clip failed: cannot cut the part of %s: %v", label, err))
+					return st.fail(scene.ID, fmt.Sprintf("clip failed: cannot cut the part of %s: %v", label, err), err)
 				}
 				clipScene.AnimatedPath = cut
 				clipScene.AnimatedDuration = end - start
@@ -972,7 +1022,15 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 				return st.fail(scene.ID, fmt.Sprintf("clip failed: %v (stderr: %s)", err, stderr))
 			}
 			emitter.PhaseEnd(scene.ID, "clip", mp4Path)
-			stampClip(ctx, execRunner, emitter, cfg, scene, base, mp4Path)
+			// the scene's video shows who is in its animation, or in its picture
+			shown := pngPath
+			if animated {
+				shown = animPath
+			}
+			if scene.Clip == "" {
+				ageSame(base, shown, mp4Path)
+			}
+			ageRewritten(base, mp4Path, func() { stampClip(ctx, execRunner, emitter, cfg, scene, base, mp4Path) })
 		}
 		if !scene.Layer {
 			if err := keepClip(base, scene.ID, mp4Path); err != nil {
@@ -1015,7 +1073,7 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 		// list entries must be absolute to avoid a doubled "tmp/" prefix.
 		absMp4Path, err := filepath.Abs(joinDir(base, joined))
 		if err != nil {
-			return st.fail(scene.ID, fmt.Sprintf("cannot resolve absolute path for %s: %v", joined, err))
+			return st.fail(scene.ID, fmt.Sprintf("cannot resolve absolute path for %s: %v", joined, err), err)
 		}
 		clipPathBy[idx] = absMp4Path
 		clipLenBy[idx] = durationSeconds
@@ -1114,7 +1172,7 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 	fades := assemble.HasFades(join)
 	if !fades {
 		if _, err := assemble.WriteConcatList(joinDir(base, tmpDir), clipPaths); err != nil {
-			return "", fail(emitter, "_global", fmt.Sprintf("concat failed: %v", err))
+			return "", fail(emitter, "_global", fmt.Sprintf("concat failed: %v", err), err)
 		}
 	}
 	// The list is written through the Go-side path (joined with the project
@@ -1160,7 +1218,7 @@ func runVideoOverlap(ctx context.Context, cfg *config.Config, emitter *events.Em
 func runImages(ctx context.Context, cfg *config.Config, emitter *events.Emitter, execRunner runner.CommandRunner, manifest *cache.Manifest, onlyFilter cache.OnlyFilter, force bool, renderEnv []string, rng func() int64, base string, gpus []string, budget *sched.Budget) (string, error) {
 	exportDir := cfg.ExportDir()
 	if _, _, err := render.ParseResolution(cfg.Defaults.Resolution); err != nil {
-		return "", fail(emitter, "", fmt.Sprintf("render failed: %v", err))
+		return "", fail(emitter, "", fmt.Sprintf("render failed: %v", err), err)
 	}
 
 	st := &runState{emitter: emitter, manifest: manifest, budget: budget}
@@ -1187,7 +1245,7 @@ func runImages(ctx context.Context, cfg *config.Config, emitter *events.Emitter,
 		scene = withEditSize(ctx, execRunner, cfg, scene)
 		sceneW, sceneH, err := sceneRenderSize(cfg, scene)
 		if err != nil {
-			return fail(emitter, scene.ID, fmt.Sprintf("render failed: %v", err))
+			return fail(emitter, scene.ID, fmt.Sprintf("render failed: %v", err), err)
 		}
 
 		keys := make([]string, n)
@@ -1202,7 +1260,7 @@ func runImages(ctx context.Context, cfg *config.Config, emitter *events.Emitter,
 			_, pngs[i], _ = cache.ArtifactPaths(keys[i])
 			ip, err := SceneImageParamsAt(cfg, scene, seeds[i], i, base)
 			if err != nil {
-				return fail(emitter, scene.ID, fmt.Sprintf("render failed: %v", err))
+				return fail(emitter, scene.ID, fmt.Sprintf("render failed: %v", err), err)
 			}
 			hashes[i] = cache.ImageHash(ip)
 			st.mu.Lock()
@@ -1222,10 +1280,16 @@ func runImages(ctx context.Context, cfg *config.Config, emitter *events.Emitter,
 				return err
 			}
 			emitter.PhaseStart(scene.ID, "render")
+			drawnFrom := render.Inputs(scene)
+			cleared, err := ageFiles(ctx, base, drawnFrom...)
+			if err != nil {
+				release()
+				return st.fail(scene.ID, fmt.Sprintf("render failed: %v", err), err)
+			}
 			if scene.InitImage != "" {
 				if err := fitInitImage(ctx, execRunner, scene, sceneW, sceneH, keepsReferenceWhole(cfg)); err != nil {
 					release()
-					return st.fail(scene.ID, fmt.Sprintf("render failed: %v", err))
+					return st.fail(scene.ID, fmt.Sprintf("render failed: %v", err), err)
 				}
 			}
 			loadMs := 0
@@ -1233,11 +1297,11 @@ func runImages(ctx context.Context, cfg *config.Config, emitter *events.Emitter,
 				if !toRender[i] {
 					continue
 				}
-				res, err := render.RunVariant(ctx, execRunner, scene, cfg.Defaults, i, seeds[i], pngs[i], renderEnv)
+				res, err := render.RunVariant(ctx, execRunner, scene, cfg.Defaults, i, seeds[i], pngs[i], renderEnv, cleared)
 				loadMs += res.LoadMs
 				if err != nil {
 					release()
-					return st.fail(scene.ID, fmt.Sprintf("render failed: %v", err))
+					return st.fail(scene.ID, fmt.Sprintf("render failed: %v", err), err)
 				}
 				if note := render.ShrunkNote(scene.EffectiveRender(cfg.Defaults).Resolution, res); note != "" {
 					emitter.Warn(scene.ID, note)
@@ -1245,7 +1309,8 @@ func runImages(ctx context.Context, cfg *config.Config, emitter *events.Emitter,
 						madeAt[i] = [2]int{w, h}
 					}
 				}
-				stampPictureAt(emitter, cfg, scene, seeds[i], i, base, pngs[i])
+				ageProduced(cleared, base, pngs[i], drawnFrom...)
+				ageRewritten(base, pngs[i], func() { stampPictureAt(emitter, cfg, scene, seeds[i], i, base, pngs[i]) })
 			}
 			release()
 			emitter.PhaseEndLoad(scene.ID, "render", pngs[n-1], loadMs)
@@ -1290,7 +1355,7 @@ func runImages(ctx context.Context, cfg *config.Config, emitter *events.Emitter,
 			})
 		}
 		if err := export.CopyItems(items); err != nil {
-			return st.fail(scene.ID, fmt.Sprintf("export failed: %v", err))
+			return st.fail(scene.ID, fmt.Sprintf("export failed: %v", err), err)
 		}
 		for _, it := range items {
 			entriesBy[idx] = append(entriesBy[idx], it.Entry)
@@ -1325,11 +1390,11 @@ func runImages(ctx context.Context, cfg *config.Config, emitter *events.Emitter,
 		Images:      entries,
 	}
 	if err := export.WriteManifest(joinDir(base, manifestPath), m); err != nil {
-		return "", fail(emitter, "_global", fmt.Sprintf("export failed: %v", err))
+		return "", fail(emitter, "_global", fmt.Sprintf("export failed: %v", err), err)
 	}
 	if cfg.Output.ContactSheet {
 		if err := export.ContactSheet(ctx, execRunner, exportedPNGs, path.Join(exportDir, "contact_sheet.png")); err != nil {
-			return "", fail(emitter, "_global", fmt.Sprintf("%v", err))
+			return "", fail(emitter, "_global", fmt.Sprintf("%v", err), err)
 		}
 	}
 	emitter.PhaseEnd("_global", "export", manifestPath)
@@ -1417,11 +1482,16 @@ func continuationImageHash(cfg *config.Config, scene config.Scene, base string) 
 
 // drawScenePicture draws the picture of a scene that draws its own: with the diffusion model from the prompt, or, for a scene that redraws a reference, with
 // the editing model from that picture. It returns what sd says it spent loading models.
-func drawScenePicture(ctx context.Context, r runner.CommandRunner, emitter *events.Emitter, cfg *config.Config, scene config.Scene, renderW, renderH int, pngPath string, renderEnv []string) (loadMs int, err error) {
+func drawScenePicture(ctx context.Context, r runner.CommandRunner, emitter *events.Emitter, cfg *config.Config, scene config.Scene, base string, renderW, renderH int, pngPath string, renderEnv []string) (loadMs int, err error) {
 	drawCfg, drawn := cfg.RetouchView(scene) // a scene that redraws a reference: the editing model, from the reference
 	if drawn.Retouch != "" {
 		// the view left it as it was (no defaults.retouch): the picture is drawn without the reference. Validation refuses it; this is for a project that skipped it
 		emitter.Warn(scene.ID, fmt.Sprintf("retouch %q is ignored: the project has no defaults.retouch, so the scene is drawn from its prompt alone", drawn.Retouch))
+	}
+	drawnFrom := render.Inputs(drawn)
+	cleared, err := ageFiles(ctx, base, drawnFrom...)
+	if err != nil {
+		return 0, err
 	}
 	if drawn.InitImage != "" {
 		w, h := renderW, renderH
@@ -1435,10 +1505,11 @@ func drawScenePicture(ctx context.Context, r runner.CommandRunner, emitter *even
 			return 0, err
 		}
 	}
-	res, err := render.RunVariant(ctx, r, drawn, drawCfg.Defaults, 0, scene.ResolvedSeed(), pngPath, renderEnv)
+	res, err := render.RunVariant(ctx, r, drawn, drawCfg.Defaults, 0, scene.ResolvedSeed(), pngPath, renderEnv, cleared)
 	if err != nil {
 		return res.LoadMs, err
 	}
+	ageProduced(cleared, base, pngPath, drawnFrom...)
 	if note := render.ShrunkNote(drawn.EffectiveRender(drawCfg.Defaults).Resolution, res); note != "" {
 		emitter.Warn(scene.ID, note)
 	}
@@ -1482,7 +1553,7 @@ func ensureKeyframe(ctx context.Context, st *runState, store *cache.Store, emitt
 		return "", err
 	}
 	emitter.PhaseStart(target.ID, "render")
-	loadMs, err := drawScenePicture(ctx, r, emitter, cfg, target, w, h, png, renderEnv)
+	loadMs, err := drawScenePicture(ctx, r, emitter, cfg, target, base, w, h, png, renderEnv)
 	release()
 	if err != nil {
 		return "", err
@@ -1505,10 +1576,16 @@ func refreshFrame(ctx context.Context, r runner.CommandRunner, emitter *events.E
 	if _, err := r.Run(ctx, "ffmpeg", assemble.BuildFitImageArgs(pngPath, w, h, frame)); err != nil {
 		return 0, fmt.Errorf("scene %q: cannot fit the frame to refresh: %w", scene.ID, err)
 	}
+	ageSame(base, pngPath, frame)
+	drawnFrom := render.Inputs(drawn)
+	cleared, err := ageFiles(ctx, base, drawnFrom...)
+	if err != nil {
+		return 0, err
+	}
 	if err := fitInitImage(ctx, r, drawn, w, h, keepsReferenceWhole(view)); err != nil { // the reference, fitted (whole for Ideogram)
 		return 0, err
 	}
-	res, err := render.RunVariant(ctx, r, drawn, view.Defaults, 0, scene.ResolvedSeed(), out, env)
+	res, err := render.RunVariant(ctx, r, drawn, view.Defaults, 0, scene.ResolvedSeed(), out, env, cleared)
 	if err != nil {
 		return res.LoadMs, fmt.Errorf("refreshing the frame: %w", err)
 	}
@@ -2040,7 +2117,8 @@ func ideogramRowID(cfg *config.Config) string {
 
 // applyPlannedLowMode puts the clips, or the Ideogram pictures and retouches, in the low-VRAM mode when the card does not take the engine as it is but takes it in that mode, by the figures the
 // capability table has measured for the row of the engine. Every row without them (all but SD 1.5, until a card of 8 GB measures them) leaves the run as it was.
-func applyPlannedLowMode(cfg *config.Config, opts Options, gpus []string, emitter *events.Emitter) {
+// The clips are judged by the cards that take them (animate, when the plan splits the work): a small card that only draws does not slow them down.
+func applyPlannedLowMode(cfg *config.Config, opts Options, gpus, animate []string, emitter *events.Emitter) {
 	row, video := videoRowID(cfg), true
 	if row == "" {
 		row, video = ideogramRowID(cfg), false
@@ -2054,6 +2132,9 @@ func applyPlannedLowMode(cfg *config.Config, opts Options, gpus []string, emitte
 		if table, err = capability.Load(); err != nil {
 			return
 		}
+	}
+	if video && len(animate) > 0 {
+		gpus = animate
 	}
 	least, ok := leastCardMB(opts, gpus)
 	if !ok {
@@ -2091,7 +2172,7 @@ func queryTotalVRAM(gpuID string) (int, error) {
 	if gpuID != "" {
 		args = append(args, "--id="+gpuID)
 	}
-	out, err := exec.Command("nvidia-smi", args...).Output()
+	out, err := runner.NvidiaSMI(context.Background(), args...)
 	if err != nil {
 		return 0, fmt.Errorf("nvidia-smi failed: %w", err)
 	}
@@ -2104,12 +2185,7 @@ func queryTotalVRAM(gpuID string) (int, error) {
 
 // queryFreeVRAM shells out to nvidia-smi for the free memory of gpuID.
 func queryFreeVRAM(gpuID string) (int, error) {
-	cmd := exec.Command("nvidia-smi",
-		"--query-gpu=memory.free",
-		"--format=csv,noheader,nounits",
-		"--id="+gpuID,
-	)
-	out, err := cmd.Output()
+	out, err := runner.NvidiaSMI(context.Background(), "--query-gpu=memory.free", "--format=csv,noheader,nounits", "--id="+gpuID)
 	if err != nil {
 		var stderr string
 		if exitErr, ok := err.(*exec.ExitError); ok {
@@ -2140,15 +2216,27 @@ func checkVRAM(freeVRAMMB func(gpuID string) (int, error), gpuID string, thresho
 		return err
 	}
 	if freeMB < thresholdMB {
-		emitter.Warn("_global", fmt.Sprintf("free VRAM on GPU %s is %d MB (threshold: %d MB)", gpuID, freeMB, thresholdMB))
+		emitter.WarnAs("_global", warnLowMemory, map[string]any{"gpu": gpuID, "free_mb": freeMB, "threshold_mb": thresholdMB},
+			fmt.Sprintf("free VRAM on GPU %s is %d MB (threshold: %d MB)", gpuID, freeMB, thresholdMB))
 	}
 	return nil
 }
 
 // fail emits the error event (exactly as the pre-extraction fatal did) and
 // returns the same message as an error for the caller to act on.
-func fail(emitter *events.Emitter, sceneID, msg string) error {
-	emitter.Error(sceneID, msg)
+func fail(emitter *events.Emitter, sceneID, msg string, cause ...error) error {
+	err := failure(msg, cause)
+	emitter.Fail(sceneID, msg, err)
+	return err
+}
+
+// failure is the sentence of a failed run as an error, with the code of its cause when it has one (a screen says it in its language).
+func failure(msg string, cause []error) error {
+	for _, c := range cause {
+		if code, values := reason.Of(c); code != "" {
+			return reason.New(code, values, errors.New(msg))
+		}
+	}
 	return errors.New(msg)
 }
 

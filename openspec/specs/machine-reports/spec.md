@@ -1,7 +1,7 @@
 # machine-reports Specification
 
 ## Purpose
-TBD - created by archiving change polish-after-0-2. Update Purpose after archive.
+Gives people a public place to report how Veritmo behaves on their machine. It also has the public README show the hardware tiers, so someone can tell what to expect from their own machine.
 
 ## Requirements
 
@@ -21,6 +21,3 @@ The public repository SHALL have an issue form for machine reports, and every pl
 
 The public README SHALL hold the tiers table generated from the capability table, refreshed by the public sync, which SHALL fail when the public README lacks the markers.
 
-#### Scenario: Sync without markers
-- **WHEN** `sync-public.sh` runs and the public README has no `machine-tiers` markers
-- **THEN** it stops and says so

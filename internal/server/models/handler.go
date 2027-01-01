@@ -1,10 +1,11 @@
 // Package models is the family of the models and the files they live in: the inventory of the assets on disk (models,
 // voices, adapters...), the download manager (queue, progress, conversion of a checkpoint), the Civitai lookup of the
-// private edition and the vision service of the video-edit tools. The catalog itself is embedded by the server and
+// what the build adds, and the vision service of the video-edit tools. The catalog itself is embedded by the server and
 // reaches the family through its Host.
 package models
 
 import (
+	"veritmo/internal/platform/machine"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/server/api"
@@ -34,6 +35,12 @@ type Host interface {
 	// (whether its container is up) to its availability.
 	VisionEngine() *musicsvc.Engine
 	OverlayVision(a *musicsvc.Availability)
+	// Machine is this machine as the installer reads it (total RAM, in a container the container's, and the cards), for the status of each model on it.
+	Machine() machine.Machine
+	// ServiceMissing says the program of a service generator (heartmula, diffrhythm2) is not installed, by any of the ways it can run.
+	ServiceMissing(kind string) bool
+	// AgeJudgeMissing says there is no local model to check the age of what is uploaded (the tool of motion control refuses without it).
+	AgeJudgeMissing() bool
 	// LipsyncEngine and OverlayLipsync are the same for the experimental lip-sync service.
 	LipsyncEngine() *musicsvc.Engine
 	OverlayLipsync(a *musicsvc.Availability)

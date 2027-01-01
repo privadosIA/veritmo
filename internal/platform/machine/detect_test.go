@@ -280,3 +280,19 @@ func TestLinuxRAMIsTheLimitOfTheContainerWhenItIsSmallerThanTheMachines(t *testi
 		}
 	}
 }
+
+// In a container /sys shows the cards of the host: one whose render node was not passed is not there.
+func TestACardWithoutItsRenderNodeIsNotListed(t *testing.T) {
+	files := map[string]string{
+		"/proc/meminfo": meminfo16, "/proc/cpuinfo": sampleCPUInfo,
+		"/sys/class/drm/card0/device/vendor":             "0x8086\n",
+		"/sys/class/drm/card0/device/drm/renderD128/dev": "226:128\n",
+		"/sys/class/drm/card1/device/vendor":             "0x1002\n",
+		"/sys/class/drm/card1/device/drm/renderD129/dev": "226:129\n",
+		"/dev/dri/renderD129":                            "",
+	}
+	m := detect(context.Background(), env{OS: "linux", Arch: "amd64", Run: fakeRun(nil), FS: mapFS(files)})
+	if len(m.GPUs) != 1 || m.GPUs[0].Vendor != VendorAMD {
+		t.Errorf("GPUs = %+v", m.GPUs)
+	}
+}

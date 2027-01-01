@@ -51,13 +51,15 @@ type Setting struct {
 
 // Tool is what the options say of one tool; whether it can run now is the server's business.
 type Tool struct {
-	ID            string    `json:"id"`
-	Name          string    `json:"name"`
-	Description   string    `json:"description"`
-	NeedsImage    bool      `json:"needs_image"`
-	AcceptsMotion bool      `json:"accepts_motion,omitempty"`
-	Notes         []string  `json:"notes,omitempty"`
-	Settings      []Setting `json:"settings"`
+	ID            string `json:"id"`
+	Name          string `json:"name"`
+	Description   string `json:"description"`
+	NeedsImage    bool   `json:"needs_image"`
+	AcceptsMotion bool   `json:"accepts_motion,omitempty"`
+	// AcceptsGesture says that a movement kept by the person (see the written gestures) can be the source too.
+	AcceptsGesture bool      `json:"accepts_gesture,omitempty"`
+	Notes          []string  `json:"notes,omitempty"`
+	Settings       []Setting `json:"settings"`
 }
 
 func f(v float64) *float64 { return &v }
@@ -105,15 +107,20 @@ var tools = []Tool{
 		Notes: []string{"The quality drops with each extension; the result says how many times the video has been extended."},
 	},
 	{
-		ID: MotionControl, Name: "Motion control", Description: "Makes what a picture shows move the way the people of a video do.",
-		NeedsImage: true, AcceptsMotion: true,
+		ID: MotionControl, Name: "Motion control", Description: "Makes what a picture shows move the way the people of a video, or a written movement, do.",
+		NeedsImage: true, AcceptsMotion: true, AcceptsGesture: true,
 		Settings: []Setting{
 			{Name: "prompt", Kind: KindString, Description: "What the picture shows and does."},
+			{Name: "seconds", Kind: KindChoice, Values: motionSeconds(), Description: "The length; `cards[].lengths` says which ones each card makes. Longer than one run of the model (5 s on a card of 16 GB, 2 s on one of 12) is made in pieces joined together. Left out, the longest one run makes that the movement fills."},
+			{Name: "framing", Kind: KindChoice, Values: []any{"auto", "full", "knees", "half"}, Default: "auto", Description: "What the picture shows of the person: the whole body, from the knees up, or from the hips up. `auto` reads it from the picture."},
+			{Name: "body", Kind: KindChoice, Values: []any{BodyAuto, "slim", "medium", "broad"}, Default: BodyAuto, Description: "How broad the body of the control of a kept movement is: a thin one gives a thin person. `auto` measures the shoulders of the person of the picture; when they cannot be measured, a medium body is used and the run says so. A video or a motion of the library brings its own body."},
 			{Name: "strength", Kind: KindNumber, Min: f(0.2), Max: f(1), Default: 0.6, Description: "How much the motion rules."},
-			{Name: "guidance", Kind: KindNumber, Min: f(1), Max: f(10), Default: 6.0, Description: "How closely the prompt is followed (the cfg scale of sd). Lower (about 4) burns the highlights less, but follows the prompt less: on the same pictures it cut the burnt pixels from 36 % to 21 % for a person and from 24 % to 14 % for two cats, and the cats became half human."},
-			{Name: "start", Kind: KindNumber, Min: f(0), Default: 0.0, Description: "Seconds into the video (or the motion of the library) where the 33 frames begin."},
+			{Name: "guidance", Kind: KindNumber, Min: f(1), Max: f(10), Default: 6.0, Description: "Only for the small model (1.3B): how closely the prompt is followed (the cfg scale of sd). Lower (about 4) burns the highlights less, but follows the prompt less: on the same pictures it cut the burnt pixels from 36 % to 21 % for a person and from 24 % to 14 % for two cats, and the cats became half human."},
+			{Name: "start", Kind: KindNumber, Min: f(0), Default: 0.0, Description: "Seconds into the video, the motion of the library or the written movement where the clip begins."},
 		},
-		Notes: []string{"For subjects with a human outline.", "33 frames: about 2 seconds.", "Slow (minutes) and soft: the people of the picture do not keep their identity well.",
+		Notes: []string{"For subjects with a human outline.", "Only pictures of people who gave their permission.",
+			"The age of the people of the picture and of the video is checked: what cannot be checked is not animated.",
+			"Slow (minutes). A movement taken from a video copies clothes and things of the video, and a very fast turn can lose the face.",
 			"Describe the people and the place as the picture shows them, with natural lighting: words such as «bright» wash the picture out and make it invent."},
 	},
 }
@@ -310,9 +317,10 @@ type Job struct {
 	Dir, OutDir string
 	// Video and Image are the source video and the reference picture ("" when there is none).
 	Video, Image string
-	// Motion is the identifier of a motion of the library ("" when the video is the source) and Settings the
-	// validated settings of the tool.
+	// Motion is the identifier of a motion of the library and Gesture the file of a kept movement (each "" when the source is another), and Settings
+	// the validated settings of the tool.
 	Motion   string
+	Gesture  string
 	Settings map[string]any
 	// GPU is the card the run was given ("" for the default one).
 	GPU string
@@ -330,13 +338,28 @@ type Result struct {
 	FPS      float64 `json:"fps,omitempty"`
 	Duration float64 `json:"duration,omitempty"`
 	// Engine says what made it when there were alternatives (and the fallback when it was used).
-	Engine        string   `json:"engine,omitempty"`
-	Notes         []string `json:"notes,omitempty"`
-	ExtendedTimes int      `json:"extended_times,omitempty"`
+	Engine string   `json:"engine,omitempty"`
+	Notes  []string `json:"notes,omitempty"`
+	// NoteCodes are the notes as codes, one for each, in the same order.
+	NoteCodes     []NoteCode `json:"note_codes,omitempty"`
+	ExtendedTimes int        `json:"extended_times,omitempty"`
+	// Pieces are the pictures of each run of the model, of a tool that may join several into one result.
+	Pieces []int `json:"pieces,omitempty"`
 }
 
 // Impl is the code behind a tool. Available says whether it can run now and, when not, why.
 type Impl struct {
 	Run       func(ctx context.Context, job Job) (Result, error)
 	Available func() (bool, string)
+	// Why is Available for a tool whose reasons carry a code: nil when it can run.
+	Why func() error
+}
+
+// motionSeconds are the lengths motion control may be asked for.
+func motionSeconds() []any {
+	var out []any
+	for s := MinMotionSeconds; s <= MaxMotionSeconds; s++ {
+		out = append(out, float64(s))
+	}
+	return out
 }

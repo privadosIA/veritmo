@@ -30,6 +30,9 @@ func TestSubtitlesAreBurnedIntoTheFinishedVideoAndItsLengthIsUnchanged(t *testin
 			t.Skip(b + " is not installed")
 		}
 	}
+	if out, _ := exec.Command("ffmpeg", "-hide_banner", "-filters").Output(); !strings.Contains(string(out), " ass ") {
+		t.Skip("this ffmpeg has no libass (the ass filter): the subtitles cannot be burned with it")
+	}
 	chdirTemp(t)
 	for _, d := range []string{"tmp", "out", "sources"} {
 		os.MkdirAll(d, 0o755)

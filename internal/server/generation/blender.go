@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"veritmo/internal/platform/syslibs"
 	"veritmo/internal/video/blender"
 )
 
@@ -58,6 +59,9 @@ func (h *Handler) blenderStatus() binaryStatus {
 		st.Fix = p.Err.Error()
 		if errors.Is(p.Err, blender.ErrNotInstalled) {
 			st.Fix = blender.ErrNotInstalled.Error() + ": " + blender.InstallHint
+		}
+		if errors.Is(p.Err, blender.ErrCannotStart) {
+			st.MarkBroken(syslibs.Explain(p.Info.Path, p.Err.Error()))
 		}
 		return st
 	}

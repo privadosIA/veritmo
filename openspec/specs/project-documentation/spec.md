@@ -78,5 +78,5 @@ model. A check SHALL fail when a public document embeds or links such an output 
   MiniMax", and the note links the request form and the Wan 2.2 version
 
 #### Scenario: Credit missing
-- **WHEN** a document of the public edition embeds `docs/media/cats-macarena.mp4` without the credit
+- **WHEN** a document of the repository embeds `docs/media/cats-macarena.mp4` without the credit
 - **THEN** `scripts/check-docs.sh` fails naming the file

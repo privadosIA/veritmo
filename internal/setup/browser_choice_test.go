@@ -29,9 +29,9 @@ func TestThePageOffersTheChoiceOfDeviceAndTheListOfPrograms(t *testing.T) {
 	pg.click("#btn-continue")
 	pg.waitFor("the features", `document.querySelectorAll('[data-feature]').length > 5 ? 'yes' : ''`)
 
-	// the choice: automatic selected, the card with CUDA, the card with Vulkan (experimental) and CPU only
-	if n := pg.eval(`document.querySelectorAll('input[name=device]').length`); n != "4" {
-		t.Fatalf("the choice of device has %s options, want 4: %s", n, pg.eval(`document.querySelector('#device') ? document.querySelector('#device').innerText : 'no panel'`))
+	// the choice: automatic selected, Vulkan on the card (experimental) and CPU only
+	if n := pg.eval(`document.querySelectorAll('input[name=device]').length`); n != "3" {
+		t.Fatalf("the choice of device has %s options, want 3: %s", n, pg.eval(`document.querySelector('#device') ? document.querySelector('#device').innerText : 'no panel'`))
 	}
 	if pg.eval(`document.querySelector('input[name=device][value=auto]').checked`) != "true" {
 		t.Error("automatic is selected by default")
@@ -42,13 +42,13 @@ func TestThePageOffersTheChoiceOfDeviceAndTheListOfPrograms(t *testing.T) {
 			t.Errorf("the choice says %q: %s", want, panel)
 		}
 	}
-	if w := pg.eval(`document.querySelector('[data-device-weight="gpu:0/cuda"]').textContent`); !strings.Contains(w, "GB") && !strings.Contains(w, "MB") {
+	if w := pg.eval(`document.querySelector('[data-device-weight="auto"]').textContent`); !strings.Contains(w, "GB") && !strings.Contains(w, "MB") {
 		t.Errorf("each option says what its programs weigh: %q", w)
 	}
 
 	// the list of programs: sd with the backend of the card, its weight, where it comes from, and the totals
 	pg.waitFor("the programs", `document.querySelector('[data-program="sd/cuda"]') ? 'yes' : ''`)
-	if row := pg.eval(`document.querySelector('[data-program="sd/cuda"]').textContent`); !strings.Contains(row, "sd") || !strings.Contains(row, "MB") {
+	if row := pg.eval(`document.querySelector('[data-program="sd/cuda"]').textContent`); !strings.Contains(row, "Programa de imágenes") || !strings.Contains(row, "cuda") || !strings.Contains(row, "MB") {
 		t.Errorf("a line of the list: %q", row)
 	}
 	if total := pg.eval(`document.querySelector('#programs-total').textContent`); !strings.Contains(total, "Descarga") || !strings.Contains(total, "Programas y librerías") {

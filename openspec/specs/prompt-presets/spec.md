@@ -1,12 +1,12 @@
 # prompt-presets Specification
 
 ## Purpose
-TBD - created by archiving change add-dataset-studio-api. Update Purpose after archive.
+Stores reusable prompts by kind, including 3D models and timed shot prompts, and lets people search, page, add, change and remove them. It also covers importing bundles with their origin and licence, and keeping the server and the command line consistent when both write presets.
 
 ## Requirements
 
-### Requirement: Presets are kept as files under the media directory
-The server SHALL keep prompt presets as rows of the database, with `kind` one of `image`, `video`, `motion`, `music`, `animation`. A preset has `id`, `kind`, `title`, `prompt`, `negative`, `tags`, `engine`, `language`, `source`, `source_id`, `licence`, `nsfw`, `own`, `created_at`. The presets kept as JSON files under `<MEDIA_DIR>/prompts/<kind>/` (under `prompts/` beside the projects directory when no media directory is set) SHALL be imported when the server starts (see `data-store`); the `.cache` folder SHALL NOT be read as presets and SHALL stay where it is. The server SHALL NOT hold every preset in memory.
+### Requirement: Presets are kept as rows of the database
+The server SHALL keep prompt presets as rows of the database, with `kind` one of `image`, `video`, `motion`, `music`, `animation`, `model3d`, `shot`. A preset has `id`, `kind`, `title`, `prompt`, `negative`, `tags`, `engine`, `language`, `source`, `source_id`, `licence`, `nsfw`, `own`, `created_at`. The presets kept as JSON files under `<MEDIA_DIR>/prompts/<kind>/` (under `prompts/` beside the projects directory when no media directory is set) SHALL be imported when the server starts (see `data-store`); the `.cache` folder SHALL NOT be read as presets and SHALL stay where it is. The server SHALL NOT hold every preset in memory.
 
 #### Scenario: Restart
 - **WHEN** the server restarts
@@ -31,7 +31,7 @@ The server SHALL keep prompt presets as rows of the database, with `kind` one of
 - **THEN** it is `403` and the preset stays
 
 ### Requirement: Bundles are imported with their origin and licence
-`POST /api/prompts/import` SHALL accept `{format: "prompt-presets", version: 1, items: [...]}` and answer `{added, already, refused}`. An item already present with the same `source` and `source_id` SHALL count in `already` and not be added again. An item without `source` or `licence`, with an invalid `kind`, or with a prompt over 2000 characters SHALL be refused with its `index` and a `reason`; the rest is still added. Another `format` or `version` SHALL be `400`.
+`POST /api/prompts/import` SHALL accept `{format: "prompt-presets", version: 1, items: [...]}` and answer `{added, already, refused}`. An item already present with the same `source` and `source_id` SHALL count in `already` and not be added again. An item without `source` or `licence`, with an invalid `kind`, or with a prompt over the limit of its kind (2000 characters; 6000 for `shot`) SHALL be refused with its `index` and a `reason`; the rest is still added. Another `format` or `version` SHALL be `400`.
 
 #### Scenario: Mixed bundle
 - **WHEN** a bundle has one good item, one without a licence and one already imported
@@ -67,7 +67,7 @@ What a preset is and how it is saved SHALL live in one package used by both the 
 
 ### Requirement: Prompt presets have a kind for 3D models
 
-The kinds of prompt presets SHALL include `model3d`: `POST /api/prompts`, `GET /api/prompts?kind=model3d`, the search, the update, the deletion and the import and export of bundles SHALL treat it like the other kinds (a prompt of up to 2000 characters, tags, source and licence for a bundled preset), a kind that is not known SHALL be `400` naming the accepted ones, which include it, and the presets of this kind SHALL be the ones given to the assistant as style examples for the mode and the kind `model3d`. `veritmo prompts fetch` SHALL have no source for this kind and SHALL say so when it is asked for it (`--kind model3d`), fetching nothing; presets of the kind come from the person or from a bundle.
+The kinds of prompt presets SHALL include `model3d`: `POST /api/prompts`, `GET /api/prompts?kind=model3d`, the search, the update, the deletion and the import of bundles SHALL treat it like the other kinds (a prompt of up to 2000 characters, tags, source and licence for a bundled preset), a kind that is not known SHALL be `400` naming the accepted ones, which include it, and the presets of this kind SHALL be the ones a client sends the assistant as style examples for the mode and the kind `model3d` (the server takes the examples a request carries and picks none itself). `veritmo prompts fetch` SHALL have no source for this kind and SHALL say so when it is asked for it (`--kind model3d`), fetching nothing; presets of the kind come from the person or from a bundle.
 
 #### Scenario: Save and find
 - **WHEN** a preset "a glossy pink roller skate, studio render" is saved with kind `model3d` and tag `props`

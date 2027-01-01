@@ -236,7 +236,7 @@ func (h *Handler) handlePieceReview(w http.ResponseWriter, r *http.Request) {
 	}
 	rv := PieceReview{State: PieceReviewRunning, StartedAt: time.Now().UTC(), Scenes: []musicmotion.SceneReview{}, Skipped: skipped}
 	h.saveReview(info.ID, rv)
-	spec := musicmotion.ProjectSpec{Map: m, Design: st.Design, Script: script, Cat: h.mmCatalog(), Lib: h.mmLibrary(), FPS: info.FPS, Width: info.Width, Height: info.Height, World: info.World}
+	spec := musicmotion.ProjectSpec{Map: m, Design: st.Design, Script: script, Cat: h.mmCatalog(), Lib: h.mmLibrary(), FPS: info.FPS, Width: info.Width, Height: info.Height, World: info.World, Strip: stripped(info)}
 	h.drafts.wg.Add(1)
 	go func() {
 		defer h.drafts.wg.Done()

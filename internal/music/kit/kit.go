@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"regexp"
 	"sort"
+
+	"veritmo/internal/platform/licence"
 )
 
 // Rate is the sample rate of every sound of a kit.
@@ -59,6 +61,8 @@ type Sound struct {
 	Song    string  `json:"song,omitempty"`   // the song it was cut from, as "<project>/<track>" (song)
 	Seconds float64 `json:"seconds"`
 	Peak    float64 `json:"peak_db"`
+	// Licence is what the source of the sound allows. The server adds it to what it answers; it is not kept in the kit.
+	Licence *licence.Terms `json:"licence,omitempty"`
 }
 
 // Kit is a named set of one-shots.

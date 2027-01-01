@@ -66,6 +66,9 @@ func (o *Ollama) Chat(ctx context.Context, req Request) (resp Response, err erro
 		msgs = append(msgs, map[string]any{"role": "system", "content": req.System})
 	}
 	msgs = append(msgs, user)
+	if req.Local != nil && req.Local.NumCtx > 0 {
+		opts["num_ctx"] = req.Local.NumCtx
+	}
 	body := map[string]any{"model": req.Model, "stream": false, "think": false, "options": opts, "messages": msgs}
 	if req.Local != nil && req.Local.KeepAlive != "" {
 		body["keep_alive"] = req.Local.KeepAlive
@@ -160,7 +163,7 @@ func (o *Ollama) Installed(ctx context.Context) ([]Model, error) {
 	out := make([]Model, 0, len(tags.Models))
 	for _, m := range tags.Models {
 		if edition.DenyModel(m.Name) != nil {
-			continue // the public edition does not list the models it does not use
+			continue // a model that is not used is not listed
 		}
 		out = append(out, Model{Name: m.Name, SizeBytes: m.Size, Digest: m.Digest})
 	}

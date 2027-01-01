@@ -44,7 +44,7 @@
       "columns": { "prompt": "gpt_description_prompt", "tags": [{ "column": "tags", "split": "," }], "flags": [{ "column": "is_instrumental", "tag": "instrumental" }], "source_id": "id" },
       "expected_licence": "cc-by-4.0",
       "max_rows": 5000,
-      "check": "Off by the owner (2026-11-13), not because of the licence (the card says CC-BY-4.0 and the gate would accept it) but because of where the prompts come from: they were written by Suno's users and nothing here can check that the uploader could license them. Turn it on only for strictly local use, never in a bundle that is shared or published.",
+      "check": "Off since 2026-11-13, not because of the licence (the card says CC-BY-4.0 and the gate would accept it) but because of where the prompts come from: they were written by Suno's users and nothing here can check that the uploader could license them. Turn it on only for strictly local use, never in a bundle that is shared or published.",
       "notes": "Style descriptions and tags only; the lyrics column (`prompt_letras`) and the song's title are not named, so they are never read. OFF (owner, 2026-11-13), not because of the licence (the card says CC-BY-4.0 and would pass) but because of the provenance: the prompts were written by Suno's users and nothing here can check that the uploader could license them. Turn it on only for strictly local use, never in a bundle that is shared or published."
     },
     {

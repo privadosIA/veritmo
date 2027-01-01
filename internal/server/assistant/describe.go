@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -59,7 +60,7 @@ func (h *Handler) handleDescribeModels(w http.ResponseWriter, r *http.Request) {
 	api.WriteJSON(w, http.StatusOK, map[string]any{"default": def, "detail": detail, "models": models})
 }
 
-// POST /api/describe {"project": "...", "source": "photo.png", "model"?: "...", "detail"?: bool, "split"?: bool}
+// POST /api/describe {"project": "...", "source": "photo.png", "model"?: "...", "detail"?: bool, "split"?: bool}, or the picture itself (describeupload.go)
 //
 //	-> {"prompt", "motion"?, "model", "kind", "frames", "shots"?: [{"start", "end", "prompt", "motion"?}]}
 //
@@ -69,6 +70,10 @@ func (h *Handler) handleDescribeModels(w http.ResponseWriter, r *http.Request) {
 // queued or active. A picture of a minor (or whose ages cannot be confirmed)
 // is answered with describe_minor and the file is deleted from sources/.
 func (h *Handler) handleDescribe(w http.ResponseWriter, r *http.Request) {
+	if kind, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type")); kind == "multipart/form-data" {
+		h.handleDescribeUpload(w, r)
+		return
+	}
 	var req struct {
 		Project string `json:"project"`
 		Source  string `json:"source"`
@@ -164,7 +169,7 @@ func writeDescribeError(w http.ResponseWriter, err error) {
 		}
 		api.WriteJSON(w, http.StatusUnprocessableEntity, api.APIError{Error: body})
 	case errors.Is(err, assist.ErrUnreachable), errors.Is(err, assist.ErrNotInstalled), errors.Is(err, assist.ErrNoMemory), errors.Is(err, assist.ErrGPUBusy):
-		api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, err.Error())
+		api.WriteCoded(w, http.StatusServiceUnavailable, api.CodeUnavailable, err)
 	default:
 		api.WriteError(w, http.StatusBadGateway, api.CodeInternal, err.Error())
 	}

@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"veritmo/internal/platform/agegate/gatetest"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/proc"
 	"veritmo/internal/platform/runner"
@@ -123,7 +124,7 @@ func TestLipsync_RunningIsAvailableAndTheJobGoesToIt(t *testing.T) {
 	if ok, why := lipsyncReady(s); !ok {
 		t.Fatalf("not ready: %s", why)
 	}
-	res, err := s.Models.Lipsync().Lipsync(context.Background(), "/tmp/v.mp4", "/tmp/a.wav", "/tmp/o.mp4")
+	res, err := s.Models.Lipsync().Lipsync(context.Background(), "/tmp/v.mp4", "/tmp/a.wav", "/tmp/o.mp4", gatetest.Everything())
 	if err != nil || res.Frames != 25 || res.Device != "cuda" {
 		t.Fatalf("lipsync = %+v, %v", res, err)
 	}

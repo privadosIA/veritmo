@@ -23,9 +23,17 @@ const (
 // pieceStates are the five, in the order the counts answer them.
 var pieceStates = []string{pieceDraft, pieceQueued, pieceRunning, pieceDone, pieceFailed}
 
-// stateOfPiece works out the state of a piece from its run and its video: the state of the run, and `failed` when the run succeeded and the video is not
-// in the folder. A piece with no run (or whose run is no longer in the history) is a draft.
+// stateOfPiece is the state of a piece: what its film says while there is one under way or failed, and else what its run does.
 func (h *Handler) stateOfPiece(info *pieceInfo, run *Run) string {
+	if state, _ := h.filmStateOfPiece(info); state != "" {
+		return state
+	}
+	return h.stateOfRender(info, run)
+}
+
+// stateOfRender works out the state of a piece from its run and its video: the state of the run, and `failed` when the run succeeded and the video is not
+// in the folder. A piece with no run (or whose run is no longer in the history) is a draft.
+func (h *Handler) stateOfRender(info *pieceInfo, run *Run) string {
 	if info.RunID == "" || run == nil {
 		return pieceDraft
 	}

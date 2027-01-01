@@ -8,7 +8,7 @@ import (
 	"veritmo/internal/assistant/llm"
 )
 
-// extraModels are the tables only the private build has: none.
+// extraModels are the tables a build adds of its own: none.
 func extraModels() []any { return nil }
 
 // The public report has no block about compression, and nothing is recorded as one.
@@ -23,6 +23,6 @@ func TestThePublicReportHasNoCompressionBlock(t *testing.T) {
 		t.Errorf("compression = %+v", rep.Compression)
 	}
 	if s.db.Migrator().HasTable("ctx" + "press_" + "usage") {
-		t.Error("the public build created the compression table")
+		t.Error("this build created the compression table")
 	}
 }

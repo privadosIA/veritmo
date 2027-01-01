@@ -81,7 +81,7 @@ func (h *Handler) handlePieceBackgroundFrame(w http.ResponseWriter, r *http.Requ
 	height := even(clip.Height * width / max(clip.Width, 1))
 	raw, err := h.clipFrame(r.Context(), path, minF(t, maxF(clip.Seconds-0.05, 0)), width, height)
 	if err != nil {
-		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, fmt.Sprintf("cannot take the picture: %v", err))
+		api.WriteCoded(w, http.StatusInternalServerError, api.CodeInternal, fmt.Errorf("cannot take the picture: %w", err))
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
@@ -112,7 +112,7 @@ func (h *Handler) handlePieceBackgroundThumbs(w http.ResponseWriter, r *http.Req
 		at := clip.Seconds * (float64(i) + 0.5) / float64(count)
 		raw, err := h.clipFrame(r.Context(), path, at, width, height)
 		if err != nil {
-			api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, fmt.Sprintf("cannot take the picture at %.2f s: %v", at, err))
+			api.WriteCoded(w, http.StatusInternalServerError, api.CodeInternal, fmt.Errorf("cannot take the picture at %.2f s: %w", at, err))
 			return
 		}
 		img, err := png.Decode(bytes.NewReader(raw))

@@ -1,13 +1,13 @@
 # low-vram-profile Specification
 
 ## Purpose
-TBD - created by archiving change add-8gb-profile. Update Purpose after archive.
+Makes Veritmo usable on graphics cards with little memory, around 8 GB. It covers the smaller and quantized model sets, the low-memory modes, their figures in the capability table and what a run records about them.
 
 ## Requirements
 
 ### Requirement: Small cards get quantized model sets
 
-The catalog SHALL offer, for music and video, model sets that fit in 8 GB of video memory — an ACE-Step 1.5 set with the turbo DiT in Q4_K_M and the 4B LM in Q5_K_M or higher (never Q4_K_M), a smaller set with the 2B turbo and the 0.6B LM, Wan 2.1 T2V 1.3B and Wan 2.2 TI2V 5B Q8 — each pinned by revision and SHA-256 with its licence. The planner SHALL pick the full set on cards where it fits and the smaller set otherwise.
+The catalog SHALL offer, for music and video, model sets that fit in 8 GB of video memory — an ACE-Step 1.5 set with the turbo DiT in Q4_K_M and the 4B LM in Q5_K_M or higher (never Q4_K_M), a smaller set with the 2B turbo and the 0.6B LM, Wan 2.2 TI2V 5B in Q4 and Q8 and Wan VACE 1.3B for motion control — each pinned by revision and SHA-256 with its licence. For music, a project that names no models SHALL use the full ACE-Step set on cards where it fits and an installed smaller set otherwise.
 
 #### Scenario: Music on 8 GB
 - **WHEN** a song is generated on an 8 GB NVIDIA card
@@ -15,7 +15,7 @@ The catalog SHALL offer, for music and video, model sets that fit in 8 GB of vid
 
 ### Requirement: sd runs in a low-VRAM mode when the card is too small
 
-When a model's `vram_mb` is above the card's usable memory and its `vram_mb_low` fits, the planner SHALL run `sd` with weights offloaded to RAM, the text encoder on the CPU and the VAE in tiles (or on the CPU for video), provided the machine has the RAM the row needs; the run SHALL record the mode.
+The low-VRAM mode of `sd` SHALL offload the weights to RAM, run the text encoder on the CPU and the VAE in tiles. Pictures SHALL use it on every 8 GB card, whatever the model. Clips, and Ideogram pictures, SHALL use it when their capability row does not fit the card as it is but its low-mode figures (`vram_mb_low`) fit, provided the machine has the RAM the row needs. `--low-vram` SHALL ask for it on any card. The run SHALL record the mode.
 
 #### Scenario: Wan 2.2 A14B on 8 GB with 32 GB of RAM
 - **WHEN** a Wan 2.2 A14B clip is requested on an 8 GB card with 32 GB of RAM and the row's low-mode figures fit

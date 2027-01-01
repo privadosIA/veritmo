@@ -10,8 +10,8 @@ import (
 	"veritmo/internal/platform/store"
 )
 
-// A row of the settings table and a key of the key store that the public build has no setting for (the private edition's) are left as they are by Load, Save
-// and SyncKeys: a database opens in both editions without losing them.
+// A row of the settings table and a key of the key store that this build has no setting for are left as they are by Load, Save
+// and SyncKeys: opening a database never loses what another build wrote.
 func TestSource_ARowAndAKeyOfAnotherEditionSurviveLoadAndSave(t *testing.T) {
 	src, st := open(t)
 	other := "ctx" + "press"
@@ -29,7 +29,7 @@ func TestSource_ARowAndAKeyOfAnotherEditionSurviveLoadAndSave(t *testing.T) {
 	if err := src.Save(f); err != nil {
 		t.Fatal(err)
 	}
-	f.OllamaHost, f.ReviewDrafts = "", false // a setting that is gone is deleted, the other edition's row is not
+	f.OllamaHost, f.ReviewDrafts = "", false // a setting that is gone is deleted, another build's row is not
 	if err := src.Save(f); err != nil {
 		t.Fatal(err)
 	}

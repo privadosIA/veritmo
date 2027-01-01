@@ -7,10 +7,10 @@ import (
 	"testing"
 )
 
-// otherEditionKey is a key the other edition writes in settings.json; it is spelled in pieces so the public text has no literal of it.
+// otherEditionKey is a key another build writes in settings.json; it is spelled in pieces so this file has no literal of it.
 var otherEditionKey = "ctx" + "press"
 
-// Cleaning settings.json takes out the settings this build keeps in the database and keeps every other key: a file written by the other edition may hold
+// Cleaning settings.json takes out the settings this build keeps in the database and keeps every other key: a file written by another build may hold
 // one that this build cannot import, and cleaning must not destroy it.
 func TestCleanFile_KeepsTheKeysThisBuildDoesNotKnow(t *testing.T) {
 	isolate(t)
@@ -43,7 +43,7 @@ func TestCleanFile_KeepsTheKeysThisBuildDoesNotKnow(t *testing.T) {
 	}
 	_, kept := got[otherEditionKey]
 	if wantKept := !settingKnown(otherEditionKey); kept != wantKept {
-		t.Errorf("the other edition's key kept = %v, want %v", kept, wantKept)
+		t.Errorf("another build's key kept = %v, want %v", kept, wantKept)
 	}
 	// cleaning again frees nothing and changes nothing
 	if freed, err := CleanFile(); err != nil || freed != 0 {

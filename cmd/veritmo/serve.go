@@ -11,8 +11,10 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
+	"veritmo/internal/platform/folders"
 	"veritmo/internal/platform/legacyname"
 	"veritmo/internal/service"
 
@@ -34,6 +36,32 @@ func (l *stringList) Set(v string) error { *l = append(*l, v); return nil }
 // Empty hosts (":4666") and unspecified ones (0.0.0.0, ::) are not.
 func isLoopbackAddr(addr string) bool { return service.IsLoopbackAddr(addr) }
 
+// installedCheck says whether this folder holds anything installed, for the root to lead to /setup/ until it does. It is only asked of a release (a
+// components.lock next to the program, so that /setup/ can install): a build from the sources or the Compose image keeps its root.
+func installedCheck() func() bool {
+	exe, err := os.Executable()
+	if err != nil {
+		return nil
+	}
+	if _, err := os.Stat(filepath.Join(filepath.Dir(exe), "components.lock")); err != nil {
+		return nil
+	}
+	here, err := os.Getwd()
+	if err != nil {
+		return nil
+	}
+	return func() bool { return somethingInstalled(here) }
+}
+
+// somethingInstalled: the record of an install with something in it, or programs in bin/ (installed by hand, or by an earlier version).
+func somethingInstalled(dir string) bool {
+	if rec, ok := setup.LoadRecord(dir); ok && len(rec.Items) > 0 {
+		return true
+	}
+	entries, err := os.ReadDir(filepath.Join(dir, "bin"))
+	return err == nil && len(entries) > 0
+}
+
 // runServe implements the `veritmo serve` subcommand. Like `import`,
 // it dispatches before pipeline flag parsing so the existing CLI surface
 // is untouched (see specs/http-server).
@@ -44,6 +72,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	addr := fs.String("addr", "127.0.0.1:4666", "Listen address (loopback by default; set explicitly to expose beyond this machine)")
 	projectsDir := fs.String("projects-dir", "projects", "Directory whose subdirectories holding a scenes.yaml are the managed projects")
 	mediaDir := fs.String("media-dir", "", "Directory where whole projects are kept, possibly on another disk (or set MEDIA_DIR); the project folder keeps links into it. Empty: projects stay whole inside --projects-dir")
+	lockFolders := fs.Bool("lock-folders", false, "Fix the folders of the models and of the projects to what the flags and the environment say: the folder the person chose in the panel is ignored and the panel does not offer to change them (also VERITMO_FOLDERS_LOCK=1)")
 	modelsDir := fs.String("models-dir", "", "Directory where the model files live, possibly on another disk (or set MODELS_DIR, or write it in ~/.config/veritmo/models-dir); models/ is a link to it (see `veritmo models migrate`)")
 	dbPath := fs.String("db", ".orchestrator/orchestrator.db", "SQLite file for the run history")
 	token := fs.String("token", "", "Bearer token required on /api/* (or set VERITMO_TOKEN; the env var avoids exposing it in ps)")
@@ -94,10 +123,18 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 			return 2
 		}
 	}
-	envHosts := os.Getenv("VERITMO_ALLOWED_HOSTS")
-	media := *mediaDir
-	if media == "" {
-		media = os.Getenv("MEDIA_DIR")
+	envHosts := legacyname.Getenv("ALLOWED_HOSTS")
+	// The folders of the models and of the projects: what the person chose in the panel (kept next to the database) wins over the flags and over
+	// the environment, which is where the installer and the Proxmox script wrote theirs; --lock-folders reverses that.
+	folderRes := folders.Resolve(folders.Inputs{DBPath: *dbPath, ModelsFlag: *modelsDir, MediaFlag: *mediaDir, LockFlag: *lockFolders,
+		Getenv: os.Getenv, ConfigDir: mediapkg.UserConfigDir(os.Getenv)})
+	if folderRes.Warning != nil {
+		fmt.Fprintf(stderr, "warning: %v\n", folderRes.Warning)
+	}
+	media := folderRes.Media.Dir
+	modelsResolved := mediapkg.Elsewhere(folderRes.Models.Dir)
+	if folderRes.ProjectsDir != "" {
+		*projectsDir = folderRes.ProjectsDir
 	}
 	web := *webDir
 	if web == "" {
@@ -130,10 +167,9 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	// binaries there) resolvable for preflight, runs, and the environment
 	// report alike, matching docs/INSTALL.md's "on PATH or resolvable from the
 	// project root".
+	// The folder goes into PATH even before it exists: what /setup/ installs while the server runs is found without a restart.
 	if abs, err := filepath.Abs("bin"); err == nil {
-		if fi, err := os.Stat(abs); err == nil && fi.IsDir() {
-			_ = os.Setenv("PATH", abs+string(os.PathListSeparator)+os.Getenv("PATH"))
-		}
+		_ = os.Setenv("PATH", abs+string(os.PathListSeparator)+os.Getenv("PATH"))
 	}
 
 	mode := server.ContentCensored
@@ -182,6 +218,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 	if binary, err := os.Executable(); err == nil {
 		if here, err := os.Getwd(); err == nil {
 			if sp, err := newSetupServer(setupServerOptions{Binary: binary, Dir: here, Served: true,
+				ResultsFolder: media, ModelsFolder: modelsResolved,
 				// the removal that stops this server: the helper of the dashboard's uninstall removes once it is gone and answers on its address
 				HandOff: func(job setup.UninstallJob) (string, error) {
 					job.ServerPID, job.ListenAddr = os.Getpid(), *addr
@@ -202,6 +239,7 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 
+	var exitCode atomic.Int32
 	srv, err := server.New(server.Config{
 		Stop:          stop, // the dashboard's uninstall asks the server to end after it answers
 		Store:         st,
@@ -213,13 +251,17 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		Addr:          *addr,
 		ProjectsDir:   *projectsDir,
 		MediaDir:      media,
-		ModelsDir:     mediapkg.ResolveModelsDir(*modelsDir, os.Getenv, mediapkg.UserConfigDir(os.Getenv)),
+		ModelsDir:     modelsResolved,
+		Folders:       folderRes,
 		DBPath:        *dbPath,
 		Token:         tok,
 		CORSOrigins:   corsOrigins,
 		AllowedHosts:  append(allowedHosts, envHosts),
 		WebDir:        web,
 		Setup:         setupPage,
+		Installed:     installedCheck(),
+		LinkFolders:   true,
+		ExitWith:      func(code int) { exitCode.Store(int32(code)); stop() },
 	})
 	if err != nil {
 		fmt.Fprintf(stderr, "fatal: %v\n", err)
@@ -228,7 +270,16 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 
 	fmt.Fprintf(stdout, "veritmo serve listening on http://%s (projects: %s)\n", *addr, *projectsDir)
 	if setupPage != nil {
-		fmt.Fprintf(stdout, "setup page: %s (manage this install)\n", setupAddress(*addr, tok, append(append([]string{}, allowedHosts...), envHosts), lanAddress))
+		// The access key goes in the address only when somebody is looking at a terminal. As a service, in a container or with the output in a file the address is
+		// printed without it: that output ends up in journalctl or a log, and logs get pasted into issues and forums.
+		shown := ""
+		if outputIsTerminal(stdout) {
+			shown = tok
+		}
+		fmt.Fprintf(stdout, "setup page: %s (manage this install)\n", setupAddress(*addr, shown, append(append([]string{}, allowedHosts...), envHosts), lanAddress))
+		if tok != "" && shown == "" {
+			fmt.Fprintf(stdout, "access key: not written here, because this output is not a terminal (a log gets pasted into issues). %s\n", whereIsTheKey(tok))
+		}
 	}
 	if o, n := srv.CORSCounts(); o+n == 0 {
 		fmt.Fprintln(stdout, "cors: no browser origin is allowed besides the server's own (see: veritmo cors add)")
@@ -239,7 +290,8 @@ func runServe(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "fatal: %v\n", err)
 		return 1
 	}
-	return 0
+	// a change of folder that needs a restart ends the process with 75: the unit of the service restarts on a failure status
+	return int(exitCode.Load())
 }
 
 // parseLogLevel turns the --log-level text into a slog level.

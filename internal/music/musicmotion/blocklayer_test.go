@@ -90,6 +90,14 @@ func TestABadBlockItemIsRefusedAndNamed(t *testing.T) {
 	}
 }
 
+func TestABlockNobodyCheckedIsRefused(t *testing.T) {
+	blockStoreWith(t, "spark", "<html></html>", nil)
+	err := blockScript(LayerItem{Block: "spark", Start: 1, End: 3}).Validate(Catalog{Builtin: BuiltinParts()}, testMap(), good())
+	if err == nil || !strings.Contains(err.Error(), "has not been checked") || !strings.Contains(err.Error(), "veritmo blocks check spark") {
+		t.Fatalf("%v", err)
+	}
+}
+
 func TestABlockNeedsTheLibraries(t *testing.T) {
 	blockStoreWith(t, "spark", "<html></html>", &hyperframes.CheckResult{OK: true})
 	hyperframes.LibsDir = t.TempDir() // nothing installed

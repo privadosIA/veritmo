@@ -10,6 +10,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/server/api"
 
 	"veritmo/internal/platform/events"
@@ -98,7 +99,11 @@ func (b clipBridge) prepareClip(req videoedit.ClipRequest) (*config.Config, floa
 	if err := os.MkdirAll(filepath.Join(req.Dir, config.SourcesSubdir), 0o755); err != nil {
 		return nil, 0, err
 	}
-	if err := fsutil.CopyFile(req.Picture, filepath.Join(req.Dir, config.SourcesSubdir, picture)); err != nil {
+	dst := filepath.Join(req.Dir, config.SourcesSubdir, picture)
+	if err := fsutil.CopyFile(req.Picture, dst); err != nil {
+		return nil, 0, err
+	}
+	if err := agegate.Called(dst, agegate.NameOf(req.Picture)); err != nil {
 		return nil, 0, err
 	}
 	linkAbsolute(req.Dir)

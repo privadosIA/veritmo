@@ -3,6 +3,7 @@ package assets3d
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -38,6 +39,15 @@ func (l *Library) fetchZip(ctx context.Context, d PackDef, w io.Writer, j *job) 
 		return err
 	}
 	client.Jar = jar
+	client.CheckRedirect = func(r *http.Request, via []*http.Request) error {
+		switch {
+		case !strings.EqualFold(r.URL.Host, d.Host()) || (via[0].URL.Scheme == "https" && r.URL.Scheme != "https"):
+			return fmt.Errorf("a redirect to %s://%s, which is not %s: refused", r.URL.Scheme, r.URL.Host, d.Host())
+		case len(via) >= 10:
+			return errors.New("too many redirects")
+		}
+		return nil
+	}
 	get := func(rawURL, referer string) (*http.Response, error) {
 		req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 		if err != nil {

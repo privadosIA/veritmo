@@ -7,10 +7,14 @@ Lets the user keep the model files in one directory, possibly on another disk, w
 
 ### Requirement: The models directory is set by a flag, a variable or a user file
 
-The server SHALL take the models directory from `--models-dir`, else from `MODELS_DIR`, else from the first line of `~/.config/veritmo/models-dir` (in `$XDG_CONFIG_HOME` when it is set). With none of them nothing SHALL change: `models/` stays where it is. `MODELS_DIR=off` SHALL ignore the user file.
+The server SHALL take the models directory from the choice of the person kept next to the database (spec folder-choice), else from `--models-dir`, else from `MODELS_DIR`, else from the first line of `~/.config/veritmo/models-dir` (in `$XDG_CONFIG_HOME` when it is set). With none of them nothing SHALL change: `models/` stays where it is. `MODELS_DIR=off` SHALL ignore the user file. When the folders are locked (`VERITMO_FOLDERS_LOCK=1` or `--lock-folders`) the choice SHALL be left out of this order.
+
+#### Scenario: Choice wins
+- **WHEN** the choice, the flag, the variable and the file name different directories
+- **THEN** the choice is used
 
 #### Scenario: Flag wins
-- **WHEN** the flag, the variable and the file name different directories
+- **WHEN** there is no choice and the flag, the variable and the file name different directories
 - **THEN** the flag is used
 
 #### Scenario: Nothing set

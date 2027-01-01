@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -202,6 +203,27 @@ func TestCast_ReferencesAreMadeLookedAtApprovedAndKeptThroughAnEditOfTheText(t *
 	}
 }
 
+// chainsAcrossPieces lists the scenes that go on from a scene of ANOTHER piece (depends_on). A piece too long for one clip is cut into parts of
+// its own (p004a, p004b) and the second goes on from the first: that is not a chain between pieces, and where a piece is cut in two depends on
+// the beats of the song, which the analysis of a pure tone leaves to the arithmetic of the machine (the Mac's M-series gives other beats than x86).
+func chainsAcrossPieces(yaml string) []string {
+	piece := regexp.MustCompile(`^p(\d+)`)
+	var out []string
+	id := ""
+	for _, line := range strings.Split(yaml, "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "- "))
+		if v, ok := strings.CutPrefix(line, "id: "); ok {
+			id = v
+		} else if v, ok := strings.CutPrefix(line, "depends_on: "); ok {
+			a, b := piece.FindStringSubmatch(id), piece.FindStringSubmatch(v)
+			if a == nil || b == nil || a[1] != b[1] {
+				out = append(out, id+" <- "+v)
+			}
+		}
+	}
+	return out
+}
+
 func TestCast_AVideoWithContinuityCastNeedsApprovedReferencesAndStartsShotsFromThem(t *testing.T) {
 	if _, err := exec.LookPath("ffprobe"); err != nil {
 		t.Skip("ffprobe is not installed")
@@ -280,7 +302,9 @@ func TestCast_AVideoWithContinuityCastNeedsApprovedReferencesAndStartsShotsFromT
 	}
 	// chain_clips: with 1 every piece (one clip each here) starts again and the warnings say so; a negative number is refused
 	rec := doJSON(t, s.Handler(), http.MethodPost, chopPath+"/project", map[string]any{"yaml": yaml, "dry_run": true, "continuity": "continuous", "chain_clips": 1})
-	if rec.Code != http.StatusOK || strings.Contains(rec.Body.String(), "depends_on") || !strings.Contains(rec.Body.String(), "starts again from its own picture") {
+	var chained songProjectOut
+	_ = json.Unmarshal(rec.Body.Bytes(), &chained)
+	if rec.Code != http.StatusOK || len(chainsAcrossPieces(chained.YAML)) > 0 || !strings.Contains(rec.Body.String(), "starts again from its own picture") {
 		t.Errorf("chain_clips 1: %d %s", rec.Code, rec.Body)
 	}
 	if rec := doJSON(t, s.Handler(), http.MethodPost, chopPath+"/project", map[string]any{"yaml": yaml, "dry_run": true, "continuity": "continuous", "chain_clips": -1}); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "chain_clips") {
@@ -290,7 +314,7 @@ func TestCast_AVideoWithContinuityCastNeedsApprovedReferencesAndStartsShotsFromT
 	if code, keyed, body := project("keyframes"); code != http.StatusOK || !strings.Contains(keyed.YAML, "end_from:") || strings.Contains(keyed.YAML, "depends_on") || !strings.Contains(body, `"ends_on"`) {
 		t.Errorf("continuity keyframes: %d\n%s", code, body)
 	}
-	if _, plain, _ := project("cast"); strings.Contains(plain.YAML, "depends_on") {
+	if _, plain, _ := project("cast"); len(chainsAcrossPieces(plain.YAML)) > 0 {
 		t.Errorf("continuity cast chains nothing:\n%s", plain.YAML)
 	}
 	if _, plain, _ := project("look"); strings.Contains(plain.YAML, "retouch") {

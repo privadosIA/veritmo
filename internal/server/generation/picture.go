@@ -5,6 +5,7 @@ package generation
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"hash/crc32"
 	"os"
@@ -12,7 +13,9 @@ import (
 	"strconv"
 	"time"
 
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/cache"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/platform/sched"
 	"veritmo/internal/project/config"
@@ -66,9 +69,10 @@ func drawWith(ctx context.Context, r runner.CommandRunner, gpus []workspace.GPUS
 		env = append(env, "CUDA_VISIBLE_DEVICES="+strconv.Itoa(best.Index))
 	}
 	scene := config.Scene{ID: "picture", Prompt: prompt, NegativePrompt: negative}
-	if _, err := render.RunVariant(ctx, r, scene, defaults, 0, seed, out, env); err != nil {
+	if _, err := render.RunVariant(ctx, r, scene, defaults, 0, seed, out, env, agegate.Cleared{}); err != nil {
 		return nil, err
 	}
+	agegate.Current().Produced(agegate.Cleared{}, out) // drawn from text
 	return os.ReadFile(out)
 }
 
@@ -156,9 +160,9 @@ func (h *Handler) ideogramRetouch(cat []catalogEntry, m planMachine) (*config.Re
 		var err error
 		switch {
 		case !e.Installed:
-			err = fmt.Errorf("%s is not installed: add it in Models (it asks for the acceptance of its non-commercial licence first)", e.Name)
+			err = reason.Missing(e.Name, "model", "", fmt.Errorf("%s is not installed: add it in Models (it asks for the acceptance of its non-commercial licence first)", e.Name))
 		case !fitsMachine(e, m) && !fitsLowMode(e, m):
-			err = fmt.Errorf("%s does not fit this machine: %s", e.Name, needsText(e))
+			err = errors.New(needsText(e, m))
 		case m.NoIdeogram:
 			err = fmt.Errorf("%s needs the second build of sd (%s): %s", e.Name, render.IdeogramBinary, ideogramBuildHint)
 		case awaitsAcceptance(e):
@@ -351,6 +355,11 @@ func (h *Handler) RedrawPicture(ctx context.Context, reference []byte, instructi
 	cfg := &config.Config{Defaults: config.Defaults{Sampler: "euler", FPS: 30, Resolution: res.Resolution, Steps: 20, Retouch: &res}}
 	// the scene has an id of its own: the picture to edit is fitted where sd reads it (cache/scene_<id>.init.png, as a run of the pipeline does), and removed after
 	id := fmt.Sprintf("redraw-%d-%d", os.Getpid(), time.Now().UnixNano())
+	// The reference may be a picture of the person: it is looked at before it is redrawn.
+	cleared, err := agegate.Current().Files(ctx, in)
+	if err != nil {
+		return nil, err
+	}
 	view, scene := cfg.RetouchView(config.Scene{ID: id, Speed: 1, Prompt: instruction, Retouch: in})
 	w, hgt, err := render.ParseResolution(view.Defaults.Resolution)
 	if err != nil {
@@ -369,11 +378,11 @@ func (h *Handler) RedrawPicture(ctx context.Context, reference []byte, instructi
 		return nil, fmt.Errorf("cannot fit the reference picture: %w", err)
 	}
 	gpus, _ := h.ws.QueryGPUs()
-	return redrawWith(ctx, h.host.Runner(), gpus, scene, view.Defaults, seed)
+	return redrawWith(ctx, h.host.Runner(), gpus, scene, view.Defaults, seed, cleared)
 }
 
 // redrawWith runs the scene (a retouch view) once on the card with most free memory and gives the PNG.
-func redrawWith(ctx context.Context, r runner.CommandRunner, gpus []workspace.GPUStatus, scene config.Scene, defaults config.Defaults, seed int64) ([]byte, error) {
+func redrawWith(ctx context.Context, r runner.CommandRunner, gpus []workspace.GPUStatus, scene config.Scene, defaults config.Defaults, seed int64, cleared agegate.Cleared) ([]byte, error) {
 	dir, err := os.MkdirTemp("", "vt-redraw-out-")
 	if err != nil {
 		return nil, err
@@ -390,8 +399,9 @@ func redrawWith(ctx context.Context, r runner.CommandRunner, gpus []workspace.GP
 		}
 		env = append(env, "CUDA_VISIBLE_DEVICES="+strconv.Itoa(best.Index))
 	}
-	if _, err := render.RunVariant(ctx, r, scene, defaults, 0, seed, out, env); err != nil {
+	if _, err := render.RunVariant(ctx, r, scene, defaults, 0, seed, out, env, cleared); err != nil {
 		return nil, err
 	}
+	agegate.Current().Produced(cleared, out, render.Inputs(scene)...)
 	return os.ReadFile(out)
 }

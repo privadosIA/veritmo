@@ -20,6 +20,7 @@ import (
 
 	"veritmo/internal/music/hyperframes"
 	"veritmo/internal/music/musicmotion"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/video/assemble"
 	"veritmo/internal/video/motion"
@@ -89,7 +90,7 @@ func (h *Handler) itemPicture(ctx context.Context, info *pieceInfo, spec musicmo
 	}
 	clip, err := h.clips.get(ctx, path, fi)
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the clip %q: %w", it.Clip, err)
+		return nil, reason.Unreadable(it.Clip, fmt.Errorf("cannot read the clip %q: %w", it.Clip, err))
 	}
 	at, err := it.ClipTime(t, musicmotion.TrackBuildSeconds(spec.Script.Video, i), clip.Seconds)
 	if err != nil {
@@ -101,7 +102,7 @@ func (h *Handler) itemPicture(ctx context.Context, info *pieceInfo, spec musicmo
 	}
 	src, err := png.Decode(bytes.NewReader(raw))
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the picture of the clip: %w", err)
+		return nil, reason.Unreadable(it.Clip, fmt.Errorf("cannot read the picture of the clip: %w", err))
 	}
 	out := image.NewNRGBA(image.Rect(0, 0, info.Width, info.Height))
 	draw.Draw(out, out.Bounds(), src, src.Bounds().Min, draw.Src)

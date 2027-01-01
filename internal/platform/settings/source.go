@@ -180,7 +180,7 @@ func saveBootstrap(db Database, name string) error {
 func ReadSettingsFile() (File, error) { return fileSource{}.Load() }
 
 // cleanedFile is what settings.json holds after cleaning: the bootstrap fields and every key this build does not know as a setting (a file written by
-// the other edition may hold one; it is not this build's to destroy).
+// another build may hold one; it is not this build's to destroy).
 func cleanedFile() ([]byte, error) {
 	b, err := loadBootstrap()
 	if err != nil {

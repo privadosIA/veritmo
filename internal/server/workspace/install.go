@@ -151,7 +151,7 @@ func startManagePage(ctx context.Context, dir string) (string, error) {
 	// server runs in a job object that ends what is in it when the server ends, so the page asks to start outside it; if the system does not allow that, it
 	// starts as before.
 	start := func(apart bool) (*exec.Cmd, io.ReadCloser, error) {
-		cmd := exec.Command(exe, "setup", "--no-browser", "--dir", dir)
+		cmd := exec.Command(exe, "setup", "--no-browser", "--show-key", "--dir", dir)
 		out, err := cmd.StdoutPipe()
 		if err != nil {
 			return nil, nil, err

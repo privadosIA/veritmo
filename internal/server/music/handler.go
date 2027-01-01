@@ -16,6 +16,7 @@ import (
 	"veritmo/internal/music/heartmula"
 	"veritmo/internal/music/kit"
 	"veritmo/internal/music/musicmotion"
+	"veritmo/internal/music/musicmotion/gestures"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/platform/sched"
@@ -116,8 +117,16 @@ type Handler struct {
 
 	proposals proposalJobs
 	sceneJobs sceneJobs
-	drafts    draftState
-	learnings learningState
+	planning  planningState
+	films     filmJobs
+	gestures  gestureJobs
+	previews  gesturePreviews
+	// gestureEngine says what engine writes movements and what of it is missing (nil: kimodo.cpp as this machine has it), and gesturePicture draws
+	// the picture of the page of a movement (nil: in the browser). Test seams.
+	gestureEngine  func() (gestures.Engine, []string)
+	gesturePicture func(ctx context.Context, page motion.Page, out string) error
+	drafts         draftState
+	learnings      learningState
 	// castPicture draws a picture of a prompt for the reference of a cast member and retouchDefaults gives the editing model of a project with continuity cast
 	// (nil: the image models of this machine, through the generation family). Test seams.
 	castPicture     func(ctx context.Context, prompt, negative string, seed int64, model string) ([]byte, string, error)
@@ -144,7 +153,7 @@ type Handler struct {
 
 // New makes the handler of the family on top of the host.
 func New(host Host) *Handler {
-	h := &Handler{host: host, ws: host.Workspace(), models: host.Models(), gen: host.Generation(), assistant: host.Assistant(), whisperDir: defaultWhisperDir, demucsDir: defaultDemucsDir}
+	h := &Handler{previews: gesturePreviews{turn: make(chan struct{}, 1)}, host: host, ws: host.Workspace(), models: host.Models(), gen: host.Generation(), assistant: host.Assistant(), whisperDir: defaultWhisperDir, demucsDir: defaultDemucsDir}
 	h.ws.OnStorageChanged(h.pieceStorageChanged)
 	h.ws.OnRunChanged(h.pieceRunChanged)
 	h.MarkInterrupted()
@@ -171,6 +180,19 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("POST /api/hyperframes/blocks/{name}/render", h.handleHFBlockRender)
 	handle("GET /api/hyperframes/clips/{file}", h.handleHFClip)
 	handle("GET /api/music-motion/catalog", h.handleMusicMotionCatalog)
+	// the movements written by the person
+	handle("POST /api/music-motion/gestures", h.handleGesturePost)
+	handle("GET /api/music-motion/gestures", h.handleGestureList)
+	handle("GET /api/music-motion/gestures/jobs/{id}", h.handleGestureJob)
+	handle("DELETE /api/music-motion/gestures/jobs/{id}", h.handleGestureJobDelete)
+	handle("GET /api/music-motion/gestures/jobs/{id}/attempts/{n}/preview", h.handleGesturePreview)
+	handle("POST /api/music-motion/gestures/jobs/{id}/attempts/{n}/keep", h.handleGestureKeep)
+	handle("GET /api/music-motion/gestures/kept/{id}", h.handleGestureGet)
+	handle("PATCH /api/music-motion/gestures/kept/{id}", h.handleGesturePatch)
+	handle("DELETE /api/music-motion/gestures/kept/{id}", h.handleGestureDelete)
+	handle("GET /api/music-motion/gestures/kept/{id}/export", h.handleGestureExport)
+	handle("GET /api/music-motion/gestures/kept/{id}/preview", h.handleKeptPreview)
+	handle("POST /api/music-motion/gestures/import", h.handleGestureImport)
 	handle("POST /api/assist/plan", h.handleAssistPlan)
 	handle("POST /api/assist/dataset", h.handleAssistDataset)
 	handle("POST /api/assist/shot-prompt", h.handleAssistShotPrompt)
@@ -180,28 +202,42 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("GET /api/music-motion/parts/{name}", h.handleMusicMotionPartGet)
 	handle("PUT /api/music-motion/parts/{name}", h.handleMusicMotionPartPut)
 	handle("DELETE /api/music-motion/parts/{name}", h.handleMusicMotionPartDelete)
+	handle("GET /api/music-motion/looks/{name}/still", h.handleLookStill)
+	handle("GET /api/music-motion/looks/{name}/gestures/{gesture}/preview", h.handleHousePreview)
+	handle("PUT /api/music-motion/pieces/{id}/look", h.handleMusicMotionSetLook)
+	handle("GET /api/music-motion/looks/{name}", h.handleLook)
+	handle("POST /api/music-motion/pieces/{id}/film", h.handleFilmPost)
+	handle("DELETE /api/music-motion/pieces/{id}/film", h.handleFilmDelete)
+	handle("POST /api/music-motion/pieces/{id}/editable-copy", h.handleFilmCopy)
+	handle("GET /api/music-motion/pieces/{id}/excerpts", h.handleFilmExcerpts)
+	handle("POST /api/music-motion/pieces/{id}/version", h.handleFilmVersion)
+	handle("GET /api/music-motion/pieces/{id}/film-plan", h.handleFilmPlanGet)
+	handle("PUT /api/music-motion/pieces/{id}/film-plan", h.handleFilmPlanPut)
+	handle("POST /api/music-motion/pieces/{id}/film-plan", h.handleFilmPlanPost)
+	handle("POST /api/music-motion/pieces/{id}/film-plan/preview", h.handleFilmPlanPreview)
+	handle("POST /api/music-motion/pieces/{id}/film-plan/scenes/{n}/suggest", h.handleFilmSuggest)
 	handle("POST /api/music-motion/pieces", h.handleMusicMotionCreate)
 	handle("GET /api/music-motion/pieces", h.handleMusicMotionList)
 	handle("GET /api/music-motion/pieces/counts", h.handleMusicMotionCounts)
 	handle("GET /api/music-motion/pieces/{id}", h.handleMusicMotionGet)
 	handle("PUT /api/music-motion/pieces/{id}/design", h.handleMusicMotionSetDesign)
-	handle("PUT /api/music-motion/pieces/{id}/script", h.handleMusicMotionSetScript)
-	handle("POST /api/music-motion/pieces/{id}/script/{piece}/blender", h.handlePieceBlenderWrite)
+	handle("PUT /api/music-motion/pieces/{id}/script", h.notForFilms(h.handleMusicMotionSetScript))
+	handle("POST /api/music-motion/pieces/{id}/script/{piece}/blender", h.notForFilms(h.handlePieceBlenderWrite))
 	handle("POST /api/music-motion/pieces/{id}/script/{piece}/blender/frame", h.handlePieceBlenderFrame)
 	handle("GET /api/music-motion/pieces/{id}/models", h.handlePieceModelsList)
-	handle("POST /api/music-motion/pieces/{id}/models", h.handlePieceModelAdd)
+	handle("POST /api/music-motion/pieces/{id}/models", h.notForFilms(h.handlePieceModelAdd))
 	handle("PUT /api/music-motion/pieces/{id}/models/{name}", h.handlePieceModelPut)
 	handle("DELETE /api/music-motion/pieces/{id}/models/{name}", h.handlePieceModelDelete)
 	handle("GET /api/music-motion/pieces/{id}/backgrounds", h.handlePieceBackgroundsList)
-	handle("POST /api/music-motion/pieces/{id}/backgrounds", h.handlePieceBackgroundAdd)
+	handle("POST /api/music-motion/pieces/{id}/backgrounds", h.notForFilms(h.handlePieceBackgroundAdd))
 	handle("PUT /api/music-motion/pieces/{id}/backgrounds/{name}", h.handlePieceBackgroundPut)
 	handle("DELETE /api/music-motion/pieces/{id}/backgrounds/{name}", h.handlePieceBackgroundDelete)
 	handle("GET /api/music-motion/pieces/{id}/backgrounds/{name}/file", h.handlePieceBackgroundFile)
 	handle("GET /api/music-motion/pieces/{id}/backgrounds/{name}/frame", h.handlePieceBackgroundFrame)
 	handle("GET /api/music-motion/pieces/{id}/backgrounds/{name}/thumbs", h.handlePieceBackgroundThumbs)
-	handle("POST /api/music-motion/pieces/{id}/video/split", h.handleVideoSplit)
-	handle("POST /api/music-motion/pieces/{id}/video/join", h.handleVideoJoin)
-	handle("POST /api/music-motion/pieces/{id}/video/from-project", h.handleVideoFromProject)
+	handle("POST /api/music-motion/pieces/{id}/video/split", h.notForFilms(h.handleVideoSplit))
+	handle("POST /api/music-motion/pieces/{id}/video/join", h.notForFilms(h.handleVideoJoin))
+	handle("POST /api/music-motion/pieces/{id}/video/from-project", h.notForFilms(h.handleVideoFromProject))
 	handle("POST /api/music-motion/pieces/{id}/preview", h.handleMusicMotionPreview)
 	handle("GET /api/music-motion/pieces/{id}/frame", h.handleMusicMotionFrame)
 	handle("GET /api/music-motion/library/characters", h.handleLibraryCharacters)
@@ -214,11 +250,11 @@ func (h *Handler) Register(handle api.HandleFunc) {
 	handle("DELETE /api/music-motion/library/backgrounds/{name}", h.libraryDelete(backgroundKind()))
 	handle("GET /api/music-motion/library/characters/{name}", h.handleLibraryCharacter)
 	handle("GET /api/music-motion/library/backgrounds/{name}", h.handleLibraryBackground)
-	handle("POST /api/music-motion/pieces/{id}/propose", h.handleMusicMotionPropose)
-	handle("POST /api/music-motion/pieces/{id}/review", h.handlePieceReview)
-	handle("POST /api/music-motion/pieces/{id}/scenes", h.handleScenesStart)
-	handle("DELETE /api/music-motion/pieces/{id}/scenes", h.handleScenesCancel)
-	handle("POST /api/music-motion/pieces/{id}/scenes/approve", h.handleScenesApprove)
+	handle("POST /api/music-motion/pieces/{id}/propose", h.notForFilms(h.handleMusicMotionPropose))
+	handle("POST /api/music-motion/pieces/{id}/review", h.notForFilms(h.handlePieceReview))
+	handle("POST /api/music-motion/pieces/{id}/scenes", h.notForFilms(h.handleScenesStart))
+	handle("DELETE /api/music-motion/pieces/{id}/scenes", h.notForFilms(h.handleScenesCancel))
+	handle("POST /api/music-motion/pieces/{id}/scenes/approve", h.notForFilms(h.handleScenesApprove))
 	handle("POST /api/music-motion/pieces/{id}/render", h.handleMusicMotionRender)
 	handle("POST /api/music-motion/pieces/{id}/transcribe", h.handleMusicMotionTranscribe)
 	handle("PATCH /api/music-motion/pieces/{id}/words", h.handleMusicMotionWords)

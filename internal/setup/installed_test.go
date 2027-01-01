@@ -56,8 +56,8 @@ func TestInspectGroupsWhatIsInstalledAndNeverListsWhatWasThereBefore(t *testing.
 	for _, d := range data.Items {
 		paths = append(paths, d.Path)
 	}
-	if len(data.Items) != 2 {
-		t.Errorf("the data is the person's: their own model and their project: %v", paths)
+	if len(data.Items) != 1 || paths[0] != "projects" {
+		t.Errorf("the data is the person's project: a model nobody recorded is not data, it stays and is listed apart: %v", paths)
 	}
 	if in.TotalBytes != progs.SizeBytes+models.SizeBytes+data.SizeBytes {
 		t.Errorf("total: %d", in.TotalBytes)
@@ -92,7 +92,7 @@ func TestKeepProgramsPlansOnlyTheModelsAndDoesNotStopTheServer(t *testing.T) {
 	if len(p.Items) != 1 || p.Items[0] != "model/sd-1-5/" || p.StopsServer || p.Everything || p.DataDeleted {
 		t.Errorf("%+v", p)
 	}
-	if len(p.Data) != 2 {
+	if len(p.Data) != 1 {
 		t.Errorf("the data is listed so the screen can say it stays: %+v", p.Data)
 	}
 	if !exists(dir, "models/sd15.safetensors") {

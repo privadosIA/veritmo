@@ -2,8 +2,7 @@
 
 package usage
 
-// compression_public.go: the public build has no compressor, so it keeps no compression, has no table for them and its report has no block about them
-// (the private twin is compression_private.go).
+// compression_public.go: this build has no compressor, so it keeps no compression, has no table for them and its report has no block about them.
 
 import (
 	"gorm.io/gorm"

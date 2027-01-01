@@ -1,7 +1,7 @@
 # release-bundle Specification
 
 ## Purpose
-TBD - created by archiving change add-setup-wizard. Update Purpose after archive.
+The dashboard that ships inside a release. Each archive carries `dashboard-full` only, built from a recorded commit, and the server serves it by default.
 
 ## Requirements
 
@@ -15,7 +15,7 @@ Every Veritmo release archive SHALL contain `web/dashboard-full/`, built from `d
 
 ### Requirement: The server serves the bundled dashboard by default
 
-When neither `--web-dir` nor `VERITMO_WEB_DIR` is set and `web/dashboard-full` exists next to the binary, the server SHALL serve it at the root. `--web-dir` SHALL keep overriding it.
+When neither `--web-dir` nor `VERITMO_WEB_DIR` is set, `--no-web` is not given and `web/dashboard-full` exists next to the binary, the server SHALL serve it at the root. `--web-dir` SHALL keep overriding it, and `--no-web` (an install of the server only) SHALL leave the bundled one out.
 
 #### Scenario: Default front end
 - **WHEN** the server starts from an unpacked release without `--web-dir`

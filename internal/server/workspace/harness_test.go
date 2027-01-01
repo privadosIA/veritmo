@@ -180,7 +180,7 @@ func catalogForTest(t testing.TB) []modelcat.Entry {
 	t.Helper()
 	var all []modelcat.Entry
 	_, here, _, _ := runtime.Caller(0)
-	for _, name := range []string{"catalog.json", "catalog_private.json"} { // the second exists only in the private edition
+	for _, name := range []string{"catalog.json", "catalog_private.json"} { // a tree may not carry the second
 		raw, err := os.ReadFile(filepath.Join(filepath.Dir(here), "..", name)) // the tests chdir into a temp root
 		if os.IsNotExist(err) {
 			continue

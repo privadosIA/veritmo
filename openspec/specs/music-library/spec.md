@@ -1,17 +1,17 @@
 # music-library Specification
 
 ## Purpose
-TBD - created by archiving change add-song-library. Update Purpose after archive.
+Gathers the songs of every music project into one library kept in the database, with stars and playlists. It covers listing, searching and rating through the API and the dashboard, rescanning, and cleanup when songs or projects are deleted.
 
 ## Requirements
 
 ### Requirement: The library lists the songs of every music project
 
-`GET /api/library` SHALL list the songs of the manifests of all music projects whose audio file is still on disk, most recent first, each identified by `project/track/seed`, together with the stored ratings and playlists. Projects that are not music projects or have no manifest SHALL contribute nothing.
+`GET /api/library` SHALL list the songs that the manifests of all music projects export, as kept in the database (those whose track is still in the project and whose audio file was there when they were last read), most recent first, each identified by `project/track/seed`, together with the stored ratings and playlists. Projects that are not music projects or have no manifest SHALL contribute nothing.
 
 #### Scenario: Songs across projects
 - **WHEN** two music projects have exported songs and a video project exists
-- **THEN** the list holds the songs of the two music projects only, without those whose file was deleted
+- **THEN** the list holds the songs of the two music projects only, without those whose file was deleted before their last run or rescan
 
 ### Requirement: Stars and playlists are stored beside the projects
 
@@ -35,7 +35,7 @@ The dashboard SHALL offer a Library screen with a search over title, project, tr
 
 ### Requirement: Each song says who made it
 
-Each song of `GET /api/library` SHALL carry `client` (the client of its project: its `scenes.yaml`, else `embedded`). The request SHALL accept `managed=include` (any other value is a `400`) and `client=a,b` (only songs of those clients); without them the list is what it was.
+Each song of `GET /api/library` SHALL carry `client` (the client of its project: its `scenes.yaml`, else `embedded`). The request SHALL accept `managed=include` or `managed=all` (any other value is a `400`) and `client=a,b` (only songs of those clients); without them the list is what it was.
 
 #### Scenario: Filtered by client
 - **WHEN** `GET /api/library?client=music-studio` and songs of two clients exist
@@ -43,7 +43,7 @@ Each song of `GET /api/library` SHALL carry `client` (the client of its project:
 
 ### Requirement: The songs are kept in the database
 
-The server SHALL keep each exported song as a row of the database, identified by its key (`project|track|seed`), with what the listing says about it and the duration of its audio. The rows of a project SHALL be written when a run of the project ends, from what the run exported: a new song is added, a song the run wrote again is updated, a song that is no longer exported is removed. The audio, the cover and the manifest of the run SHALL stay files. `GET /api/library` SHALL answer the same body as before from the database, without reading any folder and without measuring any audio. The songs that exist SHALL be imported when the server starts (see `data-store`). `POST /api/library/rescan` SHALL read what every project exports again and answer how many songs it added, updated and removed.
+The server SHALL keep each exported song as a row of the database, identified by its key (`project/track/seed`), with what the listing says about it and the duration of its audio. The rows of a project SHALL be written when a run of the project ends, from what the run exported, and when its songs change in another way (its definition saved, a song deleted, a take kept, a part made): a new song is added, a song the run wrote again is updated, a song that is no longer exported is removed. The audio, the cover and the manifest of the run SHALL stay files. `GET /api/library` SHALL answer the same body as before from the database, without reading any folder and without measuring any audio. The songs that exist SHALL be imported when the server starts (see `data-store`). `POST /api/library/rescan` SHALL read what every project exports again and answer how many songs it added, updated and removed.
 
 #### Scenario: After a run
 
@@ -78,6 +78,14 @@ The server SHALL keep each exported song as a row of the database, identified by
 
 - **WHEN** `{stars: 5}` is put on a song
 - **THEN** the song has 5 stars and no other rating changed
+
+### Requirement: A separated part says of which song it is
+
+A song of the library that is a separated part of another SHALL say so (`part_of`, the track of the song, and `stem`, which part), wherever a song is answered, without the project having to be indexed again. The list SHALL be able to leave the parts out (`parts=false`), with its pages and its total counted without them; without that filter it SHALL list everything.
+
+#### Scenario: The parts left out
+- **WHEN** a client lists the songs with `parts=false`
+- **THEN** no separated part is in the answer, and the total counts songs only
 
 ### Requirement: The playlists are managed one by one
 

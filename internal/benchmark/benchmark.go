@@ -1,6 +1,6 @@
 // Package benchmark measures what an install does on its machine: a few small tests with inputs made on the spot (no downloads), each with its time, the
 // peak memory of the program that did the work and the backend it used. It is opt-in: nothing here runs unless the person asked for it (see
-// openspec/changes/add-install-benchmark), and nothing is sent anywhere: the result is a file and a table.
+// openspec/specs/install-benchmark), and nothing is sent anywhere: the result is a file and a table.
 package benchmark
 
 import (

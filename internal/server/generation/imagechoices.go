@@ -5,7 +5,9 @@ package generation
 
 import (
 	"fmt"
+	"veritmo/internal/capability"
 
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/project/config"
 )
 
@@ -25,6 +27,8 @@ type ImageChoice struct {
 	// Fits says whether the model runs on this machine as it is (the card's memory and the RAM); Reason says why not.
 	Fits   bool   `json:"fits"`
 	Reason string `json:"reason,omitempty"`
+	// Fit is the same said in full: the status and every reason, in both languages, as GET /api/assets/catalog says it for this `id`.
+	Fit *capability.Fit `json:"fit,omitempty"`
 	// VRAMMB and MinRAMGB are what it needs; SizeBytes what its files weigh on the disk.
 	VRAMMB    int   `json:"vram_mb,omitempty"`
 	MinRAMGB  int   `json:"min_ram_gb,omitempty"`
@@ -80,10 +84,13 @@ func (h *Handler) ImageChoices(cfg *config.Config) []ImageChoice {
 		c := ImageChoice{ID: e.ID, Name: e.Name, Description: e.Description, Styles: e.Styles, Value: modelValue(e), Fits: fitsMachine(e, m),
 			VRAMMB: e.VRAMMB, MinRAMGB: e.MinRAMGB, SizeBytes: e.SizeBytes, Quality: e.Quality,
 			Commercial: e.Commercial, License: e.License, CommercialNote: e.CommercialNote, NoAdult: e.NoAdult, Adult: e.Adult}
+		if f := h.models.FitHere(e); true {
+			c.Fit = &f
+		}
 		c.Current = current != "" && c.Value == current
 		c.Default = best != nil && best.ID == e.ID
 		if !c.Fits {
-			c.Reason = needsText(e)
+			c.Reason = needsText(e, m)
 		}
 		c.Steps = cfg.Defaults.Steps
 		if e.Preset != nil && e.Preset.Steps > 0 {
@@ -112,11 +119,11 @@ func (h *Handler) imageChoiceByID(id string) (catalogEntry, error) {
 		case e.Kind != "model" || e.Edit:
 			return catalogEntry{}, fmt.Errorf("image_model %q is not a model that draws pictures: the ids are the image_models of the answer", id)
 		case !e.Installed:
-			return catalogEntry{}, fmt.Errorf("image_model %q is not installed on this server", id)
+			return catalogEntry{}, reason.Missing(id, "model", "", fmt.Errorf("image_model %q is not installed on this server", id))
 		case awaitsAcceptance(e):
 			return catalogEntry{}, fmt.Errorf("image_model %q has a licence that has not been accepted yet", id)
 		case !fitsMachine(e, m):
-			return catalogEntry{}, fmt.Errorf("image_model %q: %s", id, needsText(e))
+			return catalogEntry{}, fmt.Errorf("image_model %q: %s", id, needsText(e, m))
 		}
 		return e, nil
 	}

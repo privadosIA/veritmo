@@ -13,6 +13,7 @@ import (
 	"veritmo/internal/music/musicmotion"
 	"veritmo/internal/music/songmap"
 	"veritmo/internal/platform/probe"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/platform/runner"
 )
 
@@ -29,7 +30,7 @@ func extractOwnVideoAudio(ctx context.Context, r runner.CommandRunner, sourcesDi
 	case errors.Is(err, probe.ErrNoAudio):
 		return "", ErrOwnVideoNoSound
 	case err != nil:
-		return "", fmt.Errorf("cannot read the video: %w", err)
+		return "", reason.Unreadable(clip, fmt.Errorf("cannot read the video: %w", err))
 	}
 	base := strings.TrimSuffix(clip, filepath.Ext(clip))
 	name := base + ".wav"

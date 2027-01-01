@@ -393,7 +393,7 @@ tracks:
 
 And a GPU with about 10,5 GB free: the orchestrator picks the one with the most free memory (or the one you indicate with `--gpu`) and, if none reaches it, the run fails saying how much each one has. **You start the service yourself** from the **Environment** screen, "Music services" panel (`vt-heartmula`, it listens only on `127.0.0.1`), with the **Start** button and the card you prefer, and it stays up between songs until you stop it with **Stop**: neither a run nor shutting down the server stops it. If you launch a run from the application with the service stopped, it is rejected immediately (422 `engine_not_running`) and the studio warns, with the link to Environment, and disables the create button. With the command line without a server (`veritmo escenas.yaml`) the behaviour is as always: it starts the service at the beginning of the run and stops it at the end, whether it fails or is cancelled, unless it was already up. Inside, it frees the GPU after each song.
 
-**On another machine.** If the computer does not have enough GPU, run the service on another one (build it there with `scripts/get-services.sh`) and enter its address (and the key, if you protected it with `HEARTMULA_TOKEN`) in **Settings › HeartMuLa music generator**, with "Test" to check it. An address that is not this machine is "external": the lyrics and tags of your songs **are sent there**, and to save it you have to tick that you agree to send them to that address (you are asked once per address). With a saved address that one is always used and the local service is not started; if that address does not respond, the option disappears from the project (the reason is shown in Settings).
+**On another machine.** If the computer does not have enough GPU, run the service on another one (build it there with `scripts/get-services.sh`; start it with `HEARTMULA_HOST=0.0.0.0` and a key in `HEARTMULA_TOKEN`: it listens on its own machine only unless told, and without a key it does not start on another address) and enter its address and the key in **Settings › HeartMuLa music generator**, with "Test" to check it. An address that is not this machine is "external": the lyrics and tags of your songs **are sent there**, and to save it you have to tick that you agree to send them to that address (you are asked once per address). With a saved address that one is always used and the local service is not started; if that address does not respond, the option disappears from the project (the reason is shown in Settings).
 
 **In the studio.** The "Engine and run" panel shows the **Generator** selector (ACE-Step or HeartMuLa) only when one is available; if something local is missing (the service or the weights) a warning appears with where to install it, and if the problem is that the external address does not respond nothing is shown. When HeartMuLa is chosen, the controls for the language model, quality, engine and steps disappear, and each track swaps the reference, key, time signature and bpm for the **Tags** field (with a button that proposes them from the style). A track that already had a reference keeps showing that selector, with a warning, so that you can remove it.
 
@@ -438,7 +438,7 @@ tracks:
 2. The weights (about 9,5 GB: the model, its decoder, two MuQ models and a text encoder) in `models/music/diffrhythm2/`, from the panel (**Models**, **Music** tab).
 3. A GPU with about 8 GB free.
 
-**On another machine.** As with HeartMuLa: run the service on another computer (build it there with `scripts/get-services.sh`) and enter its address (and the key, if you protected it with `DIFFRHYTHM2_TOKEN`) in **Settings › DiffRhythm2 music generator**, with "Test". An address that is not this machine is "external": the lyrics and style of your songs **are sent there**, and to save it you have to agree to that. With a saved address the local service is not started.
+**On another machine.** As with HeartMuLa: run the service on another computer (build it there with `scripts/get-services.sh`; start it with `DIFFRHYTHM2_HOST=0.0.0.0` and a key in `DIFFRHYTHM2_TOKEN`) and enter its address and the key in **Settings › DiffRhythm2 music generator**, with "Test". An address that is not this machine is "external": the lyrics and style of your songs **are sent there**, and to save it you have to agree to that. With a saved address the local service is not started.
 
 **In the studio.** The **Generator** selector offers DiffRhythm2 when it is available (if something local is missing, a warning says where to install it). When it is chosen a warning appears with the above, and the non-English language, the instrumental switch, the voice, the tasks, the reference, the bpm, the key, the time signature, "Extend", "Repaint this part" and "Separate into instruments" disappear (a line in the results explains that ACE-Step does that); what it can use remains: each song's waveform, the variants, the favourites, the mixes with their normalisation, the music video and the library. Tracks you already had that this generator cannot do (in Spanish, instrumental, with tasks) **are not touched**: the studio lists them so that you can decide.
 
@@ -1166,6 +1166,28 @@ You then review the words and the design with the usual routes and render with `
 - The recipe of the result names the video (`own_video`: title, SHA-256 and length), never carries it, and opening the file elsewhere lists it as a source to bring
   (see [the recipe](RECIPES.md#a-song-you-brought)).
 - A refused request writes nothing; when a step fails, the WAV, the track, the files of its run and the piece are removed and the answer says which step failed.
+
+## Films in a look
+
+A piece can be a **film in a look** instead of a script of parts: a scene for each sung line, drawn in code, with a figure as its protagonist. There are three looks: `miniature` (a small solid world), `diagram` (line drawings) and `comic` (the same drawing inked as a comic). Create the piece with `look` and ask for `POST /api/music-motion/pieces/{id}/film`. See [MUSIC_MODE_MOTION.md](MUSIC_MODE_MOTION.md#films-a-look-instead-of-parts).
+
+### Vertical films, versions and excerpts
+
+A film can be **vertical**, for a phone: create the piece with `look` and `resolution` 1080x1920 (or 720x1280). The line goes over the drawing, in the strip the apps do not cover, and the large word is always behind the figure.
+
+And from a film that is planned another is made, **without asking the model nor listening to the song again**, with what you changed by hand:
+
+- `POST /api/music-motion/pieces/{id}/version` with `{"format": "vertical"}` (or `"horizontal"`) makes it whole in the other format.
+- With `from` and `to` (seconds of the song) it makes an **excerpt** of 15 to 60 seconds. It never cuts a word: what you ask is moved at most 1.5 s to the start of a line, its end or, where nobody sings, a bar, and the answer says where it was left.
+- `GET /api/music-motion/pieces/{id}/excerpts?seconds=30` proposes up to three: the chorus, what is sung again, the loudest stretch or the beginning.
+
+The new one is a piece of its own: changing or deleting one does not change the other.
+
+A piece that is part of a song says which part in `excerpt` (seconds of the whole song), and keeps it when made again in the other format. What happened while the film was made is said in `film.notes`, and in `film.coded_notes` with a code and its data for each thing.
+
+A vertical film takes longer to draw than a wide one, and not the same in every look. Each look of the catalog says how long, for each second of song, in `vertical_seconds_per_second` (drawing) and `vertical_total_seconds_per_second` (the whole film).
+
+When the language of the song was not found well, say it and hear it again: `POST /api/music-motion/pieces/{id}/transcribe` with `{"language": "es"}`, then `POST .../film`. The piece keeps the language. The film is cut again for the new words: scenes that sing the same keep what they had, but times of words moved by hand and words corrected in the lines are lost.
 
 ## Importing songs
 

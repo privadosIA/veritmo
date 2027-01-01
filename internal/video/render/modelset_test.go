@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"veritmo/internal/platform/agegate/gatetest"
 	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
@@ -15,8 +16,8 @@ func renderArgs(t *testing.T, d config.Defaults) []string {
 	t.Helper()
 	fr := runner.NewFakeRunner()
 	scene := config.Scene{ID: "s1", Prompt: "a cat"}
-	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil); err != nil {
-		t.Fatalf("RunVariant() error = %v", err)
+	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil, gatetest.Everything()); err != nil {
+		t.Fatalf("RunVariant(, gatetest.Everything()) error = %v", err)
 	}
 	return fr.Calls()[0].Args
 }
@@ -74,7 +75,7 @@ func TestRunVariant_InitImageAddsTheStartingPictureAndStrength(t *testing.T) {
 	d := config.Defaults{Model: "m.safetensors", Resolution: "512x512", Sampler: "euler", Steps: 10}
 	run := func(scene config.Scene) []string {
 		fr := runner.NewFakeRunner()
-		if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil); err != nil {
+		if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil, gatetest.Everything()); err != nil {
 			t.Fatal(err)
 		}
 		return fr.Calls()[0].Args
@@ -109,7 +110,7 @@ func TestRunVariant_AnEditingSetPassesItsEncodersAndTheReferencePicture(t *testi
 		Resolution: "1024x576", Sampler: "euler", Steps: 20,
 		ModelSet: &config.ModelSet{Edit: true, DiffusionModel: "k.gguf", VAE: "ae.safetensors", ClipL: "c.safetensors", T5XXL: "t.safetensors", CfgScale: &one},
 	}
-	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil); err != nil {
+	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil, gatetest.Everything()); err != nil {
 		t.Fatal(err)
 	}
 	args := fr.Calls()[0].Args
@@ -130,7 +131,7 @@ func TestRunVariant_AnOrdinarySetStillStartsFromThePicture(t *testing.T) {
 	fr := runner.NewFakeRunner()
 	scene := config.Scene{ID: "s1", Prompt: "a cat", InitImage: "foto.png"}
 	d := config.Defaults{Resolution: "1024x576", Sampler: "euler", Steps: 8, ModelSet: &config.ModelSet{DiffusionModel: "d.gguf", LLM: "l.gguf", VAE: "v.safetensors"}}
-	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil); err != nil {
+	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil, gatetest.Everything()); err != nil {
 		t.Fatal(err)
 	}
 	joined := strings.Join(fr.Calls()[0].Args, " ")
@@ -147,7 +148,7 @@ func TestRunVariant_AQwenEditingSetPassesItsLLMAndTheMemoryFlags(t *testing.T) {
 		Resolution: "1024x576", Sampler: "euler", Steps: 20,
 		ModelSet: &config.ModelSet{Edit: true, DiffusionModel: "q.gguf", VAE: "qv.safetensors", LLM: "vl.gguf", LLMVision: "mm.gguf", CfgScale: &cfg},
 	}
-	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil); err != nil {
+	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil, gatetest.Everything()); err != nil {
 		t.Fatal(err)
 	}
 	joined := strings.Join(fr.Calls()[0].Args, " ")
@@ -173,7 +174,7 @@ func TestRunVariant_ARefreshStartsFromTheFrameAndKeepsTheReference(t *testing.T)
 		Resolution: "1024x560", Sampler: "euler", Steps: 20,
 		ModelSet: &config.ModelSet{Edit: true, DiffusionModel: "k.gguf", VAE: "ae.safetensors", ClipL: "c.safetensors", T5XXL: "t.safetensors", CfgScale: &one},
 	}
-	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil); err != nil {
+	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil, gatetest.Everything()); err != nil {
 		t.Fatal(err)
 	}
 	got := strings.Join(fr.Calls()[0].Args, " ")
@@ -185,7 +186,7 @@ func TestRunVariant_ARefreshStartsFromTheFrameAndKeepsTheReference(t *testing.T)
 	// a retouch (no frame) is unchanged: the reference only, no -i and no strength
 	scene.Frame, scene.Strength = "", nil
 	fr = runner.NewFakeRunner()
-	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil); err != nil {
+	if _, err := RunVariant(context.Background(), fr, scene, d, 0, 42, "out.png", nil, gatetest.Everything()); err != nil {
 		t.Fatal(err)
 	}
 	if plain := strings.Join(fr.Calls()[0].Args, " "); strings.Contains(plain, "--strength") || strings.Contains(plain, " -i ") {

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"testing"
+	"veritmo/internal/platform/agegate/gatetest"
 	"veritmo/internal/project/config"
 
 	"veritmo/internal/music/musicmotion"
@@ -41,7 +42,9 @@ func TestMain(m *testing.M) {
 			panic(err)
 		}
 	}
+	releaseGate := gatetest.Install() // the tests here run fake engines; the age check has its own
 	code := m.Run()
+	releaseGate()
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }

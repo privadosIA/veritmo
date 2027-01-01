@@ -232,8 +232,11 @@ func (h *Handler) handleHFBlockThumbnail(w http.ResponseWriter, r *http.Request)
 	_, _ = w.Write(jpg)
 }
 
-// hfDrawError words a failure to draw a block; with the libraries missing it says so first.
+// hfDrawError words a failure to draw a block; with libraries missing it says so, unless the failure already names the ones the block asked for.
 func (h *Handler) hfDrawError(err error) string {
+	if errors.Is(err, hyperframes.ErrLibs) {
+		return err.Error()
+	}
 	libs := h.hfLibs
 	if libs == "" {
 		libs = hyperframes.LibsDir
@@ -249,7 +252,7 @@ func (h *Handler) hfFrame(w http.ResponseWriter, r *http.Request, name, html str
 	if !ok {
 		return
 	}
-	sess, _, err := d.Open(r.Context(), name, html)
+	sess, _, lacked, err := d.Open(r.Context(), name, html)
 	if err != nil {
 		api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, h.hfDrawError(err))
 		return
@@ -258,6 +261,10 @@ func (h *Handler) hfFrame(w http.ResponseWriter, r *http.Request, name, html str
 	png, err := sess.Frame(r.Context(), t)
 	if err != nil {
 		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+		return
+	}
+	if err := lacked(); err != nil {
+		api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, err.Error())
 		return
 	}
 	w.Header().Set("Content-Type", "image/png")
@@ -524,6 +531,10 @@ func (h *Handler) handleHFBlockRender(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.FPS < 1 || body.FPS > hfMaxClipFPS {
 		api.Refuse(w, "fps must be from 1 to %d", hfMaxClipFPS)
+		return
+	}
+	if err := hyperframes.Unusable(b); err != nil {
+		api.Refuse(w, "%v", err)
 		return
 	}
 	d, ok := h.hfDrawer(w)

@@ -151,7 +151,7 @@ func (h *Handler) handleSongOwnVideo(w http.ResponseWriter, r *http.Request) {
 			undo[i]()
 		}
 		if r.Context().Err() == nil {
-			api.WriteError(w, status, api.CodeInternal, fmt.Sprintf("%s: %v", step, err))
+			api.WriteCoded(w, status, api.CodeInternal, fmt.Errorf("%s: %w", step, err))
 		}
 	}
 

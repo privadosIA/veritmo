@@ -58,7 +58,7 @@ func normalizeForRefusal(s string) string {
 // refused is the error for a refusal by the named model.
 func refused(model string) error {
 	if !edition.RefusalAdvice() {
-		// The public edition says which model declined and nothing about getting around it.
+		// It says which model declined and nothing about getting around it.
 		return fmt.Errorf("%w: %s refused to write this text. The refusal comes from the model, not from the application", ErrRefused, model)
 	}
 	return fmt.Errorf("%w: %s refused to write this text. The refusal comes from the model, not from the application: "+

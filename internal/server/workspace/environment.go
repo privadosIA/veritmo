@@ -12,21 +12,28 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
+	"veritmo/internal/capability"
 	"veritmo/internal/server/modelcat"
 
 	"veritmo/internal/music/heartmula"
 	"veritmo/internal/music/hyperframes"
 	"veritmo/internal/platform/edition"
+	"veritmo/internal/platform/runner"
 	"veritmo/internal/platform/sched"
 	"veritmo/internal/platform/settings"
 	"veritmo/internal/project/config"
 	"veritmo/internal/project/quality"
 	"veritmo/internal/server/api"
+	"veritmo/internal/setup"
 	"veritmo/internal/video/motion"
 
+	"veritmo/internal/platform/syslibs"
 	"veritmo/internal/speech/tts"
 )
 
@@ -40,6 +47,27 @@ type BinaryStatus struct {
 	Fix      string `json:"fix,omitempty"`
 	// Devices is what the program renders on, when it has several (Blender: the Cycles devices).
 	Devices []string `json:"devices,omitempty"`
+	// Broken says the program is on the disk (Path) and does not start: that is not "missing", and installing it again does not fix it. Problem is what the system
+	// said, Libs the shared libraries it cannot find (libSM.so.6), Packages the packages of the system that bring them (libsm6) and InstallCommand what to type to
+	// install those, where the package manager is known. Present is false while it is broken.
+	Broken         bool     `json:"broken,omitempty"`
+	Problem        string   `json:"problem,omitempty"`
+	Libs           []string `json:"libs,omitempty"`
+	Packages       []string `json:"packages,omitempty"`
+	InstallCommand string   `json:"install_command,omitempty"`
+	// Setup says which features of the installer page (`veritmo setup`, /setup/) bring it, with the titles the page shows ("3D scenes (Blender)"), or that it
+	// comes with every install. Absent when the page does not install it on this system: the NVIDIA driver, the second build of sd, ffmpeg on Linux. Its
+	// presence is what a screen can use to send the person to the page; `fix` is still what to do without it.
+	Setup *setup.EnvironmentRef `json:"setup,omitempty"`
+}
+
+// MarkBroken records why the program that is on the disk does not start.
+func (b *BinaryStatus) MarkBroken(r syslibs.Report) {
+	b.Present, b.Broken = false, true
+	b.Problem, b.Libs, b.Packages, b.InstallCommand = r.Problem, r.Libs, r.Packages, r.Command
+	if r.Command != "" {
+		b.Fix = "it is there but does not start (" + r.Problem + "): install what it needs with `" + r.Command + "`"
+	}
 }
 
 // AssetEntry is one model, voice or adapter file of the models folder, with its size.
@@ -53,6 +81,13 @@ type AssetEntry struct {
 	LicenceURL string `json:"licence_url,omitempty"`
 	// Speakers lists the speakers of a Piper voice that holds several (omitted for the usual single one).
 	Speakers []tts.Speaker `json:"speakers,omitempty"`
+	// CatalogID is the entry of the catalog the file belongs to (set by GET /api/assets), and Fit what that model does on this machine; a file that belongs to
+	// no entry (a model of the person's own) has no CatalogID and a Fit of status "unknown": nobody knows what it needs, so it is never "ready".
+	CatalogID string          `json:"catalog_id,omitempty"`
+	Fit       *capability.Fit `json:"fit,omitempty"`
+	// PartOf is, in a kind whose files are one package (HeartMuLa, DiffRhythm 2), the entry of the catalog the file is part of when it is not the one that carries
+	// the status: the package says what it does here once, in its first file (CatalogID and Fit), and the others point to it with PartOf and no Fit.
+	PartOf string `json:"part_of,omitempty"`
 }
 
 // GPUStatus is one graphics card with its memory, as the environment report shows it.
@@ -86,6 +121,9 @@ func (h *Handler) dictationStatus() dictationStatus {
 	if _, err := h.host.LookPath("whisper-cli"); err != nil {
 		return dictationStatus{Reason: "whisper-cli is not installed: run `bash scripts/get-whisper.sh`"}
 	}
+	if _, problem := h.binaryVersion(binarySpec{name: "whisper-cli", versionArgs: []string{"--help"}}); problem != "" {
+		return dictationStatus{Reason: "whisper-cli does not start (" + problem + "): run `bash scripts/get-whisper.sh`"}
+	}
 	if _, err := h.host.LookPath("ffmpeg"); err != nil {
 		return dictationStatus{Reason: "ffmpeg is not installed: it is needed to read the recording"}
 	}
@@ -95,7 +133,7 @@ func (h *Handler) dictationStatus() dictationStatus {
 // EnvironmentReport is the answer of GET /api/environment: the edition, the content mode, the programs, the cards and the models, voices and
 // adapters installed on this machine.
 type EnvironmentReport struct {
-	// Edition is "private" or "public": fixed when the program is built (see internal/platform/edition).
+	// Edition says which build of the program answers: fixed when the program is built (see internal/platform/edition).
 	Edition string `json:"edition"`
 	// ContentMode is which projects this server shows: "censored" or "strict" (see core_contentmode.go).
 	ContentMode string `json:"content_mode"`
@@ -123,6 +161,9 @@ type EnvironmentReport struct {
 	// Separation lists the weights of the voice separator of models/demucs (demucs.cpp, which gives the words of a song
 	// their times): empty when it is not installed, which only makes the timing less exact.
 	Separation []AssetEntry `json:"separation"`
+	// Gestures lists the motion model and the text encoder (with its tokenizer) of models/gestures (kimodo.cpp, which makes the movements written for
+	// the figure): empty when they are not installed, and then movements cannot be written.
+	Gestures []AssetEntry `json:"gestures"`
 	// Install says whether this server runs in a folder installed by `veritmo setup`, and how to open the page that manages it.
 	Install InstallReport `json:"install"`
 	// Dictation says whether a spoken request can be transcribed here (Whisper, its model and ffmpeg).
@@ -181,7 +222,7 @@ var binarySpecs = []binarySpec{
 	{"piper", true, []string{"--version"}, "bash scripts/get-piper.sh"},
 	{"sd", true, []string{"--version"}, "bash scripts/build-sd.sh"},
 	// Only needed to draw with Ideogram 4.6: a second build of sd, because the first is pinned to the release LTX 2.3 needs.
-	{"sd-ideogram", false, []string{"--version"}, "SD_VARIANT=ideogram bash scripts/build-sd.sh"},
+	{"sd-ideogram", false, []string{"--version"}, "SD_VARIANT=ideogram bash scripts/build-sd.sh (it is built on this machine, from the \"-build\" download or the repository: the installer page does not download it)"},
 	{"ffmpeg", true, []string{"-version"}, "install ffmpeg with your system package manager"},
 	{"ffprobe", true, []string{"-version"}, "install ffmpeg (ffprobe ships with it) with your system package manager"},
 	// The music engine is optional: video and images projects do not need it.
@@ -197,13 +238,18 @@ var binarySpecs = []binarySpec{
 	// Only needed to time the words of a song from its separated voice (its weights go to models/demucs). With no
 	// arguments it prints its usage and exits with an error, so its version is reported as unknown.
 	{"demucs", false, nil, "bash scripts/get-demucs.sh --build"},
+	// Only needed to write movements for the figure (their models go to models/gestures): the build also makes kmd-encode and kimodo-embedded, for a
+	// card where the text encoder does not fit. With no arguments it prints its usage and exits with an error.
+	{"kmd-generate", false, nil, "bash scripts/build-kimodo.sh"},
 	{"nvidia-smi", false, []string{"--version"}, "install the NVIDIA driver (optional: only the --gpu VRAM check uses it)"},
 }
 
 // GET /api/environment?lora_dir=<relative path>
 func (h *Handler) handleEnvironment(w http.ResponseWriter, r *http.Request) {
+	sw := newStopwatch()
+	smi0 := runner.NvidiaSMIStats()
 	var dsk *diskReport
-	if d, ok := disk(h.cfg.ProjectsDir); ok {
+	if d, ok := disk(h.resultsDisk()); ok { // where what is made goes: with a media directory the install's own disk is not the one that fills
 		dsk = &d
 	}
 	var ram *ramReport
@@ -213,14 +259,14 @@ func (h *Handler) handleEnvironment(w http.ResponseWriter, r *http.Request) {
 	tokens := h.host.Tokens()
 	models, retouch := splitRetouch(h.host.Catalog(), ListAssets("models"))
 	rep := EnvironmentReport{
-		Install:       h.installReport(r),
+		Install:       timed(sw, "install", func() InstallReport { return h.installReport(r) }),
 		Edition:       edition.Name,
 		ContentMode:   h.host.ContentMode(),
 		Ollama:        settings.Ollama(),
 		Disk:          dsk,
-		ModelsDir:     h.modelsReport(),
+		ModelsDir:     timed(sw, "models-dir", h.modelsReport),
 		RAM:           ram,
-		Binaries:      h.binaryStatuses(),
+		Binaries:      timed(sw, "programs", h.binaryStatuses),
 		Models:        models,
 		Retouch:       retouch,
 		Voices:        ListAssets("voices"),
@@ -230,7 +276,8 @@ func (h *Handler) handleEnvironment(w http.ResponseWriter, r *http.Request) {
 		MusicEngines:  h.musicEngineFiles(),
 		Transcription: ListAssets(h.host.WhisperDir()),
 		Separation:    ListAssets(filepath.Join("models", "demucs")),
-		Dictation:     h.dictationStatus(),
+		Gestures:      ListAssets(filepath.Join("models", "gestures")),
+		Dictation:     timed(sw, "dictation", h.dictationStatus),
 		// The same lookups a download uses, read now: a Civitai key added
 		// without restarting shows up on the next report.
 		Tokens: TokenStatus{
@@ -243,9 +290,9 @@ func (h *Handler) handleEnvironment(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 
-	rep.Notices = h.notices()
+	rep.Notices = timed(sw, "notices", h.notices)
 
-	engines := h.host.Engines(r.Context())
+	engines := timed(sw, "engines", func() map[string]heartmula.Availability { return h.host.Engines(r.Context()) })
 	if a, ok := engines["diffrhythm2"]; ok {
 		rep.DiffRhythm2 = &a
 	}
@@ -268,14 +315,18 @@ func (h *Handler) handleEnvironment(w http.ResponseWriter, r *http.Request) {
 		rep.Loras = ListAssets(dir)
 	}
 
+	done := sw.start("cards")
 	gpus, err := h.QueryGPUs()
+	done()
 	if err != nil {
 		rep.GPUError = err.Error()
 		rep.GPUs = []GPUStatus{}
 	} else {
 		rep.GPUs = gpus
 		if !rep.Ollama.Remote { // a process on another machine holds none of this machine's memory
+			done := sw.start("ollama")
 			h.attachOllamaCaveat(rep.GPUs)
+			done()
 		}
 		flagLowVRAM(rep.GPUs)
 		for i := range rep.GPUs {
@@ -285,6 +336,10 @@ func (h *Handler) handleEnvironment(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// the time of each part, for whoever measures it (docs/PROXMOX.md, "If the page is slow"): the standard header, and the calls nvidia-smi really took
+	smi := runner.NvidiaSMIStats()
+	sw.add("nvidia-smi", smi.Spent-smi0.Spent, fmt.Sprintf("%d calls, %d answered from memory", smi.Calls-smi0.Calls, smi.Hits-smi0.Hits))
+	w.Header().Set("Server-Timing", sw.header())
 	api.WriteJSON(w, http.StatusOK, rep)
 }
 
@@ -299,26 +354,53 @@ func (h *Handler) musicEngineFiles() map[string][]AssetEntry {
 }
 
 func (h *Handler) binaryStatuses() []BinaryStatus {
-	out := make([]BinaryStatus, 0, len(binarySpecs))
-	for _, spec := range binarySpecs {
-		st := BinaryStatus{Name: spec.name, Required: spec.required}
-		if path, err := h.host.LookPath(spec.name); err == nil {
-			st.Present = true
-			st.Path = path
-			st.Version = h.binaryVersion(spec)
-		} else {
-			st.Fix = currentFix(spec.name, spec.fix)
-		}
-		out = append(out, st)
+	out := make([]BinaryStatus, len(binarySpecs), len(binarySpecs)+4)
+	// every program is asked its version at the same time (each takes its own time to start, and one after another they add up), and a program that is the
+	// same file as the last time is not asked again
+	var wg sync.WaitGroup
+	sem := make(chan struct{}, 8)
+	for i, spec := range binarySpecs {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			st := BinaryStatus{Name: spec.name, Required: spec.required}
+			if path, err := h.host.LookPath(spec.name); err == nil {
+				st.Path = path
+				version, problem := h.cachedBinaryVersion(spec, path)
+				st.Present, st.Version = problem == "", version
+				if problem != "" {
+					st.Fix = "it is there but does not start (" + problem + "): " + currentFix(spec.name, spec.fix)
+					st.MarkBroken(syslibs.Explain(path, problem))
+				}
+			} else {
+				st.Fix = currentFix(spec.name, spec.fix)
+			}
+			out[i] = st
+		}()
 	}
+	wg.Wait()
 	// The browser that renders motion graphics is found by its own rules (a saved path, then several names).
 	br := BinaryStatus{Name: "chrome", Required: false}
 	if b, err := motion.Find(settings.Browser()); err == nil {
 		br.Present, br.Path, br.Version = true, b.Path, b.Version
+		if b.Version == "" { // it is there and would not say its version: if it cannot even start, that is not "installed"
+			if r := syslibs.Check(context.Background(), b.Path, "--version"); r != nil {
+				br.Present, br.Fix = false, "it is there but does not start ("+r.Problem+"): "+motion.InstallHint
+				br.MarkBroken(*r)
+			}
+		}
 	} else {
 		br.Fix = motion.InstallHint
 	}
-	return append(out, br, h.host.BlenderStatus(), gsapStatus(), hyperframesLibsStatus())
+	out = append(out, br, h.host.BlenderStatus(), gsapStatus(), hyperframesLibsStatus())
+	for i := range out {
+		if ref, ok := setup.InstalledFrom(out[i].Name, runtime.GOOS, runtime.GOARCH); ok && !out[i].Broken { // installing it again does not fix one that does not start
+			out[i].Setup = &ref
+		}
+	}
+	return out
 }
 
 // gsapStatus is the GSAP core as an optional item of the report: the parts and scenes that animate with a timeline
@@ -346,21 +428,104 @@ func hyperframesLibsStatus() BinaryStatus {
 	return st
 }
 
-// binaryVersion asks the binary for its version, best effort: a binary
-// that refuses the flag simply reports no version.
-func (h *Handler) binaryVersion(spec binarySpec) string {
+// cachedBinaryVersion is binaryVersion, remembered while the file is the same (path, size and time of change): a version does not change by itself. What
+// does not start is asked again every time, because the missing library may have been installed since.
+func (h *Handler) cachedBinaryVersion(spec binarySpec, path string) (version, problem string) {
+	key := ""
+	if fi, err := os.Stat(path); err == nil {
+		key = fmt.Sprintf("%s|%d|%d|%v", path, fi.Size(), fi.ModTime().UnixNano(), spec.versionArgs)
+		if v, ok := h.versions.Load(key); ok {
+			return v.(string), ""
+		}
+	}
+	version, problem = h.binaryVersion(spec)
+	if key != "" && problem == "" {
+		h.versions.Store(key, version)
+	}
+	return version, problem
+}
+
+// stopwatch keeps how long each part of an answer took, to put them in the Server-Timing header.
+type stopwatch struct {
+	mu    sync.Mutex
+	began time.Time
+	parts []timedPart
+}
+
+type timedPart struct {
+	name string
+	dur  time.Duration
+	desc string
+}
+
+func newStopwatch() *stopwatch { return &stopwatch{began: time.Now()} }
+
+// start begins a part; calling the function it returns ends it.
+func (s *stopwatch) start(name string) func() {
+	t0 := time.Now()
+	return func() { s.add(name, time.Since(t0), "") }
+}
+
+func (s *stopwatch) add(name string, d time.Duration, desc string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.parts = append(s.parts, timedPart{name, d, desc})
+}
+
+// header is the value of Server-Timing: each part in milliseconds, the longest first, and the whole.
+func (s *stopwatch) header() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	parts := append([]timedPart(nil), s.parts...)
+	sort.SliceStable(parts, func(i, j int) bool { return parts[i].dur > parts[j].dur })
+	var b []string
+	for _, p := range parts {
+		item := fmt.Sprintf("%s;dur=%.1f", p.name, float64(p.dur.Microseconds())/1000)
+		if p.desc != "" {
+			item += fmt.Sprintf(";desc=%q", p.desc)
+		}
+		b = append(b, item)
+	}
+	b = append(b, fmt.Sprintf("total;dur=%.1f", float64(time.Since(s.began).Microseconds())/1000))
+	return strings.Join(b, ", ")
+}
+
+// timed runs f and keeps how long it took under name.
+func timed[T any](s *stopwatch, name string, f func() T) T {
+	defer s.start(name)()
+	return f()
+}
+
+// cannotStart are what the system says of a program that is there and cannot run at all: a library that is missing or of another version, or a
+// program of another machine.
+var cannotStart = []string{"error while loading shared libraries", "Library not loaded", "symbol lookup error", "exec format error"}
+
+// binaryVersion asks the binary for its version, best effort: a binary that refuses the flag simply reports no version. problem is why it cannot
+// run at all, empty when it can.
+func (h *Handler) binaryVersion(spec binarySpec) (version, problem string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	out, err := h.host.EnvRunner().Run(ctx, spec.name, spec.versionArgs)
-	if err != nil || len(out) == 0 {
-		return ""
-	}
-	line := strings.SplitN(strings.TrimSpace(string(out)), "\n", 2)[0]
 	const max = 120
-	if len(line) > max {
-		line = line[:max]
+	short := func(line string) string {
+		line = strings.SplitN(strings.TrimSpace(line), "\n", 2)[0]
+		if len(line) > max {
+			line = line[:max]
+		}
+		return line
 	}
-	return line
+	if err != nil {
+		for _, mark := range cannotStart {
+			if i := strings.Index(err.Error(), mark); i >= 0 {
+				return "", strings.TrimSuffix(short(err.Error()[i:]), ")")
+			}
+		}
+		return "", ""
+	}
+	if len(out) == 0 {
+		return "", ""
+	}
+	return short(string(out)), ""
 }
 
 // ListAssets returns the regular files of a directory with name and size;
@@ -647,4 +812,39 @@ func (h *Handler) ideogramInstalled() bool {
 		}
 	}
 	return false
+}
+
+// ListUnits returns what a folder of units holds, one per file or folder, a folder with the size of everything in it: the weights of a service (HeartMuLa,
+// DiffRhythm 2, YuE2) are a few files and the folders of its models, none of them an adapter. Leftovers of downloads and hidden names are not listed. A
+// missing directory is an empty list.
+func ListUnits(dir string) []AssetEntry {
+	out := []AssetEntry{}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return out
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if strings.HasPrefix(name, ".") || strings.HasSuffix(name, ".partial") {
+			continue
+		}
+		path := filepath.Join(dir, name)
+		if e.IsDir() {
+			var total int64
+			_ = filepath.WalkDir(path, func(_ string, d os.DirEntry, err error) error {
+				if err == nil && !d.IsDir() && !strings.HasSuffix(d.Name(), ".partial") {
+					if info, err := d.Info(); err == nil && info.Mode().IsRegular() {
+						total += info.Size()
+					}
+				}
+				return nil
+			})
+			out = append(out, AssetEntry{Name: name, Size: total})
+			continue
+		}
+		if info, err := e.Info(); err == nil && info.Mode().IsRegular() {
+			out = append(out, AssetEntry{Name: name, Size: info.Size()})
+		}
+	}
+	return out
 }

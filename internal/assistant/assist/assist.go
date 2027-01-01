@@ -19,6 +19,7 @@ import (
 	"time"
 	"veritmo/internal/platform/httpclient"
 	"veritmo/internal/platform/legacyname"
+	"veritmo/internal/platform/reason"
 
 	"veritmo/internal/assistant/llm"
 	"veritmo/internal/platform/edition"
@@ -65,7 +66,7 @@ var (
 	ErrInvalidInput = errors.New("invalid input")
 	ErrUnreachable  = llm.ErrUnreachable
 	ErrNotInstalled = errors.New("model not installed")
-	ErrNoMemory     = errors.New("not enough memory")
+	ErrNoMemory     = reason.NoMemory(0, 0, errors.New("not enough memory"))
 	ErrOnGPU        = errors.New("model loaded on a GPU")
 	ErrEmpty        = errors.New("empty answer")
 )
@@ -382,13 +383,18 @@ func (a *Assistant) modelSize(ctx context.Context) (int64, error) {
 			return m.Size, nil
 		}
 	}
-	return 0, fmt.Errorf("%w: the model %q is not installed in Ollama; install it with: ollama pull %s", ErrNotInstalled, a.Model, a.Model)
+	return 0, reason.Missing(a.Model, "model", "ollama pull "+a.Model,
+		fmt.Errorf("%w: the model %q is not installed in Ollama; install it with: ollama pull %s", ErrNotInstalled, a.Model, a.Model))
 }
+
+// HostMemAvailable reads the memory the machine has free for an assistant that was not given its own reader. It is a seam for the tests of the packages above
+// this one (the server's), whose assistants are built from the environment: without it they pass or fail by what the machine that runs them has free.
+var HostMemAvailable = sched.MemAvailable
 
 func (a *Assistant) checkMemory(modelBytes int64) error {
 	avail := a.MemAvailable
 	if avail == nil {
-		avail = sched.MemAvailable
+		avail = HostMemAvailable
 	}
 	have, err := avail()
 	if err != nil {
@@ -396,8 +402,8 @@ func (a *Assistant) checkMemory(modelBytes int64) error {
 	}
 	need := int64(float64(modelBytes)*MemFactor) + MemMargin
 	if have < need {
-		return fmt.Errorf("%w: %s needs about %.1f GiB free (model %.1f GiB x %.1f + %d GiB margin) and only %.1f GiB are available; free memory (for example stop a running render) and try again",
-			ErrNoMemory, a.Model, float64(need)/float64(sched.GiB), float64(modelBytes)/float64(sched.GiB), MemFactor, MemMargin/sched.GiB, float64(have)/float64(sched.GiB))
+		return reason.NoMemory(need/(sched.GiB>>10), have/(sched.GiB>>10), fmt.Errorf("%w: %s needs about %.1f GiB free (model %.1f GiB x %.1f + %d GiB margin) and only %.1f GiB are available; free memory (for example stop a running render) and try again",
+			ErrNoMemory, a.Model, float64(need)/float64(sched.GiB), float64(modelBytes)/float64(sched.GiB), MemFactor, MemMargin/sched.GiB, float64(have)/float64(sched.GiB)))
 	}
 	return nil
 }

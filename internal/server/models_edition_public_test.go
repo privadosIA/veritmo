@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The public edition has no Civitai: no catalog entry that needs its key, no key,
+// This build has no Civitai: no catalog entry that needs its key, no key,
 // no lookup and no download from it.
 func TestPublicEditionHasNoCivitai(t *testing.T) {
 	for _, e := range catalog {

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/server/workspace"
 
 	"veritmo/internal/platform/events"
@@ -294,6 +295,9 @@ func TestGenerations_AStartPictureIsStoredAndPromptIsOptional(t *testing.T) {
 	cfg, err := config.Load(s.Workspace.ProjectConfigPath(g.ID))
 	if err != nil || cfg.Scenes[0].Image != "inicio.png" {
 		t.Errorf("scene image = %+v (%v)", cfg, err)
+	}
+	if got := agegate.NameOf(filepath.Join(s.Workspace.ProjectDir(g.ID), "sources", "inicio.png")); got != "photo.PNG" {
+		t.Errorf("original name = %q", got)
 	}
 	waitGeneration(t, s, g.ID, GenDone)
 }

@@ -15,10 +15,12 @@ import (
 	"time"
 	"veritmo/internal/music/hyperframes"
 	"veritmo/internal/music/motionref"
+	"veritmo/internal/platform/machine"
 
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/music/heartmula"
 	"veritmo/internal/music/musicmotion"
+	"veritmo/internal/music/musicmotion/gestures"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/platform/settings"
@@ -95,6 +97,7 @@ func New(t *testing.T, catalog []modelcat.Entry, register ...func(*store.Registr
 	reg := store.NewRegistry()
 	workspace.RegisterStore(reg)
 	musicmotion.RegisterStore(reg, musicmotion.Folders{})
+	gestures.RegisterStore(reg)
 	motionref.RegisterStore(reg, motionref.Folders{})
 	hyperframes.RegisterStore(reg, "")
 	motionlib.RegisterStore(reg, "")
@@ -151,7 +154,7 @@ func (s *Stack) RefuseAdult(w http.ResponseWriter, adult *bool) bool {
 	return true
 }
 
-// ReadCatalog reads the catalog files of the server from disk (the second exists only in the private edition).
+// ReadCatalog reads the catalog files of the server from disk (a tree may not carry the second).
 func ReadCatalog(dir string, names []string) []modelcat.Entry {
 	var all []modelcat.Entry
 	for _, name := range names {
@@ -249,6 +252,9 @@ func (h modelsHost) ShowsAdult() bool                  { return h.s.Adult }
 func (h modelsHost) Catalog() []modelcat.Entry         { return h.s.Catalog }
 func (h modelsHost) HuggingFaceKey() string            { return "" }
 func (h modelsHost) DiffRhythm2CLI() (string, string)  { return "", "not installed" }
+func (h modelsHost) Machine() machine.Machine          { return machine.Machine{} }
+func (h modelsHost) ServiceMissing(string) bool        { return false }
+func (h modelsHost) AgeJudgeMissing() bool             { return false }
 func (h modelsHost) VisionEngine() *musicsvc.Engine {
 	if h.s.Vision == nil {
 		return nil

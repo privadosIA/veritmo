@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"veritmo/internal/platform/legacyname"
 )
 
 // Name is the unit's name.
@@ -38,6 +39,8 @@ type Options struct {
 	// MediaDir is a folder outside the install (a mount shared with other machines) where what Veritmo makes (videos, music, pictures: the projects) is kept
 	// (MEDIA_DIR): a light install holds the program only. Empty: it stays in the install folder.
 	MediaDir string
+	// ModelsDir is a folder outside the install where the models are kept (MODELS_DIR); models/ of the install becomes a link to it while empty.
+	ModelsDir string
 	// NoLinger leaves the account of a user unit as it is: by default `loginctl enable-linger` is run, so that the service goes on without a login, and that
 	// stays on (removing the service does not undo it: other services of the account may rely on it).
 	NoLinger bool
@@ -111,7 +114,11 @@ func Unit(o Options, envPath string) string {
 		b.WriteString("Environment=MEM_MAX=off\nMemoryMax=85%\nMemorySwapMax=0\n")
 	}
 	fmt.Fprintf(&b, "ExecStartPre=%s data migrate --db .orchestrator/orchestrator.db\n", quote(o.Binary))
-	fmt.Fprintf(&b, "ExecStart=%s serve --addr ${VERITMO_ADDR} %s\n", quote(o.Binary), serveArgs)
+	args := serveArgs
+	if o.ModelsDir != "" { // the flag would win over MODELS_DIR of the environment file
+		args = strings.Replace(args, " --models-dir models", "", 1)
+	}
+	fmt.Fprintf(&b, "ExecStart=%s serve --addr ${VERITMO_ADDR} %s\n", quote(o.Binary), args)
 	b.WriteString("Restart=on-failure\nRestartSec=5\nKillSignal=SIGTERM\nTimeoutStopSec=60\n\n")
 	b.WriteString("[Install]\n")
 	if o.System {
@@ -133,6 +140,9 @@ func EnvFile(o Options) string {
 	if o.MediaDir != "" {
 		fmt.Fprintf(&b, "MEDIA_DIR=%s\n", o.MediaDir)
 	}
+	if o.ModelsDir != "" {
+		fmt.Fprintf(&b, "MODELS_DIR=%s\n", o.ModelsDir)
+	}
 	return b.String()
 }
 
@@ -142,12 +152,57 @@ func ReadToken(envPath string) string {
 	if err != nil {
 		return ""
 	}
+	vars := map[string]string{}
 	for _, l := range strings.Split(string(raw), "\n") {
-		if v, ok := strings.CutPrefix(strings.TrimSpace(l), "VERITMO_TOKEN="); ok {
-			return strings.TrimSpace(v)
+		if k, v, ok := strings.Cut(strings.TrimSpace(l), "="); ok {
+			vars[k] = strings.TrimSpace(v)
 		}
 	}
-	return ""
+	return legacyname.Lookup(func(name string) string { return vars[name] }, "TOKEN") // the file may still use a former name
+}
+
+// ErrNoEnvFile is what changing the token says when there is no service here: its environment file is not there.
+var ErrNoEnvFile = errors.New("there is no Veritmo service here (its environment file is not there): veritmo service install makes one")
+
+// NewToken puts a new random access token in the environment file, in place of the one it has (under whatever name it had it), and gives it back. The rest of
+// the file stays as it was. The service has to be restarted to ask for the new one.
+func NewToken(envPath string) (string, error) {
+	raw, err := os.ReadFile(envPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return "", ErrNoEnvFile
+	}
+	if err != nil {
+		return "", err
+	}
+	old := ReadToken(envPath)
+	fresh, err := GenerateToken()
+	if err != nil {
+		return "", err
+	}
+	var keep []string
+	for _, l := range strings.Split(strings.TrimRight(string(raw), "\n"), "\n") {
+		if k, v, ok := strings.Cut(strings.TrimSpace(l), "="); ok && strings.HasSuffix(k, "_TOKEN") && (old == "" || strings.TrimSpace(v) == old) {
+			continue // the token, whether it is called VERITMO_TOKEN or by a former name
+		}
+		keep = append(keep, l)
+	}
+	keep = append(keep, "VERITMO_TOKEN="+fresh)
+	if err := writeFile(envPath, []byte(strings.Join(keep, "\n")+"\n"), 0o600, 0o700); err != nil {
+		return "", err
+	}
+	return fresh, nil
+}
+
+// Restart restarts the service so that it asks for what its environment file says now.
+func Restart(system bool, run Runner) error {
+	args := []string{"restart", Name}
+	if !system {
+		args = append([]string{"--user"}, args...)
+	}
+	if out, err := run("systemctl", args...); err != nil {
+		return fmt.Errorf("systemctl %s: %w: %s", strings.Join(args, " "), err, strings.TrimSpace(out))
+	}
+	return nil
 }
 
 // Runner runs a program of the system (systemctl, loginctl) and gives back what it wrote.
@@ -174,6 +229,9 @@ func Install(o Options, generate, noStart bool, home, account string, run Runner
 	}
 	if o.MediaDir != "" && !filepath.IsAbs(o.MediaDir) {
 		return Result{}, errors.New("--media-dir must be an absolute path")
+	}
+	if o.ModelsDir != "" && !filepath.IsAbs(o.ModelsDir) {
+		return Result{}, errors.New("--models-dir must be an absolute path")
 	}
 	if _, _, err := net.SplitHostPort(o.Addr); err != nil {
 		return Result{}, fmt.Errorf("--addr %q is not host:port: %w", o.Addr, err)

@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"veritmo/internal/platform/agegate/gatetest"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
 )
@@ -66,9 +67,9 @@ func TestBuildArgs_ComposedPrompts(t *testing.T) {
 				SubjectPrompt: tc.subject, NegativePrompt: tc.globalNeg,
 			}
 
-			res, err := RunVariant(context.Background(), fr, scene, defaults, 0, 42, "out.png", nil)
+			res, err := RunVariant(context.Background(), fr, scene, defaults, 0, 42, "out.png", nil, gatetest.Everything())
 			if err != nil {
-				t.Fatalf("RunVariant() error = %v", err)
+				t.Fatalf("RunVariant(, gatetest.Everything()) error = %v", err)
 			}
 
 			calls := fr.Calls()
@@ -125,9 +126,9 @@ func TestVariants_SequentialInvocationsWithSeedsAndPaths(t *testing.T) {
 	seeds := VariantSeeds(scene, 3, nil)
 	outPaths := []string{"cache/scene_s1_v1.png", "cache/scene_s1_v2.png", "cache/scene_s1_v3.png"}
 
-	results, err := RenderVariants(context.Background(), fr, scene, defaults, seeds, outPaths, nil)
+	results, err := RenderVariants(context.Background(), fr, scene, defaults, seeds, outPaths, nil, gatetest.Everything())
 	if err != nil {
-		t.Fatalf("RenderVariants() error = %v", err)
+		t.Fatalf("RenderVariants(, gatetest.Everything()) error = %v", err)
 	}
 
 	calls := fr.Calls()
@@ -165,7 +166,7 @@ func TestVariants_StopsOnFirstError(t *testing.T) {
 	scene := config.Scene{ID: "s1", Prompt: "p", Seed: intPtr(1)}
 	defaults := config.Defaults{Model: "m", Resolution: "512x512", Sampler: "euler", Steps: 1}
 
-	results, err := RenderVariants(context.Background(), fr, scene, defaults, []int64{1, 2, 3}, []string{"a.png", "b.png", "c.png"}, nil)
+	results, err := RenderVariants(context.Background(), fr, scene, defaults, []int64{1, 2, 3}, []string{"a.png", "b.png", "c.png"}, nil, gatetest.Everything())
 	if err == nil {
 		t.Fatal("expected error from second invocation")
 	}

@@ -14,7 +14,8 @@
     "files": [
       {
         "name": "v1-5-pruned-emaonly.safetensors",
-        "url": "https://huggingface.co/runwayml/stable-diffusion-v1-5/resolve/main/v1-5-pruned-emaonly.safetensors"
+        "url": "https://huggingface.co/runwayml/stable-diffusion-v1-5/resolve/451f4fe16113bff5a5d2269ed5ad43b0592e9a14/v1-5-pruned-emaonly.safetensors",
+        "sha256": "6ce0161689b3853acaa03779ec93eafe75a02f4ced659bee03f50797806fa2fa"
       }
     ],
     "description_en": "Recommended starting point: performs well at 512x512, needs little VRAM and fits almost any GPU. It is the one get-models.sh installs. Works equally well in video and image mode.",
@@ -43,7 +44,8 @@
     "files": [
       {
         "name": "sd_xl_base_1.0.safetensors",
-        "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/main/sd_xl_base_1.0.safetensors"
+        "url": "https://huggingface.co/stabilityai/stable-diffusion-xl-base-1.0/resolve/462165984030d82259a11f4367a4eed129e94a7b/sd_xl_base_1.0.safetensors",
+        "sha256": "31e35c80fc4829d14f90153f4c74cd59c90b779f6afe05a74cd6120b893f7e5b"
       }
     ],
     "description_en": "More detail and composition at 1024x1024, in exchange for more VRAM and more time per image. Use it if your GPU can handle it and you want higher quality. Works equally well in video and image mode.",
@@ -76,7 +78,8 @@
       {
         "name": "Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
         "role": "model",
-        "url": "https://huggingface.co/RunDiffusion/Juggernaut-XL-v9/resolve/main/Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors"
+        "url": "https://huggingface.co/RunDiffusion/Juggernaut-XL-v9/resolve/cf419233522daa0b9ea36c3aff98fa2cab1fb0fb/Juggernaut-XL_v9_RunDiffusionPhoto_v2.safetensors",
+        "sha256": "c9e3e68f89b8e38689e1097d4be4573cf308de4e3fd044c64ca697bdb4aa8bca"
       }
     ],
     "name_en": "Juggernaut XL v9 (SDXL, photorealistic)",
@@ -111,7 +114,8 @@
       {
         "name": "ponyDiffusionV6XL_v6StartWithThisOne.safetensors",
         "role": "model",
-        "url": "https://huggingface.co/LyliaEngine/Pony_Diffusion_V6_XL/resolve/main/ponyDiffusionV6XL_v6StartWithThisOne.safetensors"
+        "url": "https://huggingface.co/LyliaEngine/Pony_Diffusion_V6_XL/resolve/14885f1c01d7723bcbf676773def286c1fd733bc/ponyDiffusionV6XL_v6StartWithThisOne.safetensors",
+        "sha256": "67ab2fd8ec439a89b3fedb15cc65f54336af163c7eb5e4f2acc98f090a29b0b3"
       }
     ],
     "name_en": "Pony Diffusion V6 XL (SDXL, illustration and anime)",
@@ -148,17 +152,20 @@
       {
         "name": "krea2_turbo-Q4_K_M.gguf",
         "role": "model",
-        "url": "https://huggingface.co/vantagewithai/Krea-2-Turbo-GGUF/resolve/main/krea2_turbo-Q4_K_M.gguf"
+        "url": "https://huggingface.co/vantagewithai/Krea-2-Turbo-GGUF/resolve/390847e2835c16bdf82303731e3d35b874760d89/krea2_turbo-Q4_K_M.gguf",
+        "sha256": "bc12f539de7a7a6ddf9bac17ec6e5bfecd42c3517190f491131d8464a1034b40"
       },
       {
         "name": "Qwen3VL-4B-Instruct-Q4_K_M.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/main/Qwen3VL-4B-Instruct-Q4_K_M.gguf"
+        "url": "https://huggingface.co/Qwen/Qwen3-VL-4B-Instruct-GGUF/resolve/1cd86afb9a95c410a6038ab3b40d8b578c892266/Qwen3VL-4B-Instruct-Q4_K_M.gguf",
+        "sha256": "66358cb18bb6b3b1b6675aa412c7a88ef01d228f481184d13668e5201c730a0a"
       },
       {
         "name": "wan_2.1_vae.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/ddc3310a3aea914622253a6ef0f14b114ef62f3d/split_files/vae/wan_2.1_vae.safetensors",
+        "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
       }
     ],
     "name_en": "Krea 2 Turbo (Q4, photorealistic)",
@@ -202,22 +209,26 @@
       {
         "name": "flux1-kontext-dev-Q4_K_M.gguf",
         "role": "model",
-        "url": "https://huggingface.co/QuantStack/FLUX.1-Kontext-dev-GGUF/resolve/main/flux1-kontext-dev-Q4_K_M.gguf"
+        "url": "https://huggingface.co/QuantStack/FLUX.1-Kontext-dev-GGUF/resolve/2d083027732f81e5548620b57ac47da22d30aa5a/flux1-kontext-dev-Q4_K_M.gguf",
+        "sha256": "ebd4e92c44c47f104ad64e4353692f37addf06eb99420c9b459334d871c8b750"
       },
       {
         "name": "clip_l.safetensors",
         "role": "clip_l",
-        "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/clip_l.safetensors"
+        "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5/clip_l.safetensors",
+        "sha256": "660c6f5b1abae9dc498ac2d21e1347d2abdb0cf6c0c0c8576cd796491d9a6cdd"
       },
       {
         "name": "t5xxl_fp8_e4m3fn.safetensors",
         "role": "t5xxl",
-        "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/main/t5xxl_fp8_e4m3fn.safetensors"
+        "url": "https://huggingface.co/comfyanonymous/flux_text_encoders/resolve/6af2a98e3f615bdfa612fbd85da93d1ed5f69ef5/t5xxl_fp8_e4m3fn.safetensors",
+        "sha256": "7d330da4816157540d6bb7838bf63a0f02f573fc48ca4d8de34bb0cbfd514f09"
       },
       {
         "name": "ae.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/Comfy-Org/Lumina_Image_2.0_Repackaged/resolve/main/split_files/vae/ae.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/Lumina_Image_2.0_Repackaged/resolve/5b072540ef86570fecb8249c505f23d5bdeb88cd/split_files/vae/ae.safetensors",
+        "sha256": "afc8e28272cd15db3919bacdb6918ce9c1ed22e96cb12c4d5ed0fba823529e38"
       }
     ],
     "commercial": "no",
@@ -252,22 +263,26 @@
       {
         "name": "Qwen-Image-Edit-2509-Q4_K_M.gguf",
         "role": "model",
-        "url": "https://huggingface.co/QuantStack/Qwen-Image-Edit-2509-GGUF/resolve/main/Qwen-Image-Edit-2509-Q4_K_M.gguf"
+        "url": "https://huggingface.co/QuantStack/Qwen-Image-Edit-2509-GGUF/resolve/84a3006979126011422eeeefe0c9485ddf431ef5/Qwen-Image-Edit-2509-Q4_K_M.gguf",
+        "sha256": "08f27cdf3e760edef5136ab0afdb9d3ed7a2799bd730b8d5cd9ecb291d808425"
       },
       {
         "name": "Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
         "role": "llm",
-        "url": "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf"
+        "url": "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf",
+        "sha256": "d16776dcd9a28d42758c2958ed3a752aabf20a305252cd64ff2be72b4a78c503"
       },
       {
         "name": "Qwen2.5-VL-7B-mmproj-F16.gguf",
         "role": "llm_vision",
-        "url": "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/main/mmproj-F16.gguf"
+        "url": "https://huggingface.co/unsloth/Qwen2.5-VL-7B-Instruct-GGUF/resolve/68bb8bc4b7df5289c143aaec0ab477a7d4051aab/mmproj-F16.gguf",
+        "sha256": "987dd0733033fb5dd9b124d1ca926ae865572e432384eee7618b2eec3e735e17"
       },
       {
         "name": "qwen_image_vae.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/main/split_files/vae/qwen_image_vae.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/Qwen-Image_ComfyUI/resolve/1f12b17be14c89b026c51a91d67c32f84bb047bc/split_files/vae/qwen_image_vae.safetensors",
+        "sha256": "a70580f0213e67967ee9c95f05bb400e8fb08307e017a924bf3441223e023d1f"
       }
     ],
     "commercial": "yes",
@@ -299,17 +314,20 @@
       {
         "name": "ideogram_4.6-Q4_K_M.gguf",
         "role": "model",
-        "url": "https://huggingface.co/leejet/Ideogram-4.6-dev-GGUF/resolve/main/ideogram_4.6-Q4_K_M.gguf"
+        "url": "https://huggingface.co/leejet/Ideogram-4.6-dev-GGUF/resolve/b04f25e3dbe125cfbcd83d4eeea372eef9ebd70b/ideogram_4.6-Q4_K_M.gguf",
+        "sha256": "9eab2ae11245f83db74bae76af1a6fae24d68f5de6fdcfb90ff8bd84a4323f0e"
       },
       {
         "name": "Qwen3-VL-8B-Instruct-Q4_K_M.gguf",
         "role": "llm",
-        "url": "https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3-VL-8B-Instruct-Q4_K_M.gguf"
+        "url": "https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/b93a7ee713758252c555be4210c00540df954dc2/Qwen3-VL-8B-Instruct-Q4_K_M.gguf",
+        "sha256": "108e7ff92b78eefd3db4741885104acba514255c11b617d3c7b197a5f46efe89"
       },
       {
         "name": "flux2-vae.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors",
+        "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
       }
     ],
     "commercial": "conditions",
@@ -345,17 +363,20 @@
       {
         "name": "ideogram_4.6-Q8_0.gguf",
         "role": "model",
-        "url": "https://huggingface.co/leejet/Ideogram-4.6-dev-GGUF/resolve/main/ideogram_4.6-Q8_0.gguf"
+        "url": "https://huggingface.co/leejet/Ideogram-4.6-dev-GGUF/resolve/b04f25e3dbe125cfbcd83d4eeea372eef9ebd70b/ideogram_4.6-Q8_0.gguf",
+        "sha256": "84dd83b70bbec8537c59dfc98017f4137f75344d1d36ee6898023182319e6c24"
       },
       {
         "name": "Qwen3-VL-8B-Instruct-Q4_K_M.gguf",
         "role": "llm",
-        "url": "https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/main/Qwen3-VL-8B-Instruct-Q4_K_M.gguf"
+        "url": "https://huggingface.co/unsloth/Qwen3-VL-8B-Instruct-GGUF/resolve/b93a7ee713758252c555be4210c00540df954dc2/Qwen3-VL-8B-Instruct-Q4_K_M.gguf",
+        "sha256": "108e7ff92b78eefd3db4741885104acba514255c11b617d3c7b197a5f46efe89"
       },
       {
         "name": "flux2-vae.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/main/split_files/vae/flux2-vae.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/flux2-dev/resolve/9630c1b4b6e690497ae0c19bb6b1b35d4ebedcb7/split_files/vae/flux2-vae.safetensors",
+        "sha256": "d64f3a68e1cc4f9f4e29b6e0da38a0204fe9a49f2d4053f0ec1fa1ca02f9c4b5"
       }
     ],
     "commercial": "conditions",
@@ -367,6 +388,7 @@
   },
   {
     "id": "lora-lcm-sd15",
+    "base_model": "sd-1-5",
     "kind": "lora",
     "name": "LCM-LoRA para SD 1.5",
     "description": "Permite generar con muy pocos pasos (unos 4-8 en lugar de 20-30) con modelos SD 1.5, a cambio de algo de detalle. Útil para previsualizar rápido.",
@@ -374,7 +396,8 @@
     "files": [
       {
         "name": "lcm-lora-sdv1-5.safetensors",
-        "url": "https://huggingface.co/latent-consistency/lcm-lora-sdv1-5/resolve/main/pytorch_lora_weights.safetensors"
+        "url": "https://huggingface.co/latent-consistency/lcm-lora-sdv1-5/resolve/cf2fced511dbe7e26c8d1d397e728fbab875db4b/pytorch_lora_weights.safetensors",
+        "sha256": "8f90d840e075ff588a58e22c6586e2ae9a6f7922996ee6649a7f01072333afe4"
       }
     ],
     "name_en": "LCM-LoRA for SD 1.5",
@@ -386,6 +409,7 @@
   },
   {
     "id": "lora-lcm-sdxl",
+    "base_model": "sdxl-base-1-0",
     "kind": "lora",
     "name": "LCM-LoRA para SDXL",
     "description": "Lo mismo que el LCM-LoRA de SD 1.5 pero para modelos SDXL: pocos pasos para previsualizar rápido.",
@@ -393,7 +417,8 @@
     "files": [
       {
         "name": "lcm-lora-sdxl.safetensors",
-        "url": "https://huggingface.co/latent-consistency/lcm-lora-sdxl/resolve/main/pytorch_lora_weights.safetensors"
+        "url": "https://huggingface.co/latent-consistency/lcm-lora-sdxl/resolve/a18548dd4956b174ec5b0d78d340c8dae0a129cd/pytorch_lora_weights.safetensors",
+        "sha256": "a764e6859b6e04047cd761c08ff0cee96413a8e004c9f07707530cd776b19141"
       }
     ],
     "name_en": "LCM-LoRA for SDXL",
@@ -415,17 +440,20 @@
       {
         "name": "Wan2.2-TI2V-5B-Q4_K_S.gguf",
         "role": "model",
-        "url": "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF/resolve/main/Wan2.2-TI2V-5B-Q4_K_S.gguf"
+        "url": "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF/resolve/57437632ddd08bdcbd1508c866aa22e126ed51d2/Wan2.2-TI2V-5B-Q4_K_S.gguf",
+        "sha256": "ab4195ecd022e57455672771d8ec14c2589efc9ddd6b96c3578fbb326797bdbb"
       },
       {
         "name": "umt5-xxl-encoder-Q4_K_S.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q4_K_S.gguf"
+        "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q4_K_S.gguf",
+        "sha256": "4a3176f32fd70c0a335b4419fcbf8c86cc875e23498c0fc06f5b4aa0930889e0"
       },
       {
         "name": "wan2.2_vae.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors",
+        "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"
       }
     ],
     "name_en": "Wan 2.2 TI2V 5B (Q4, light)",
@@ -451,17 +479,20 @@
       {
         "name": "Wan2.2-TI2V-5B-Q8_0.gguf",
         "role": "model",
-        "url": "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF/resolve/main/Wan2.2-TI2V-5B-Q8_0.gguf"
+        "url": "https://huggingface.co/QuantStack/Wan2.2-TI2V-5B-GGUF/resolve/57437632ddd08bdcbd1508c866aa22e126ed51d2/Wan2.2-TI2V-5B-Q8_0.gguf",
+        "sha256": "57bece983817ab2f957546683bb670f13be7d99022d45674840cd999a050ea8f"
       },
       {
         "name": "umt5-xxl-encoder-Q8_0.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q8_0.gguf"
+        "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q8_0.gguf",
+        "sha256": "2521d4de0bf9e1cc6549866463ceae85e4ec3239bc6063f7488810be39033bbc"
       },
       {
         "name": "wan2.2_vae.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/main/split_files/vae/wan2.2_vae.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/Wan_2.2_ComfyUI_Repackaged/resolve/5df3a4a3ed0628002308022198249dbbbd045d09/split_files/vae/wan2.2_vae.safetensors",
+        "sha256": "e40321bd36b9709991dae2530eb4ac303dd168276980d3e9bc4b6e2b75fed156"
       }
     ],
     "name_en": "Wan 2.2 TI2V 5B (Q8, more faithful)",
@@ -488,22 +519,26 @@
       {
         "name": "Wan2.2-I2V-A14B-HighNoise-Q4_K_S.gguf",
         "role": "high_noise_model",
-        "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/main/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q4_K_S.gguf"
+        "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/HighNoise/Wan2.2-I2V-A14B-HighNoise-Q4_K_S.gguf",
+        "sha256": "8fc5f726ccf1214e43c6a599bdef1e63daf7fab06e71fb74081416c4b9ce200b"
       },
       {
         "name": "Wan2.2-I2V-A14B-LowNoise-Q4_K_S.gguf",
         "role": "model",
-        "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/main/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q4_K_S.gguf"
+        "url": "https://huggingface.co/QuantStack/Wan2.2-I2V-A14B-GGUF/resolve/6c6717459277b9cd1f72579d78a0fd62a79e57dc/LowNoise/Wan2.2-I2V-A14B-LowNoise-Q4_K_S.gguf",
+        "sha256": "54e2313ef7fbb169e72ab1d7cecdc90a04db01097c86f9f39097b8caacea50fb"
       },
       {
         "name": "umt5-xxl-encoder-Q4_K_S.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q4_K_S.gguf"
+        "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q4_K_S.gguf",
+        "sha256": "4a3176f32fd70c0a335b4419fcbf8c86cc875e23498c0fc06f5b4aa0930889e0"
       },
       {
         "name": "wan_2.1_vae.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/ddc3310a3aea914622253a6ef0f14b114ef62f3d/split_files/vae/wan_2.1_vae.safetensors",
+        "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
       }
     ],
     "description_en": "Animates an image with higher quality than the 5B version: identity is preserved and the motion follows the prompt better. It works with two experts (high noise and low noise) and is used with defaults.animate.high_noise_diffusion_model. Measured on an RTX 5060 Ti with 33 frames at 832x480: about 684 s per clip (the 5B takes about 85 s), a peak of 10.3 GB of VRAM and 21.1 GB of RAM, on a single test image. It is four files of about 21 GB in total; the text encoder is shared with Wan 5B Q4 and the VAE is Wan 2.1's, different from the 5B's. The GGUFs are a third-party conversion (QuantStack) with an Apache-2.0 licence.",
@@ -519,6 +554,7 @@
   },
   {
     "id": "video-minimax-h3-ref2va-q4",
+    "min_ram_advised": true,
     "licence_id": "minimax-h3-community",
     "kind": "video",
     "name": "MiniMax H3 Ref2VA (Q4, vídeo con audio · 24 GB de RAM)",
@@ -535,27 +571,32 @@
       {
         "name": "minimax_h3_ref2va_pruned-Q4_K_M.gguf",
         "role": "model",
-        "url": "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/main/minimax_h3_ref2va_pruned-Q4_K_M.gguf"
+        "url": "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/eee1dd2f05b755b28bd1b785925cbfeebfcba9d9/minimax_h3_ref2va_pruned-Q4_K_M.gguf",
+        "sha256": "9ca1aef9f4609a56c2c751484013e1b20fe352f892122e5ab0a428fb95a7956e"
       },
       {
         "name": "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/main/qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+        "url": "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/eee1dd2f05b755b28bd1b785925cbfeebfcba9d9/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+        "sha256": "11e6efe70a57ce7f4838c47bdbd1a1c4b8ce10e2b7747f1b065990b70f4b05fc"
       },
       {
         "name": "minimax_h3_video_vae_fp16.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_video_vae_fp16.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e/vae/minimax_h3_video_vae_fp16.safetensors",
+        "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522"
       },
       {
         "name": "minimax_h3_audio_vae_fp32.safetensors",
         "role": "audio_vae",
-        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e/vae/minimax_h3_audio_vae_fp32.safetensors",
+        "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48"
       },
       {
         "name": "minimax_h3_ref2v_turbo_4step.safetensors",
         "role": "lora",
-        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e/loras/minimax_h3_ref2v_turbo_4step_v0.1_comfyui_bf16.safetensors",
+        "sha256": "5b9ab5ade15d0775676d01a907268a69a1468dc6033b3b0d3ded5502f3ebb84c"
       }
     ],
     "name_en": "MiniMax H3 Ref2VA (Q4, video with audio · 24 GB of RAM)",
@@ -580,6 +621,7 @@
   },
   {
     "id": "video-minimax-h3-fl2va-q4",
+    "min_ram_advised": true,
     "licence_id": "minimax-h3-community",
     "kind": "video",
     "name": "MiniMax H3 Primer fotograma (FL2VA, Q4, vídeo con audio · 24 GB de RAM)",
@@ -596,27 +638,32 @@
       {
         "name": "minimax_h3_fl2va_pruned-Q4_K_M.gguf",
         "role": "model",
-        "url": "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/main/minimax_h3_fl2va_pruned-Q4_K_M.gguf"
+        "url": "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/eee1dd2f05b755b28bd1b785925cbfeebfcba9d9/minimax_h3_fl2va_pruned-Q4_K_M.gguf",
+        "sha256": "dd948e08ad0ba3c71bd42f368e283dd82e790f5122a63b276e22a3e0283d0c10"
       },
       {
         "name": "qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/main/qwen3vl_32b_minimax_h3-Q4_K_M.gguf"
+        "url": "https://huggingface.co/leejet/MiniMax-H3-GGUF/resolve/eee1dd2f05b755b28bd1b785925cbfeebfcba9d9/qwen3vl_32b_minimax_h3-Q4_K_M.gguf",
+        "sha256": "11e6efe70a57ce7f4838c47bdbd1a1c4b8ce10e2b7747f1b065990b70f4b05fc"
       },
       {
         "name": "minimax_h3_video_vae_fp16.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_video_vae_fp16.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e/vae/minimax_h3_video_vae_fp16.safetensors",
+        "sha256": "7c1f131492e7eddacaac9069a61b81bdd39de5cc96561e677c5eab1cdce5e522"
       },
       {
         "name": "minimax_h3_audio_vae_fp32.safetensors",
         "role": "audio_vae",
-        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/vae/minimax_h3_audio_vae_fp32.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e/vae/minimax_h3_audio_vae_fp32.safetensors",
+        "sha256": "8e505d95dd1561d47abd43d4238fd40d9bb1ae9e147ed0a4cba778d76ae4db48"
       },
       {
         "name": "minimax_h3_fl2v_turbo_8step.safetensors",
         "role": "lora",
-        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/main/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/MiniMax-H3/resolve/7361244d1a5a44bb6d1b3e72b9b2fe3d7bba968e/loras/minimax_h3_fl2v_turbo_8step_v1.0_comfyui_bf16.safetensors",
+        "sha256": "2339acdf19bfe123f46b971ea35d367a84adb85de43627e1eceafa5a5b2b111e"
       }
     ],
     "name_en": "MiniMax H3 First frame (FL2VA, Q4, video with audio · 24 GB of RAM)",
@@ -641,6 +688,7 @@
   },
   {
     "id": "video-minimax-h3-anime2realism-lora",
+    "base_model": "video-minimax-h3-ref2va-q4",
     "kind": "video",
     "name": "MiniMax H3 · LoRA Anime2Realism (de dibujo a imagen real, 310 MB)",
     "description": "LoRA de LiseTY para MiniMax H3 Ref2VA que convierte una referencia dibujada o de anime en un plano realista conservando personajes, pose, composición, ropa y paleta. Una cantante dibujada es más fácil de mantener idéntica entre piezas que una fotográfica. No funciona sola: hace falta el paquete MiniMax H3 Ref2VA. Se usa en la lista defaults.animate.loras con la palabra clave LumiReal (weight 1), junto a la LoRA turbo si quieres 4 pasos; el prompt lleva la plantilla «LumiReal, natural photorealistic live-action style. Recreate the anime reference in a natural photorealistic live-action style, preserving the subjects, …» (hay otras dos: cosplay pulido y cine). Va en la misma carpeta que la LoRA turbo (models/video), como pide sd.cpp. Es un derivado de MiniMax H3 y sigue su licencia: hay que aceptarla antes de bajarla.",
@@ -649,7 +697,8 @@
       {
         "name": "Anime2Realsim__H3.safetensors",
         "role": "lora",
-        "url": "https://huggingface.co/LiseTY/Minimax-H3-ref2v_Anime_2_Realism/resolve/main/Anime2Realsim__H3.safetensors"
+        "url": "https://huggingface.co/LiseTY/Minimax-H3-ref2v_Anime_2_Realism/resolve/33ee6502c125eea847aac14c49fecca43737ee40/Anime2Realsim__H3.safetensors",
+        "sha256": "bce58949e0983115bb9b7f2cf79f7474119ce2cedd845e4c565666fabfde2a3e"
       }
     ],
     "name_en": "MiniMax H3 · Anime2Realism LoRA (from a drawing to a real-looking shot, 310 MB)",
@@ -662,6 +711,7 @@
   },
   {
     "id": "video-ltx-2-3-distilled-q4",
+    "min_ram_advised": true,
     "kind": "video",
     "name": "LTX 2.3 (destilado, Q4, vídeo con audio · 24 GB de RAM)",
     "description": "Anima la imagen de la escena: es el primer fotograma del clip y el plano se mueve a partir de ella, manteniendo caras, ropa y fondo. Genera además un audio que de momento no se usa (24 fps fijos). Es la versión destilada de LTX-2.3 en GGUF Q4_K_M: solo 8 pasos con cfg 1, y se ejecuta con el sd de siempre, sin ComfyUI ni Python. Los ~26 GB de pesos se leen con --mmap (el motor lo activa solo). Medido con la misma imagen y semilla, 768x416 y 49 fotogramas (2 s): 116 s en una RTX 4070 de 12 GB (pico de 11,1 GB de VRAM, por lo que cabe en una tarjeta de 12 GB con poco margen: cierra lo que use la GPU) y 145 s en una RTX 5060 Ti de 16 GB (que usa hasta 15,3 GB porque aprovecha la memoria libre). La RAM no se ha medido al detalle: se probó con 30 GB; unos 24 GB es lo prudente. Comparado con MiniMax H3 en tres planos de los mismos amigos en un banco (misma imagen, misma semilla), LTX conserva igual las caras, la ropa y el fondo, y mueve algo menos: gestos y sonrisas más contenidos, donde H3 gesticula y mueve más la cabeza; tarda 116 s por plano en la 4070 frente a 168-290 s de H3. Son cinco archivos de unsloth, sin solicitar acceso: el modelo, el codificador Gemma 3 12B (QAT Q4), los dos VAE (vídeo y audio) y los conectores de embeddings. Se usa con defaults.animate.engine: ltx-2.3 (ver docs/SCENES_YAML.md). Licencias: lee la de LTX-2.3 y los términos de Gemma antes de uso comercial.",
@@ -677,27 +727,32 @@
       {
         "name": "ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf",
         "role": "model",
-        "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/main/distilled-1.1/ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf"
+        "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/96e8ed4925ead3db9ff4d0084f165ef6a74f28d0/distilled-1.1/ltx-2.3-22b-distilled-1.1-Q4_K_M.gguf",
+        "sha256": "5d09efdc0b8ec2054c44a05366cd7c6634ffa333b379b1f8baf018a78974b73d"
       },
       {
         "name": "gemma-3-12b-it-qat-UD-Q4_K_XL.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/unsloth/gemma-3-12b-it-qat-GGUF/resolve/main/gemma-3-12b-it-qat-UD-Q4_K_XL.gguf"
+        "url": "https://huggingface.co/unsloth/gemma-3-12b-it-qat-GGUF/resolve/858acec7ec0541a46c39985c95d3b52d8f3ab183/gemma-3-12b-it-qat-UD-Q4_K_XL.gguf",
+        "sha256": "da98f81c86916ed1c76b3eeda56b25cb7b8352b01093e2edb8028110fe2cb53b"
       },
       {
         "name": "ltx-2.3-22b-distilled_video_vae.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/main/vae/ltx-2.3-22b-distilled_video_vae.safetensors"
+        "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/96e8ed4925ead3db9ff4d0084f165ef6a74f28d0/vae/ltx-2.3-22b-distilled_video_vae.safetensors",
+        "sha256": "e68d6d8f8a42942ac9b862cc315beb3bc30805a8876c7ad63ba5bf7a2b8e168a"
       },
       {
         "name": "ltx-2.3-22b-distilled_audio_vae.safetensors",
         "role": "audio_vae",
-        "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/main/vae/ltx-2.3-22b-distilled_audio_vae.safetensors"
+        "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/96e8ed4925ead3db9ff4d0084f165ef6a74f28d0/vae/ltx-2.3-22b-distilled_audio_vae.safetensors",
+        "sha256": "3cd6a6eb8cb28f5ecc12f1f3126952b2a3d2b0b42ad3270e63cefafafe0d9b57"
       },
       {
         "name": "ltx-2.3-22b-distilled_embeddings_connectors.safetensors",
         "role": "connectors",
-        "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/main/text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors"
+        "url": "https://huggingface.co/unsloth/LTX-2.3-GGUF/resolve/96e8ed4925ead3db9ff4d0084f165ef6a74f28d0/text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors",
+        "sha256": "c61cbb396e2a8175d8b2da51f0fdac885a4ccd22c9f64dafa5aa2c455dc8a507"
       }
     ],
     "name_en": "LTX 2.3 (distilled, Q4, video with audio · 24 GB of RAM)",
@@ -730,7 +785,8 @@
       {
         "name": "mm_sd15_v3.safetensors",
         "role": "motion_module",
-        "url": "https://huggingface.co/conrevo/AnimateDiff-A1111/resolve/main/motion_module/mm_sd15_v3.safetensors"
+        "url": "https://huggingface.co/conrevo/AnimateDiff-A1111/resolve/aa4a0ef5bd366a0ec898e7a64b6fc0f612e37444/motion_module/mm_sd15_v3.safetensors",
+        "sha256": "a8ca0eadb18c6ad6652bca344a458f31780901a87f765bf95a81ef9c5be55f29"
       }
     ],
     "name_en": "AnimateDiff v3 (SD 1.5, subtle motion)",
@@ -758,25 +814,31 @@
       {
         "name": "acestep-5Hz-lm-1.7B-Q8_0.gguf",
         "role": "lm",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-5Hz-lm-1.7B-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-5Hz-lm-1.7B-Q8_0.gguf",
+        "sha256": "726f99a82f050b32ebc5c5e36acaa9d7acd06bfe5e579a62b00e0d0d6d0b7ec6"
       },
       {
         "name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/Qwen3-Embedding-0.6B-Q8_0.gguf",
+        "sha256": "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321"
       },
       {
         "name": "acestep-v15-turbo-Q8_0.gguf",
         "role": "dit",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-v15-turbo-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-v15-turbo-Q8_0.gguf",
+        "sha256": "288f708a61cfc241013a98a62f98ba331f83fe34d0d3559acdd9b0f6a2f7cd6b"
       },
       {
         "name": "vae-BF16.gguf",
         "role": "vae",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/vae-BF16.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf",
+        "sha256": "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8"
       }
     ],
     "description_en": "Creates full songs from a style and, if you want, your own lyrics: vocals and instrumental, or instrumental only, locally and without Python. Works with ACE-Step 1.5 through acestep.cpp (ace-lm and ace-synth, installed by scripts/build-acestep.sh). It is four files: language model, text encoder, synthesis model (DiT turbo, 8 steps) and VAE. Measured on an RTX 5060 Ti and an RTX 4070: a 3-minute track takes about 11 s to compose and 9 s to synthesize, with a peak of 8.5 GB of VRAM. The GGUFs are a third-party conversion (Serveurperso) with an MIT licence. This version uses the 1.7B language model, the balanced option; the encoder and the VAE are shared with the 0.6B version. Use it with defaults.music in scenes.yaml (music mode).",
+    "purpose": "Para borradores rápidos: una canción sale en segundos.",
+    "purpose_en": "For quick drafts: a song is ready in seconds.",
     "commercial": "yes",
     "license": "MIT"
   },
@@ -791,26 +853,32 @@
       {
         "name": "acestep-5Hz-lm-0.6B-Q8_0.gguf",
         "role": "lm",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-5Hz-lm-0.6B-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-5Hz-lm-0.6B-Q8_0.gguf",
+        "sha256": "bdaf9e292d4470f31c19cafeaca1b74936a114667e3a85e5d33b65247e9908ec"
       },
       {
         "name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/Qwen3-Embedding-0.6B-Q8_0.gguf",
+        "sha256": "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321"
       },
       {
         "name": "acestep-v15-turbo-Q8_0.gguf",
         "role": "dit",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-v15-turbo-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-v15-turbo-Q8_0.gguf",
+        "sha256": "288f708a61cfc241013a98a62f98ba331f83fe34d0d3559acdd9b0f6a2f7cd6b"
       },
       {
         "name": "vae-BF16.gguf",
         "role": "vae",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/vae-BF16.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf",
+        "sha256": "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8"
       }
     ],
     "name_en": "ACE-Step 1.5 (LM 0.6B, light)",
     "description_en": "Creates full songs from a style and, if you want, your own lyrics: vocals and instrumental, or instrumental only, locally and without Python. Works with ACE-Step 1.5 through acestep.cpp (ace-lm and ace-synth, installed by scripts/build-acestep.sh). It is four files: language model, text encoder, synthesis model (DiT turbo, 8 steps) and VAE. Measured on an RTX 5060 Ti and an RTX 4070: a 3-minute track takes about 11 s to compose and 9 s to synthesize, with a peak of 8.5 GB of VRAM. The GGUFs are a third-party conversion (Serveurperso) with an MIT licence. This version uses the 0.6B language model: smaller and faster (about 2 s to compose), with somewhat poorer composed lyrics; if you supply your own lyrics the difference is not noticeable. Use it with defaults.music in scenes.yaml (music mode).",
+    "purpose": "Para borradores rápidos: una canción sale en segundos.",
+    "purpose_en": "For quick drafts: a song is ready in seconds.",
     "commercial": "yes",
     "license": "MIT"
   },
@@ -825,26 +893,32 @@
       {
         "name": "acestep-5Hz-lm-4B-Q6_K.gguf",
         "role": "lm",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-5Hz-lm-4B-Q6_K.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-5Hz-lm-4B-Q6_K.gguf",
+        "sha256": "d39b8b5070fa617a0f57dcc26e710f8096a293c21721c5f714318bab7b40cfdb"
       },
       {
         "name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/Qwen3-Embedding-0.6B-Q8_0.gguf",
+        "sha256": "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321"
       },
       {
         "name": "acestep-v15-turbo-Q8_0.gguf",
         "role": "dit",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-v15-turbo-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-v15-turbo-Q8_0.gguf",
+        "sha256": "288f708a61cfc241013a98a62f98ba331f83fe34d0d3559acdd9b0f6a2f7cd6b"
       },
       {
         "name": "vae-BF16.gguf",
         "role": "vae",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/vae-BF16.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf",
+        "sha256": "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8"
       }
     ],
     "name_en": "ACE-Step 1.5 (LM 4B, better lyrics)",
     "description_en": "Creates full songs from a style and, if you want, your own lyrics: vocals and instrumental, or instrumental only, locally and without Python. Works with ACE-Step 1.5 through acestep.cpp (ace-lm and ace-synth, installed by scripts/build-acestep.sh). It is four files: language model, text encoder, synthesis model and VAE. It uses the 4B language model (Q6_K quantized) with the 8-step turbo DiT: it is the best at composing lyrics and metadata when you only give a style (in testing, the most coherent and with the best rhymes in Spanish). Measured on an RTX 5060 Ti (a 2-minute track): about 11 s to compose with a peak of 6.0 GB of VRAM and 7 s to synthesize with a peak of 8.4 GB; it also fits on a 12 GB RTX 4070. The GGUFs are a third-party conversion (Serveurperso) with an MIT licence. It changes only one piece compared to the “LM 1.7B, turbo” package, so if you already have it, only that piece is downloaded. Use it with defaults.music in scenes.yaml (music mode).",
+    "purpose": "Para borradores rápidos: una canción sale en segundos.",
+    "purpose_en": "For quick drafts: a song is ready in seconds.",
     "commercial": "yes",
     "license": "MIT"
   },
@@ -885,6 +959,8 @@
       }
     ],
     "description_en": "Creates full songs from a style and, if you want, your own lyrics: vocals and instrumental, or instrumental only, locally and without Python. Works with ACE-Step 1.5 through acestep.cpp (ace-lm and ace-synth, installed by scripts/build-acestep.sh). It is four files: the 4B language model in Q5_K_M (3 GB; never Q4_K_M, which breaks the audio codes), text encoder, synthesis model (DiT turbo in Q4_K_M, 1.4 GB) and VAE. It is meant for 8 GB cards: the weights are more compressed than in the other packages (whose measured peak is 8.5 GB of VRAM) and the sound is a little less fine. It has not been measured on an 8 GB card yet: the 7 GB of VRAM is an estimate. The GGUFs are a third-party conversion (Serveurperso) with an MIT licence. Use it with defaults.music in scenes.yaml (music mode).",
+    "purpose": "Para borradores rápidos: una canción sale en segundos.",
+    "purpose_en": "For quick drafts: a song is ready in seconds.",
     "name_en": "ACE-Step 1.5 (for 8 GB cards)",
     "commercial": "yes",
     "license": "MIT",
@@ -927,6 +1003,8 @@
       }
     ],
     "description_en": "Creates full songs from a style and, if you want, your own lyrics: vocals and instrumental, or instrumental only, locally and without Python. Works with ACE-Step 1.5 through acestep.cpp (ace-lm and ace-synth, installed by scripts/build-acestep.sh). It is four files, about 3.3 GB in total: the 0.6B language model (0.7 GB), text encoder, synthesis model (DiT turbo in Q4_K_M, 1.4 GB) and VAE. It is the smallest there is, for cards of about 6 GB: simpler composed lyrics (with your own lyrics it is not noticeable) and a little less fine sound. It has not been measured yet: the 5 GB of VRAM is an estimate. The GGUFs are a third-party conversion (Serveurperso) with an MIT licence. Use it with defaults.music in scenes.yaml (music mode).",
+    "purpose": "Para borradores rápidos: una canción sale en segundos.",
+    "purpose_en": "For quick drafts: a song is ready in seconds.",
     "name_en": "ACE-Step 1.5 (for 6 GB cards)",
     "commercial": "yes",
     "license": "MIT",
@@ -943,26 +1021,32 @@
       {
         "name": "acestep-5Hz-lm-1.7B-Q8_0.gguf",
         "role": "lm",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-5Hz-lm-1.7B-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-5Hz-lm-1.7B-Q8_0.gguf",
+        "sha256": "726f99a82f050b32ebc5c5e36acaa9d7acd06bfe5e579a62b00e0d0d6d0b7ec6"
       },
       {
         "name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/Qwen3-Embedding-0.6B-Q8_0.gguf",
+        "sha256": "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321"
       },
       {
         "name": "acestep-v15-xl-turbo-Q8_0.gguf",
         "role": "dit",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-v15-xl-turbo-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-v15-xl-turbo-Q8_0.gguf",
+        "sha256": "4f1044fb646374fb5730e10f64325766883eb2fc02a643c1b403f2d61f39dc19"
       },
       {
         "name": "vae-BF16.gguf",
         "role": "vae",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/vae-BF16.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf",
+        "sha256": "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8"
       }
     ],
     "name_en": "ACE-Step 1.5 (DiT XL, higher sound quality)",
     "description_en": "Creates full songs from a style and, if you want, your own lyrics: vocals and instrumental, or instrumental only, locally and without Python. Works with ACE-Step 1.5 through acestep.cpp (ace-lm and ace-synth, installed by scripts/build-acestep.sh). It is four files: language model, text encoder, synthesis model and VAE. It uses the XL turbo synthesis model (4B) with the 1.7B language model: higher audio quality with the same 8 steps, so it remains fast. Measured on an RTX 5060 Ti (a 2-minute track): 7-9 s to synthesize, with a peak of 8.4 GB of VRAM, the same as the regular DiT; it also fits on a 12 GB RTX 4070. The GGUFs are a third-party conversion (Serveurperso) with an MIT licence. It changes only one piece compared to the “LM 1.7B, turbo” package, so if you already have it, only that piece is downloaded. Use it with defaults.music in scenes.yaml (music mode).",
+    "purpose": "Para borradores rápidos: una canción sale en segundos.",
+    "purpose_en": "For quick drafts: a song is ready in seconds.",
     "commercial": "yes",
     "license": "MIT"
   },
@@ -977,26 +1061,32 @@
       {
         "name": "acestep-5Hz-lm-1.7B-Q8_0.gguf",
         "role": "lm",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-5Hz-lm-1.7B-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-5Hz-lm-1.7B-Q8_0.gguf",
+        "sha256": "726f99a82f050b32ebc5c5e36acaa9d7acd06bfe5e579a62b00e0d0d6d0b7ec6"
       },
       {
         "name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/Qwen3-Embedding-0.6B-Q8_0.gguf",
+        "sha256": "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321"
       },
       {
         "name": "acestep-v15-sft-Q8_0.gguf",
         "role": "dit",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-v15-sft-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-v15-sft-Q8_0.gguf",
+        "sha256": "17f1984e48aaab27b3eb8ccbf0b754a6656e677884c60ea7003845cfc0059b70"
       },
       {
         "name": "vae-BF16.gguf",
         "role": "vae",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/vae-BF16.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf",
+        "sha256": "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8"
       }
     ],
     "name_en": "ACE-Step 1.5 (DiT SFT, maximum quality)",
     "description_en": "Creates full songs from a style and, if you want, your own lyrics: vocals and instrumental, or instrumental only, locally and without Python. Works with ACE-Step 1.5 through acestep.cpp (ace-lm and ace-synth, installed by scripts/build-acestep.sh). It is four files: language model, text encoder, synthesis model and VAE. It uses the SFT synthesis model, designed for maximum quality with about 50 steps (set inference_steps: 50 and shift: 1.0 in defaults.music). Measured on an RTX 5060 Ti (a 2-minute track): 10-11 s to synthesize versus 6 s for the turbo, with a peak of 8.4 GB of VRAM; it also fits on a 12 GB RTX 4070. The GGUFs are a third-party conversion (Serveurperso) with an MIT licence. It changes only one piece compared to the “LM 1.7B, turbo” package, so if you already have it, only that piece is downloaded. Use it with defaults.music in scenes.yaml (music mode).",
+    "purpose": "Para borradores rápidos: una canción sale en segundos.",
+    "purpose_en": "For quick drafts: a song is ready in seconds.",
     "commercial": "yes",
     "license": "MIT"
   },
@@ -1011,31 +1101,38 @@
       {
         "name": "acestep-5Hz-lm-1.7B-Q8_0.gguf",
         "role": "lm",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-5Hz-lm-1.7B-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-5Hz-lm-1.7B-Q8_0.gguf",
+        "sha256": "726f99a82f050b32ebc5c5e36acaa9d7acd06bfe5e579a62b00e0d0d6d0b7ec6"
       },
       {
         "name": "Qwen3-Embedding-0.6B-Q8_0.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/Qwen3-Embedding-0.6B-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/Qwen3-Embedding-0.6B-Q8_0.gguf",
+        "sha256": "972f23255e46adfe744a0eb9a0039f3c63988f65753b0968d776e8b27168c321"
       },
       {
         "name": "acestep-v15-base-Q8_0.gguf",
         "role": "dit",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/acestep-v15-base-Q8_0.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/acestep-v15-base-Q8_0.gguf",
+        "sha256": "10329f321010cedc3571c24b6371d002ce49238f48be47def4a1c76bf27ee150"
       },
       {
         "name": "vae-BF16.gguf",
         "role": "vae",
-        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/main/vae-BF16.gguf"
+        "url": "https://huggingface.co/Serveurperso/ACE-Step-1.5-GGUF/resolve/666ac70204440867d8c01ba4b119cc79c95b370a/vae-BF16.gguf",
+        "sha256": "0599862ac5d15cd308e1d2e368373aea6c02e25ebd1737ad4a4562a0901b0ef8"
       }
     ],
     "name_en": "ACE-Step 1.5 (DiT base, to change and add parts)",
     "description_en": "The base synthesis model of ACE-Step 1.5, the only one that makes a new part of a song alone (changing or adding in the parts of a song). Splitting a song does not need it: demucs does that. It shares the language model, the text encoder and the VAE with the other ACE-Step packages, so if you have one only the base model is downloaded. Measured on an RTX 4070: 7-13 s a part, with a peak of 7.8-8.3 GB of VRAM. A third-party GGUF conversion (Serveurperso), MIT licence. Nothing to set in defaults.music: the parts use it on their own.",
+    "purpose": "Para borradores rápidos: una canción sale en segundos.",
+    "purpose_en": "For quick drafts: a song is ready in seconds.",
     "commercial": "yes",
     "license": "MIT"
   },
   {
     "id": "music-adapter-chinese-new-year",
+    "base_model": "music-acestep-1-7b-turbo",
     "kind": "adapter",
     "name": "LoRA «Año Nuevo chino» (oficial de ACE-Step)",
     "description": "Adaptador (LoRA) oficial de ACE-Step 1.5 que da a las canciones un sonido de fiesta de Año Nuevo chino: instrumentos tradicionales, percusión festiva y ritmo alegre. Se aplica a todas las canciones del proyecto con defaults.music.adapter (o a una pista con su adapter) y se puede graduar con adapter_scale (1.0 por defecto, menos para un efecto más suave). Son dos archivos en una carpeta (88 MB). Funciona con los modelos de síntesis de 2B (turbo y SFT), no con el XL que es el de por defecto: con este adaptador pon synth_model: acestep-v15-turbo-Q8_0.gguf. Se fusiona en el modelo en menos de un segundo al empezar. Licencia CreativeML OpenRAIL-M (léela antes de un uso comercial): es la del repositorio oficial ACE-Step/ACE-Step-v1.5-chinese-new-year-LoRA.",
@@ -1043,11 +1140,13 @@
     "files": [
       {
         "name": "chinese-new-year/adapter_model.safetensors",
-        "url": "https://huggingface.co/ACE-Step/ACE-Step-v1.5-chinese-new-year-LoRA/resolve/main/adapter_model.safetensors"
+        "url": "https://huggingface.co/ACE-Step/ACE-Step-v1.5-chinese-new-year-LoRA/resolve/cb829a12775740c830a6d49795f16913065dc492/adapter_model.safetensors",
+        "sha256": "78650245c79cbfda7169eae34eb2ccb5f5e639b31a99da0a153a5bbd74194b0d"
       },
       {
         "name": "chinese-new-year/adapter_config.json",
-        "url": "https://huggingface.co/ACE-Step/ACE-Step-v1.5-chinese-new-year-LoRA/resolve/main/adapter_config.json"
+        "url": "https://huggingface.co/ACE-Step/ACE-Step-v1.5-chinese-new-year-LoRA/resolve/cb829a12775740c830a6d49795f16913065dc492/adapter_config.json",
+        "sha256": "e3d4141b980e443648f43c38aed1c608df22d31bae49514070418d98ece77cb2"
       }
     ],
     "name_en": "LoRA “Chinese New Year” (official ACE-Step)",
@@ -1068,11 +1167,13 @@
     "files": [
       {
         "name": "en_US-ljspeech-medium.onnx",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx",
+        "sha256": "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22"
       },
       {
         "name": "en_US-ljspeech-medium.onnx.json",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/ljspeech/medium/en_US-ljspeech-medium.onnx.json",
+        "sha256": "141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860"
       }
     ],
     "description_en": "US English narration, a medium-quality female voice trained on LJ Speech (public domain). It is the one get-piper.sh installs. Only used in video mode.",
@@ -1088,11 +1189,13 @@
     "files": [
       {
         "name": "en_US-lessac-medium.onnx",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/lessac/medium/en_US-lessac-medium.onnx"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/lessac/medium/en_US-lessac-medium.onnx",
+        "sha256": "5efe09e69902187827af646e1a6e9d269dee769f9877d17b16b1b46eeaaf019f"
       },
       {
         "name": "en_US-lessac-medium.onnx.json",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/lessac/medium/en_US-lessac-medium.onnx.json",
+        "sha256": "efe19c417bed055f2d69908248c6ba650fa135bc868b0e6abb3da181dab690a0"
       }
     ],
     "description_en": "US English narration. It is optional: its licence is research-only (use LJSpeech for commercial use). Only used in video mode.",
@@ -1111,11 +1214,13 @@
     "files": [
       {
         "name": "en_US-amy-medium.onnx",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/amy/medium/en_US-amy-medium.onnx"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/amy/medium/en_US-amy-medium.onnx",
+        "sha256": "b3a6e47b57b8c7fbe6a0ce2518161a50f59a9cdd8a50835c02cb02bdd6206c18"
       },
       {
         "name": "en_US-amy-medium.onnx.json",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/amy/medium/en_US-amy-medium.onnx.json"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/en/en_US/amy/medium/en_US-amy-medium.onnx.json",
+        "sha256": "95a23eb4d42909d38df73bb9ac7f45f597dbfcde2d1bf9526fdeaf5466977d77"
       }
     ],
     "description_en": "US English narration, female voice of medium quality. Only used in video mode.",
@@ -1134,11 +1239,13 @@
     "files": [
       {
         "name": "es_ES-davefx-medium.onnx",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx",
+        "sha256": "6658b03b1a6c316ee4c265a9896abc1393353c2d9e1bca7d66c2c442e222a917"
       },
       {
         "name": "es_ES-davefx-medium.onnx.json",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/davefx/medium/es_ES-davefx-medium.onnx.json",
+        "sha256": "0e0dda87c732f6f38771ff274a6380d9252f327dca77aa2963d5fbdf9ec54842"
       }
     ],
     "description_en": "Spanish (Spain) narration, medium quality. Only used in video mode.",
@@ -1154,11 +1261,13 @@
     "files": [
       {
         "name": "es_MX-claude-high.onnx",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_MX/claude/high/es_MX-claude-high.onnx"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_MX/claude/high/es_MX-claude-high.onnx",
+        "sha256": "3ef40a71ea63852cd8ab7e6fa7d2ecdcfa67a0b47c9c48e3f10e02ee02083ea0"
       },
       {
         "name": "es_MX-claude-high.onnx.json",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_MX/claude/high/es_MX-claude-high.onnx.json"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_MX/claude/high/es_MX-claude-high.onnx.json",
+        "sha256": "1afc81f703c0e4cb3b4d7c0dca096b8b54a98806807f0170cf5eb5557723c12d"
       }
     ],
     "description_en": "Spanish (Mexico) narration, high quality (heavier and slower than the medium ones). Only used in video mode.",
@@ -1177,11 +1286,13 @@
     "files": [
       {
         "name": "es_AR-daniela-high.onnx",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_AR/daniela/high/es_AR-daniela-high.onnx"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_AR/daniela/high/es_AR-daniela-high.onnx",
+        "sha256": "7ceb1fc0dab349418c5b54a639ae9ee595212d7c9ea422220d8419163d5cc985"
       },
       {
         "name": "es_AR-daniela-high.onnx.json",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_AR/daniela/high/es_AR-daniela-high.onnx.json"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_AR/daniela/high/es_AR-daniela-high.onnx.json",
+        "sha256": "aedbf69647e1d754c62ecf8e0366ca5f16af3e768e3c6b5329af6eb6bde3852b"
       }
     ],
     "description_en": "Spanish (Argentina) narration, female voice, high quality (heavier and slower than the medium ones). Only used in video mode.",
@@ -1200,11 +1311,13 @@
     "files": [
       {
         "name": "es_MX-ald-medium.onnx",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_MX/ald/medium/es_MX-ald-medium.onnx"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_MX/ald/medium/es_MX-ald-medium.onnx",
+        "sha256": "019b3803293c93e34a206dd2e53a3889209a514e786fd7144f7b70196c579b63"
       },
       {
         "name": "es_MX-ald-medium.onnx.json",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_MX/ald/medium/es_MX-ald-medium.onnx.json"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_MX/ald/medium/es_MX-ald-medium.onnx.json",
+        "sha256": "5a71498158e04afc8099bfd019c7e87c68eb9d042505a2b1a87e5c1ac2b1a61d"
       }
     ],
     "description_en": "Spanish (Mexico) narration, male voice, medium quality. Only used in video mode.",
@@ -1220,11 +1333,13 @@
     "files": [
       {
         "name": "es_ES-carlfm-x_low.onnx",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/carlfm/x_low/es_ES-carlfm-x_low.onnx"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/carlfm/x_low/es_ES-carlfm-x_low.onnx",
+        "sha256": "d69677323a907cd4963f42b29c20a98b5d6bfa7f3e64df339915e4650c00d125"
       },
       {
         "name": "es_ES-carlfm-x_low.onnx.json",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/carlfm/x_low/es_ES-carlfm-x_low.onnx.json"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/carlfm/x_low/es_ES-carlfm-x_low.onnx.json",
+        "sha256": "d9bdfa9ff01eb2bc9e62e7d2593939d1e4c4d8eb7cf75f972731539d12399966"
       }
     ],
     "description_en": "Spanish (Spain) narration, low quality but very light and fast (28 MB). Only used in video mode.",
@@ -1240,11 +1355,13 @@
     "files": [
       {
         "name": "es_ES-sharvard-medium.onnx",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx",
+        "sha256": "40febfb1679c69a4505ff311dc136e121e3419a13a290ef264fdf43ddedd0fb1"
       },
       {
         "name": "es_ES-sharvard-medium.onnx.json",
-        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx.json"
+        "url": "https://huggingface.co/rhasspy/piper-voices/resolve/e7229f7d33a10e145e109b886d661984201ac3c4/es/es_ES/sharvard/medium/es_ES-sharvard-medium.onnx.json",
+        "sha256": "7438c9b699c72b0c3388dae1b68d3f364dc66a2150fe554a1c11f03372957b2c"
       }
     ],
     "description_en": "Spanish (Spain) narration with two speakers in one model: a man and a woman (the speaker is picked in the scene). Medium quality. Only used in video mode.",
@@ -1255,77 +1372,93 @@
   },
   {
     "id": "music-heartmula-3b",
+    "vram_mb": 10240,
     "kind": "heartmula",
     "name": "HeartMuLa 3B + HeartCodec (motor opcional, mucha más calidad)",
     "name_en": "HeartMuLa 3B + HeartCodec (optional engine, much higher quality)",
     "description": "Los pesos del motor de música HeartMuLa: un modelo de lenguaje de 3.000 millones de parámetros que escribe la canción (voz y acompañamiento) a partir de la letra y unas etiquetas de estilo, y el decodificador HeartCodec que la convierte en audio estéreo de 48 kHz. La calidad es muy superior a la de ACE-Step y la letra se entiende mucho mejor, pero es unas 10 veces más lento (una canción de 2 minutos tarda unos 2 minutos) y solo hace canciones nuevas a partir de letra y estilo: sin referencia de audio, remix ni alargar. Necesita unos 10 GB de memoria de GPU (cabe en una tarjeta de 12 GB) y se ejecuta como un servicio .NET (se instala con scripts/get-services.sh), o en otra máquina cuya dirección pones en Ajustes. Licencia Apache 2.0.",
     "description_en": "The weights of the HeartMuLa music engine: a language model of 3 billion parameters that writes the song (voice and accompaniment) from the lyrics and a few style tags, and the HeartCodec decoder that turns it into 48 kHz stereo audio. The quality is far above ACE-Step's and the lyrics are understood much better, but it is about 10 times slower (a 2-minute song takes about 2 minutes) and it only makes new songs from lyrics and style: no audio reference, remix or lengthening. It needs about 10 GB of GPU memory (it fits a 12 GB card) and runs as a .NET service (installed with scripts/get-services.sh), or on another machine whose address you put in Settings. Apache 2.0 license.",
+    "purpose": "Para cuando la calidad importa más que la prisa: unos dos minutos por una canción de dos.",
+    "purpose_en": "For when quality matters more than time: about two minutes for a two-minute song.",
     "size_bytes": 22400063678,
     "files": [
       {
         "name": "config.json",
         "role": "config",
-        "url": "https://huggingface.co/HeartMuLa/HeartMuLaGen/resolve/main/config.json"
+        "url": "https://huggingface.co/HeartMuLa/HeartMuLaGen/resolve/1f9ce19c1b55ccbee30eb6f964ed799c299837ba/config.json",
+        "sha256": "2fc578fc8d8445fa9d73d1925146d53d25b2e5f5d74b8a19aa5c000e37094f41"
       },
       {
         "name": "gen_config.json",
         "role": "config",
-        "url": "https://huggingface.co/HeartMuLa/HeartMuLaGen/resolve/main/gen_config.json"
+        "url": "https://huggingface.co/HeartMuLa/HeartMuLaGen/resolve/1f9ce19c1b55ccbee30eb6f964ed799c299837ba/gen_config.json",
+        "sha256": "2fc578fc8d8445fa9d73d1925146d53d25b2e5f5d74b8a19aa5c000e37094f41"
       },
       {
         "name": "tokenizer.json",
         "role": "tokenizer",
-        "url": "https://huggingface.co/HeartMuLa/HeartMuLaGen/resolve/main/tokenizer.json"
+        "url": "https://huggingface.co/HeartMuLa/HeartMuLaGen/resolve/1f9ce19c1b55ccbee30eb6f964ed799c299837ba/tokenizer.json",
+        "sha256": "79e3e522635f3171300913bb421464a87de6222182a0570b9b2ccba2a964b2b4"
       },
       {
         "name": "HeartMuLa-oss-3B/config.json",
         "role": "index",
-        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/main/config.json"
+        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/0fb70412833981ee706a7254c18c538f9b2dc150/config.json",
+        "sha256": "a05bf0650f560d235fb3a0c109173d44eb3a9b6231fe599968e12706cd20edf4"
       },
       {
         "name": "HeartMuLa-oss-3B/model-00001-of-00004.safetensors",
         "role": "model",
-        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/main/model-00001-of-00004.safetensors"
+        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/0fb70412833981ee706a7254c18c538f9b2dc150/model-00001-of-00004.safetensors",
+        "sha256": "4815367cdbddc0192abe3dbe81e2ae6a6e8978a39ad4dd1d26a20e445b3aeea6"
       },
       {
         "name": "HeartMuLa-oss-3B/model-00002-of-00004.safetensors",
         "role": "model",
-        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/main/model-00002-of-00004.safetensors"
+        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/0fb70412833981ee706a7254c18c538f9b2dc150/model-00002-of-00004.safetensors",
+        "sha256": "f079416ba4c0570231f7a2830a2e95033336a8b3528d1c033a07923a25f4b5d7"
       },
       {
         "name": "HeartMuLa-oss-3B/model-00003-of-00004.safetensors",
         "role": "model",
-        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/main/model-00003-of-00004.safetensors"
+        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/0fb70412833981ee706a7254c18c538f9b2dc150/model-00003-of-00004.safetensors",
+        "sha256": "b43cd60ff50033fa9a5e08c4eb26edff55d5e95e0a313592804ab026ed3b895d"
       },
       {
         "name": "HeartMuLa-oss-3B/model-00004-of-00004.safetensors",
         "role": "model",
-        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/main/model-00004-of-00004.safetensors"
+        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/0fb70412833981ee706a7254c18c538f9b2dc150/model-00004-of-00004.safetensors",
+        "sha256": "07c5f5820c0c00f0b8ad4544ed8a24ae1888f7d8c8a5d8bb3cdaba418a39cf2f"
       },
       {
         "name": "HeartMuLa-oss-3B/model.safetensors.index.json",
         "role": "index",
-        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/main/model.safetensors.index.json"
+        "url": "https://huggingface.co/HeartMuLa/HeartMuLa-oss-3B-happy-new-year/resolve/0fb70412833981ee706a7254c18c538f9b2dc150/model.safetensors.index.json",
+        "sha256": "a96e28d71e3f767c94a7d25723f7ab77ce2abd06d5495315d9770be0e87e00ca"
       },
       {
         "name": "HeartCodec-oss/config.json",
         "role": "index",
-        "url": "https://huggingface.co/HeartMuLa/HeartCodec-oss-20260123/resolve/main/config.json"
+        "url": "https://huggingface.co/HeartMuLa/HeartCodec-oss-20260123/resolve/58ec14fd02a123316e4fdaa9fe49fa7a902d1a6f/config.json",
+        "sha256": "b55a505b4cf5cd22bba40aac0d9d5082d560c1c942fe17583aaa95f28e3c08cf"
       },
       {
         "name": "HeartCodec-oss/model-00001-of-00002.safetensors",
         "role": "codec",
-        "url": "https://huggingface.co/HeartMuLa/HeartCodec-oss-20260123/resolve/main/model-00001-of-00002.safetensors"
+        "url": "https://huggingface.co/HeartMuLa/HeartCodec-oss-20260123/resolve/58ec14fd02a123316e4fdaa9fe49fa7a902d1a6f/model-00001-of-00002.safetensors",
+        "sha256": "50d2c022468a0e127992d99e02117d2efbad2b10fddc8ceaf09550f154e185d4"
       },
       {
         "name": "HeartCodec-oss/model-00002-of-00002.safetensors",
         "role": "codec",
-        "url": "https://huggingface.co/HeartMuLa/HeartCodec-oss-20260123/resolve/main/model-00002-of-00002.safetensors"
+        "url": "https://huggingface.co/HeartMuLa/HeartCodec-oss-20260123/resolve/58ec14fd02a123316e4fdaa9fe49fa7a902d1a6f/model-00002-of-00002.safetensors",
+        "sha256": "6f319d0f5b31858dfe98bd8fc89d3083cbfff74ac75a0531f1a7b86949197917"
       },
       {
         "name": "HeartCodec-oss/model.safetensors.index.json",
         "role": "index",
-        "url": "https://huggingface.co/HeartMuLa/HeartCodec-oss-20260123/resolve/main/model.safetensors.index.json"
+        "url": "https://huggingface.co/HeartMuLa/HeartCodec-oss-20260123/resolve/58ec14fd02a123316e4fdaa9fe49fa7a902d1a6f/model.safetensors.index.json",
+        "sha256": "d19153a142865e4a90508294f36c7ec5ab07d33bf0e8b01a0717c75b80ce6a63"
       }
     ],
     "commercial": "yes",
@@ -1333,32 +1466,39 @@
   },
   {
     "id": "music-diffrhythm2",
+    "vram_mb": 8192,
     "kind": "diffrhythm2",
     "name": "DiffRhythm2 (motor opcional, canciones en inglés en medio minuto)",
     "name_en": "DiffRhythm2 (optional engine, English songs in half a minute)",
     "description": "Los pesos del motor de música DiffRhythm2: un modelo de 1.000 millones de parámetros que hace una canción completa con la letra alineada a partir de la letra con etiquetas de estructura y unas palabras de estilo. Una canción de unos 2 minutos y medio tarda unos 30 segundos y necesita unos 8 GB de memoria de GPU (cabe en una tarjeta de 12 GB). Solo lee letras en inglés (y chino): una letra en español sale mal pronunciada, así que el estudio solo ofrece inglés; no hace instrumentales, ni remix, ni covers, ni alargar, ni usa audio de referencia. Se ejecuta como un servicio .NET (se instala con scripts/get-services.sh) con los pesos de esta entrada (unos 9,5 GB: el modelo, su decodificador, dos modelos MuQ y un codificador de texto), o en otra máquina cuya dirección pones en Ajustes. Licencia Apache 2.0.",
     "description_en": "The weights of the DiffRhythm2 music engine: a model of 1,000 million parameters that makes a full song with the lyrics aligned, from lyrics with structure tags and a few style words. A song of about 2.5 minutes takes about 30 seconds and needs about 8 GB of GPU memory (it fits a 12 GB card). It reads English (and Chinese) lyrics only: Spanish lyrics come out badly pronounced, so the studio offers English only; it makes no instrumentals, remixes, covers or lengthening, and uses no reference audio. It runs as a .NET service (installed with scripts/get-services.sh) with the weights of this entry (about 9.5 GB: the model, its decoder, two MuQ models and a text encoder), or on another machine whose address you put in Settings. Apache 2.0 license.",
+    "purpose": "Para canciones con letra en inglés en medio minuto; no es para uso comercial.",
+    "purpose_en": "For songs with English lyrics in half a minute; not for commercial use.",
     "size_bytes": 10200000000,
     "files": [
       {
         "name": "config.json",
         "role": "config",
-        "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/main/config.json"
+        "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/9aa15742e4889c0eb2e198db6fdab1facf1b6761/config.json",
+        "sha256": "606d6392fdd00398d36373574b4990199580ec7dcc0bd82903a1ff00de82c249"
       },
       {
         "name": "model.safetensors",
         "role": "model",
-        "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/main/model.safetensors"
+        "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/9aa15742e4889c0eb2e198db6fdab1facf1b6761/model.safetensors",
+        "sha256": "a3745f77199eef0615e3ec21288663f9c6b3234078b62c9be8ad040061fc921e"
       },
       {
         "name": "decoder.bin",
         "role": "decoder",
-        "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/main/decoder.bin"
+        "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/9aa15742e4889c0eb2e198db6fdab1facf1b6761/decoder.bin",
+        "sha256": "9ec403c3e8b9ef59f4adbb6d4e4a930f2a1c2d88ff488329fed74e04f15d1cfb"
       },
       {
         "name": "decoder.json",
         "role": "config",
-        "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/main/decoder.json"
+        "url": "https://huggingface.co/ASLP-lab/DiffRhythm2/resolve/9aa15742e4889c0eb2e198db6fdab1facf1b6761/decoder.json",
+        "sha256": "3d96454939a75879b2a8911826ab7371f91e7245d01de858250e92c90520a3b5"
       }
     ],
     "commercial": "no",
@@ -1378,7 +1518,8 @@
       {
         "name": "ggml-large-v3-turbo-q5_0.bin",
         "role": "asr",
-        "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin"
+        "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-large-v3-turbo-q5_0.bin",
+        "sha256": "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2"
       }
     ],
     "commercial": "yes",
@@ -1389,25 +1530,28 @@
     "kind": "video",
     "name": "Wan 2.1 VACE 1.3B (mover personas como en otro vídeo)",
     "name_en": "Wan 2.1 VACE 1.3B (move people like in another video)",
-    "description": "El modelo de la herramienta «Mover como este vídeo» de Editar vídeo: toma el movimiento de las personas de un vídeo y lo aplica a las personas de una imagen, con el fondo de la imagen. Hace clips de 2 segundos (33 fotogramas); tarda unos 330 s en una RTX 5060 Ti y usa unos 5,5 GB de memoria de GPU. Es blando: las personas de la imagen no conservan bien su identidad, y el resultado depende mucho del prompt (describe a las personas y el lugar como los muestra la imagen, con luz natural). No es un modelo de «Crear»: no aparece entre las opciones de generación. Necesita además el servicio de visión (su máscara y su profundidad). Son tres archivos; el VAE y el codificador de texto se comparten con los modelos Wan.",
-    "description_en": "The model of the «Move like this video» tool of Edit video: it takes the movement of the people of a video and applies it to the people of a picture, in the picture's background. It makes clips of 2 seconds (33 frames); it takes about 330 s on an RTX 5060 Ti and uses about 5.5 GB of GPU memory. It is soft: the people of the picture do not keep their identity well, and the result depends a lot on the prompt (describe the people and the place as the picture shows them, with natural lighting). It is not a «Create» model: it is not among the generation options. It also needs the vision service (its mask and its depth). It is three files; the VAE and the text encoder are shared with the Wan models.",
+    "description": "El modelo de «Mover como este vídeo» solo para tarjetas pequeñas (menos de 12 GB): sale peor que el 14B, que es el que usa una tarjeta donde cabe. Toma el movimiento de las personas de un vídeo o de un gesto escrito y lo aplica a las personas de una imagen, con el fondo de la imagen. Hace clips de 2 segundos (33 fotogramas); tarda unos 330 s en una RTX 5060 Ti y usa unos 5,5 GB de memoria de GPU. Es blando, con colores quemados: las personas de la imagen no conservan bien su identidad, y el resultado depende mucho del prompt (describe a las personas y el lugar como los muestra la imagen, con luz natural). No es un modelo de «Crear»: no aparece entre las opciones de generación. Para sacar el movimiento de un vídeo necesita además el servicio de visión (su máscara y su profundidad). Son tres archivos; el VAE y el codificador de texto se comparten con los modelos Wan.",
+    "description_en": "The model of «Move like this video» for small cards only (under 12 GB): it comes out worse than the 14B, which is what a card it fits on uses. It takes the movement of the people of a video or of a written movement and applies it to the people of a picture, in the picture's background. It makes clips of 2 seconds (33 frames); it takes about 330 s on an RTX 5060 Ti and uses about 5.5 GB of GPU memory. It is soft, with burnt colours: the people of the picture do not keep their identity well, and the result depends a lot on the prompt (describe the people and the place as the picture shows them, with natural lighting). It is not a «Create» model: it is not among the generation options. To take the movement from a video it also needs the vision service (its mask and its depth). It is three files; the VAE and the text encoder are shared with the Wan models.",
     "size_bytes": 10606403374,
     "vram_mb": 6144,
     "files": [
       {
         "name": "wan2.1_vace_1.3B_fp16.safetensors",
         "role": "model",
-        "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/diffusion_models/wan2.1_vace_1.3B_fp16.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/ddc3310a3aea914622253a6ef0f14b114ef62f3d/split_files/diffusion_models/wan2.1_vace_1.3B_fp16.safetensors",
+        "sha256": "640ccc0577e6a5d4bb15cd91b11b699ef914fc55f126c5a1c544e152130784f2"
       },
       {
         "name": "umt5-xxl-encoder-Q8_0.gguf",
         "role": "text_encoder",
-        "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/main/umt5-xxl-encoder-Q8_0.gguf"
+        "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q8_0.gguf",
+        "sha256": "2521d4de0bf9e1cc6549866463ceae85e4ec3239bc6063f7488810be39033bbc"
       },
       {
         "name": "wan_2.1_vae.safetensors",
         "role": "vae",
-        "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/main/split_files/vae/wan_2.1_vae.safetensors"
+        "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/ddc3310a3aea914622253a6ef0f14b114ef62f3d/split_files/vae/wan_2.1_vae.safetensors",
+        "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
       }
     ],
     "timing": {
@@ -1415,6 +1559,63 @@
       "resolution": "832x480",
       "steps": 20,
       "frames": 33,
+      "measured": true
+    },
+    "commercial": "yes",
+    "license": "Apache-2.0"
+  },
+  {
+    "id": "video-wan-vace-fun-14b-motion-control",
+    "kind": "video",
+    "name": "Wan 2.2 VACE-Fun 14B (mover personas)",
+    "name_en": "Wan 2.2 VACE-Fun 14B (move people)",
+    "description": "El modelo de la herramienta «Mover como este vídeo» en tarjetas de 12 GB o más: hace que las personas de una imagen se muevan como las de un vídeo o como un gesto escrito, con el fondo de la imagen. Clips de hasta 5 segundos en una tarjeta de 16 GB (unos 14 minutos; los de 2 segundos, unos 4) y de 2 segundos en una de 12 GB. Solo con fotos de personas que hayan dado permiso. Falla sobre todo cuando el movimiento se saca de un vídeo (copia ropa y objetos) y en giros muy rápidos (la cara puede cambiar). Necesita además sd-ideogram (SD_VARIANT=ideogram bash scripts/build-sd.sh) y un modelo local que compruebe la edad. No es un modelo de «Crear». Son seis archivos; el VAE y el codificador de texto se comparten con los modelos Wan.",
+    "description_en": "The model of the «Move like this video» tool on cards of 12 GB or more: it makes the people of a picture move like those of a video or like a written movement, in the picture's background. Clips of up to 5 seconds on a 16 GB card (about 14 minutes; about 4 for 2 seconds) and of 2 seconds on a 12 GB one. Only with pictures of people who gave their permission. It fails mostly when the movement is taken from a video (it copies clothes and things) and on very fast turns (the face can change). It also needs sd-ideogram (SD_VARIANT=ideogram bash scripts/build-sd.sh) and a local model that checks the age. It is not a «Create» model. It is six files; the VAE and the text encoder are shared with the Wan models.",
+    "size_bytes": 28628998294,
+    "vram_mb": 11520,
+    "files": [
+      {
+        "name": "Wan2.2-VACE-Fun-A14B-low-noise-Q4_K_S.gguf",
+        "role": "model",
+        "url": "https://huggingface.co/QuantStack/Wan2.2-VACE-Fun-A14B-GGUF/resolve/93b339260b1d819e2c171dd7ca9e66a761d4a84d/LowNoise/Wan2.2-VACE-Fun-A14B-low-noise-Q4_K_S.gguf",
+        "sha256": "bde561ed44958776a47cebfa35a5202c2b706987aebf76d46c1298cc6286fa3b"
+      },
+      {
+        "name": "Wan2.2-VACE-Fun-A14B-high-noise-Q4_K_S.gguf",
+        "role": "high_noise_model",
+        "url": "https://huggingface.co/QuantStack/Wan2.2-VACE-Fun-A14B-GGUF/resolve/93b339260b1d819e2c171dd7ca9e66a761d4a84d/HighNoise/Wan2.2-VACE-Fun-A14B-high-noise-Q4_K_S.gguf",
+        "sha256": "35d99d193779be7d04c29453591d8dc266f110f7cbc2cc090126c172c514e551"
+      },
+      {
+        "name": "wan2.2_t2v_A14b_low_noise_lora_rank64_lightx2v_4step_1217.safetensors",
+        "role": "lora",
+        "url": "https://huggingface.co/lightx2v/Wan2.2-Distill-Loras/resolve/57adea585d1d21085e2dfc91ce3c7b646cdd9345/wan2.2_t2v_A14b_low_noise_lora_rank64_lightx2v_4step_1217.safetensors",
+        "sha256": "4df7c206f3189472da2f92c0a42dcf308f04433d9c14302d08d56e99a3f51322"
+      },
+      {
+        "name": "wan2.2_t2v_A14b_high_noise_lora_rank64_lightx2v_4step_1217.safetensors",
+        "role": "high_noise_lora",
+        "url": "https://huggingface.co/lightx2v/Wan2.2-Distill-Loras/resolve/57adea585d1d21085e2dfc91ce3c7b646cdd9345/wan2.2_t2v_A14b_high_noise_lora_rank64_lightx2v_4step_1217.safetensors",
+        "sha256": "89003385f8a9d53ba58fd6ede647fdc90292e8568a54683fcfe6db5556a31769"
+      },
+      {
+        "name": "umt5-xxl-encoder-Q8_0.gguf",
+        "role": "text_encoder",
+        "url": "https://huggingface.co/city96/umt5-xxl-encoder-gguf/resolve/b535255bee98c2b0a59ea7c0ae2dcd0c6657b3b7/umt5-xxl-encoder-Q8_0.gguf",
+        "sha256": "2521d4de0bf9e1cc6549866463ceae85e4ec3239bc6063f7488810be39033bbc"
+      },
+      {
+        "name": "wan_2.1_vae.safetensors",
+        "role": "vae",
+        "url": "https://huggingface.co/Comfy-Org/Wan_2.1_ComfyUI_repackaged/resolve/ddc3310a3aea914622253a6ef0f14b114ef62f3d/split_files/vae/wan_2.1_vae.safetensors",
+        "sha256": "2fc39d31359a4b0a64f55876d8ff7fa8d780956ae2cb13463b0223e15148976b"
+      }
+    ],
+    "timing": {
+      "seconds": 830,
+      "resolution": "832x480",
+      "steps": 8,
+      "frames": 81,
       "measured": true
     },
     "commercial": "yes",
@@ -1432,18 +1633,39 @@
       {
         "name": "u2net_human_seg.onnx",
         "role": "person_mask",
-        "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net_human_seg.onnx"
+        "url": "https://github.com/danielgatis/rembg/releases/download/v0.0.0/u2net_human_seg.onnx",
+        "sha256": "01eb6a29a5c4d8edb30b56adad9bb3a2a0535338e480724a213e0acfd2d1c73c"
       },
       {
         "name": "depth-anything-v2-small.onnx",
         "role": "depth",
-        "url": "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/main/onnx/model.onnx"
+        "url": "https://huggingface.co/onnx-community/depth-anything-v2-small/resolve/4472b7362082ad9968fee890ca0f1e5aca36b93d/onnx/model.onnx",
+        "sha256": "afb6a5c28f3b6bf1618c6e43f02073ef9dfdc70e937502d51603e57b0a1df10c"
       }
     ],
     "commercial": "unknown",
-    "commercial_note": "Depth Anything V2 Small es Apache-2.0 sin condiciones (las versiones Base, Large y Giant son no comerciales y no se usan). U²-Net es Apache-2.0 y estos pesos los publica rembg (MIT), pero el modelo de personas se entrenó con el Supervisely Person Dataset, de uso no comercial; si esa licencia alcanza a los pesos no está resuelto, así que su uso comercial no está confirmado. Componente a sustituir: el modelo de personas se cambiará por uno con licencia limpia (docs/MODEL_WATCHLIST.md).",
-    "commercial_note_en": "Depth Anything V2 Small is Apache-2.0 with no conditions (the Base, Large and Giant versions are non-commercial and are not used). U²-Net is Apache-2.0 and these weights are published by rembg (MIT), but the person model was trained on the Supervisely Person Dataset, which is non-commercial; whether that licence reaches the weights is unresolved, so its commercial use is not confirmed. A component to replace: the person model will be swapped for one with a clean licence (docs/MODEL_WATCHLIST.md).",
+    "commercial_note": "Depth Anything V2 Small es Apache-2.0 sin condiciones (las versiones Base, Large y Giant son no comerciales y no se usan). U²-Net es Apache-2.0 y estos pesos los publica rembg (MIT), pero el modelo de personas se entrenó con el Supervisely Person Dataset, de uso no comercial; si esa licencia alcanza a los pesos no está resuelto, así que su uso comercial no está confirmado. Componente a sustituir: el modelo de personas se cambiará por uno con licencia limpia.",
+    "commercial_note_en": "Depth Anything V2 Small is Apache-2.0 with no conditions (the Base, Large and Giant versions are non-commercial and are not used). U²-Net is Apache-2.0 and these weights are published by rembg (MIT), but the person model was trained on the Supervisely Person Dataset, which is non-commercial; whether that licence reaches the weights is unresolved, so its commercial use is not confirmed. A component to replace: the person model will be swapped for one with a clean licence.",
     "license": "Apache-2.0"
+  },
+  {
+    "id": "vision-age-check",
+    "kind": "vision",
+    "name": "Detector de personas para el control de edad",
+    "name_en": "People detector for the age check",
+    "description": "CLIP ViT-B/32 (la mitad de imagen): la primera mirada del control de edad a una foto o un vídeo que subes. Si está seguro de que no hay nadie, pasa sin más; si puede haber alguien, decide el modelo que ha pasado la prueba de edad. No es el juez: sin este archivo, ese modelo mira todas las fotos subidas, que es más lento pero igual de seguro. Se ejecuta en la CPU, en el servicio de visión: los dos vienen con la función «Comprobar la edad de lo que subes» de veritmo setup. Es un archivo.",
+    "description_en": "CLIP ViT-B/32 (the picture half): the first look the age check takes at a picture or a video you upload. When it is sure nobody is in it, it goes on; with somebody possibly in it, the model that passed the age test decides. It is not the judge: without this file that model looks at every uploaded picture, which is slower but just as safe. It runs on the CPU, in the vision service: both come with the feature \"Age check of what you upload\" of veritmo setup. It is one file.",
+    "size_bytes": 351685709,
+    "files": [
+      {
+        "name": "clip-vit-base-patch32-vision.onnx",
+        "role": "people_detector",
+        "url": "https://huggingface.co/Xenova/clip-vit-base-patch32/resolve/6b7c523703ae26e39be4b03774966f8571c7f523/onnx/vision_model.onnx",
+        "sha256": "fd6e1402a588279d1723c7534d4bcba5bc0b14b47dfab0e46f8c47b8270d7d40"
+      }
+    ],
+    "commercial": "yes",
+    "license": "MIT"
   },
   {
     "id": "music-ace-music-flash-q8",
@@ -1453,6 +1675,8 @@
     "name_en": "ACE Music V1 Flash (Q8, recommended)",
     "description": "Canciones con letra o instrumentales de hasta 10 minutos, con voz, en cualquier idioma, a partir de una descripción y, si quieres, tu letra; también versiones (covers) de una grabación y continuar una toma. Funciona con audio.cpp (audiocpp_cli y audiocpp_server, que instala scripts/build-audiocpp.sh) y es un solo archivo GGUF autocontenido (modelo de lenguaje, difusión, codificadores y decodificador). Q8_0 es el paquete recomendado: conserva la letra completa. Medido en una RTX 4070 y una RTX 5060 Ti: una canción de 90 s tarda unos 37-43 s y el pico es de 8,3 GB de VRAM (cabe en 12 GB). Licencia comunitaria de ACE Music: léela antes de aceptar; ofrecerlo como servicio de música a otras personas necesita una licencia aparte.",
     "description_en": "Songs with lyrics or instrumentals of up to 10 minutes, with vocals, in many languages, from a description and, if you want, your lyrics; also covers of a recording and continuing a take. It runs on audio.cpp (audiocpp_cli and audiocpp_server, built by scripts/build-audiocpp.sh) and is one self-contained GGUF file (language model, diffusion model, encoders and decoder). Q8_0 is the recommended package: it keeps the lyrics whole. Measured on an RTX 4070 and an RTX 5060 Ti: a 90 s song takes about 37-43 s and peaks at 8.3 GB of VRAM (it fits 12 GB). ACE Music community licence: read it before accepting; offering it as a music service to other people needs a separate licence.",
+    "purpose": "Para canciones con energía, como pop o rock; en una balada la voz puede salir distorsionada.",
+    "purpose_en": "For songs with energy, such as pop or rock; in a ballad the voice can come out distorted.",
     "size_bytes": 6772988896,
     "files": [
       {
@@ -1478,6 +1702,8 @@
     "name_en": "ACE Music V1 Flash (Q4, smaller)",
     "description": "La misma ACE Music V1 Flash en Q4_0: 4,9 GB de descarga en vez de 6,8 GB. Pierde algo de letra (en una prueba del autor recupera seis de ocho versos frente a los ocho del Q8), así que úsalo solo si falta espacio. Aún sin medir aquí. Licencia comunitaria de ACE Music (ver el paquete Q8).",
     "description_en": "The same ACE Music V1 Flash in Q4_0: a 4.9 GB download instead of 6.8 GB. It loses some of the lyrics (in the author's test it recovers six of eight lines against all eight with Q8), so use it only when space is short. Not measured here yet. ACE Music community licence (see the Q8 package).",
+    "purpose": "Para canciones con energía, como pop o rock; en una balada la voz puede salir distorsionada.",
+    "purpose_en": "For songs with energy, such as pop or rock; in a ballad the voice can come out distorted.",
     "size_bytes": 4889680864,
     "files": [
       {
@@ -1502,6 +1728,8 @@
     "name_en": "YuE2-3B (Q8, non-commercial only)",
     "description": "Canciones completas con voz a partir de un estilo y una letra con secciones ([Verse], [Chorus]), con la partitura ABC que el modelo compone antes del audio (se guarda junto a la canción). Funciona con audio.cpp. Incluye el modelo Q8, el VAE y los cuatro ficheros de configuración. Medido en una RTX 4070 y una RTX 5060 Ti: 15-20 s por una canción corta y unos 5 GB de VRAM. Los pesos son solo para uso no comercial (CC BY-NC 4.0).",
     "description_en": "Full songs with vocals from a style and lyrics with sections ([Verse], [Chorus]), with the ABC score the model writes before the audio (kept beside the song). It runs on audio.cpp. It holds the Q8 model, the VAE and the four configuration files. Measured on an RTX 4070 and an RTX 5060 Ti: 15-20 s for a short song and about 5 GB of VRAM. The weights are for non-commercial use only (CC BY-NC 4.0).",
+    "purpose": "Para baladas y uso personal: su licencia no permite el uso comercial.",
+    "purpose_en": "For ballads and personal use: its licence does not allow commercial use.",
     "size_bytes": 4531978293,
     "files": [
       {
@@ -1522,25 +1750,29 @@
         "name": "sidecars/yue2-model-config.json",
         "role": "config",
         "url": "https://huggingface.co/audio-cpp/Yue2-3B-GGUF/resolve/a27951ca5c137f25b14cdbd153a385d63e0a1a1b/sidecars/yue2-model-config.json",
-        "size": 959
+        "size": 959,
+        "sha256": "ad3477bbef890bf98ae196c1e4b44779494a6231c4ab66f32708eabadf265329"
       },
       {
         "name": "sidecars/yue2-generation-config.json",
         "role": "config",
         "url": "https://huggingface.co/audio-cpp/Yue2-3B-GGUF/resolve/a27951ca5c137f25b14cdbd153a385d63e0a1a1b/sidecars/yue2-generation-config.json",
-        "size": 466
+        "size": 466,
+        "sha256": "203830cebde6e3644eb291925362990d198e66c3b6006cd11f1aaa21904bcc61"
       },
       {
         "name": "sidecars/yue2-qwen.tiktoken",
         "role": "config",
         "url": "https://huggingface.co/audio-cpp/Yue2-3B-GGUF/resolve/a27951ca5c137f25b14cdbd153a385d63e0a1a1b/sidecars/yue2-qwen.tiktoken",
-        "size": 2561218
+        "size": 2561218,
+        "sha256": "b2b1b8dfb5cc5f024bafc373121c6aba3f66f9a5a0269e243470a1de16a33186"
       },
       {
         "name": "sidecars/yue2-vae-config.json",
         "role": "config",
         "url": "https://huggingface.co/audio-cpp/Yue2-3B-GGUF/resolve/a27951ca5c137f25b14cdbd153a385d63e0a1a1b/sidecars/yue2-vae-config.json",
-        "size": 1378
+        "size": 1378,
+        "sha256": "f0191bb9694009956de44e0c361a6f1334760be4c8f848e599bde242a54a0970"
       }
     ],
     "commercial": "no",
@@ -1558,6 +1790,8 @@
     "name_en": "Stable Audio 3 small (music, Q8)",
     "description": "Instrumentales, bucles y texturas a partir de una descripción, de hasta 120 s, en un segundo o dos; también parte de un audio (init) o rellena un tramo (inpainting). Funciona con audio.cpp. 1,7 GB de descarga y unos 1,7 GB de VRAM (medido en una RTX 4070 y una RTX 5060 Ti).",
     "description_en": "Instrumentals, loops and textures from a description, up to 120 s, in a second or two; it can also start from audio (init) or fill a range (inpainting). It runs on audio.cpp. A 1.7 GB download and about 1.7 GB of VRAM (measured on an RTX 4070 and an RTX 5060 Ti).",
+    "purpose": "Para instrumentales, bucles y efectos de sonido, en segundos; no canta.",
+    "purpose_en": "For instrumentals, loops and sound effects, in seconds; it does not sing.",
     "size_bytes": 1683576608,
     "files": [
       {
@@ -1583,6 +1817,8 @@
     "name_en": "Stable Audio 3 small (sound effects, Q8)",
     "description": "Efectos de sonido cortos (pasos sobre grava, lluvia en una ventana) a partir de una descripción, en un segundo. Funciona con audio.cpp. 1,7 GB de descarga y unos 1,7 GB de VRAM.",
     "description_en": "Short sound effects (footsteps on gravel, rain on a window) from a description, in about a second. It runs on audio.cpp. A 1.7 GB download and about 1.7 GB of VRAM.",
+    "purpose": "Para instrumentales, bucles y efectos de sonido, en segundos; no canta.",
+    "purpose_en": "For instrumentals, loops and sound effects, in seconds; it does not sing.",
     "size_bytes": 1683576512,
     "files": [
       {
@@ -1608,6 +1844,8 @@
     "name_en": "Stable Audio 3 medium (music, Q8)",
     "description": "La versión grande de Stable Audio 3 para música: piezas de hasta 380 s con más calidad que la small. Funciona con audio.cpp. 3,6 GB de descarga; aún sin medir aquí.",
     "description_en": "The large Stable Audio 3 for music: pieces of up to 380 s with more quality than the small one. It runs on audio.cpp. A 3.6 GB download; not measured here yet.",
+    "purpose": "Para instrumentales, bucles y efectos de sonido, en segundos; no canta.",
+    "purpose_en": "For instrumentals, loops and sound effects, in seconds; it does not sing.",
     "size_bytes": 3582601408,
     "files": [
       {
@@ -1623,5 +1861,58 @@
     "commercial_note": "Gratis para investigación y uso no comercial, y para uso comercial con menos de 1 M USD de ingresos anuales si te registras en Stability AI; por encima, licencia de Stability AI. Hay que mostrar «Powered by Stability AI». El codificador de texto (Gemma) tiene sus propios términos.",
     "commercial_note_en": "Free for research and non-commercial use, and for commercial use under US$1M of yearly revenue if you register with Stability AI; above that, a licence from Stability AI. You must show \"Powered by Stability AI\". The text encoder (Gemma) has its own terms.",
     "licence_id": "stability-community"
+  },
+  {
+    "id": "gesture-kimodo-soma",
+    "kind": "gesture",
+    "name": "Gestos escritos: modelo de movimiento (Kimodo SOMA)",
+    "name_en": "Written gestures: motion model (Kimodo SOMA)",
+    "description": "Convierte una frase en inglés en un movimiento de la figura de las películas dibujadas. Funciona con kimodo.cpp y necesita también su codificador de texto. 1,1 GB de descarga. Medido en una RTX 5060 Ti: unos 5 s por cada intento de 5 s.",
+    "description_en": "Turns a sentence in English into a movement of the figure of the drawn films. It runs on kimodo.cpp and needs its text encoder too. A 1.1 GB download. Measured on an RTX 5060 Ti: about 5 s for each attempt of 5 s.",
+    "size_bytes": 1133166784,
+    "files": [
+      {
+        "name": "kimodo-soma-rp-v1.1-f32.gguf",
+        "role": "model",
+        "url": "https://huggingface.co/LocalAI-io/Kimodo-SOMA-RP-v1.1-GGML/resolve/65f8b8ab34ee7524161cc87b20ae4cb4f5d3a12d/models/kimodo-soma-rp-v1.1-f32.gguf",
+        "size": 1133166784,
+        "sha256": "3bf1229f4c1eff1d28f5196a854113da2df9a11a5e21c60694630903bf948ee4"
+      }
+    ],
+    "commercial": "conditions",
+    "license": "NVIDIA Open Model License",
+    "commercial_note": "Se puede usar con fines comerciales y lo que sale es tuyo. Modelo de NVIDIA, bajo la NVIDIA Open Model License y sus condiciones de IA de confianza.",
+    "commercial_note_en": "Commercial use is allowed and what comes out is yours. NVIDIA's model, under the NVIDIA Open Model License and its Trustworthy AI terms.",
+    "licence_id": "nvidia-open-model"
+  },
+  {
+    "id": "gesture-kimodo-encoder",
+    "kind": "gesture",
+    "name": "Gestos escritos: codificador de texto (Llama 3, Q8)",
+    "name_en": "Written gestures: text encoder (Llama 3, Q8)",
+    "description": "Lee la frase para el modelo de movimiento de Kimodo (LLM2Vec sobre Llama 3 8B). Construido con Meta Llama 3. 8,2 GB de descarga; en la tarjeta ocupa unos 4,7 GB (por tandas) y si no cabe va en el procesador, más despacio.",
+    "description_en": "Reads the sentence for the Kimodo motion model (LLM2Vec over Llama 3 8B). Built with Meta Llama 3. An 8.2 GB download; on the card it takes about 4.7 GB (a few layers at a time), and where that does not fit it runs on the processor, slower.",
+    "size_bytes": 8149353806,
+    "files": [
+      {
+        "name": "Llama-3-Kimodo-Q8_0.gguf",
+        "role": "text_encoder",
+        "url": "https://huggingface.co/LocalAI-io/Llama-3-Kimodo-GGML/resolve/f583f3ee2b093f6d9ec524463b4152622abf11a6/Llama-3-Kimodo-Q8_0.gguf",
+        "size": 8142058752,
+        "sha256": "b26d0e74b115b33a7f2df5aca04426548365e99217cd590986f8abc4172e4c5c"
+      },
+      {
+        "name": "tokenizer.gguf",
+        "role": "tokenizer",
+        "url": "https://huggingface.co/LocalAI-io/Llama-3-Kimodo-GGML/resolve/f583f3ee2b093f6d9ec524463b4152622abf11a6/tokenizer.gguf",
+        "size": 7295054,
+        "sha256": "81614aca62a98846c02b72cc2e5378e5bdce8b4d507b88f96eb1faa90dae607e"
+      }
+    ],
+    "commercial": "conditions",
+    "license": "Meta Llama 3 Community License",
+    "commercial_note": "Construido con Meta Llama 3 (Built with Meta Llama 3). Uso comercial permitido por debajo de 700 millones de usuarios al mes; lo que sale no puede usarse para mejorar otro modelo de lenguaje.",
+    "commercial_note_en": "Built with Meta Llama 3. Commercial use is allowed below 700 million monthly users; what comes out may not be used to improve another large language model.",
+    "licence_id": "llama3-community"
   }
 ]

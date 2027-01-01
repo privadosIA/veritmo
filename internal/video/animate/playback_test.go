@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"veritmo/internal/platform/agegate/gatetest"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
 )
@@ -21,7 +22,7 @@ func TestAClipAskedForwardIsNotReversed(t *testing.T) {
 	for playback, reversed := range map[string]bool{"": true, "loop": true, "forward": false} {
 		r := &argsRunner{}
 		a := &config.Animate{Engine: config.EngineLTX, Resolution: "768x416", Frames: 97, Playback: playback}
-		_, err := Run(context.Background(), r, Params{Scene: config.Scene{ID: "s", Animate: true, MotionPrompt: "walks"},
+		_, err := Run(context.Background(), r, Params{Cleared: gatetest.Everything(), Scene: config.Scene{ID: "s", Animate: true, MotionPrompt: "walks"},
 			Defaults: config.Defaults{Animate: a}, Image: "s.png", RawPath: "tmp/anim_s.avi", OutPath: "s.anim.mp4"}, nil)
 		if err != nil {
 			t.Fatal(err)

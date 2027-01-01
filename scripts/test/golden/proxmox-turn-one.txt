@@ -1,0 +1,128 @@
+
+# card by turns: GeForce RTX 4070 (0000:02:00.0) belongs to machine 100 and Veritmo (container 300) will be able to use it too, never both at once
+  - the machine keeps the card in its settings: it starts as always
+  - a hook in the machine: when it is turned on, Veritmo STOPS (whatever it was generating is cut) and the card goes to it
+  - a hook in the container: when it starts it takes the card if the machine is off; if not, it starts with the others
+  - the hooks and the script (<T>/h/sbin/veritmo-turn) go on this Proxmox's own disk (<T>/h/vz/snippets), never on a network folder
+  - machine 100 starts with Proxmox; you start Veritmo
+  - the container has nothing from NVIDIA: it is set up completely. With the machine off the card is taken, the userland of the host's version is installed inside (unless it brings it already), with the devices and permissions, and nvidia-smi is checked
+  - the nvidia and nvidia_uvm modules are loaded when Proxmox starts even if the machine has the card
+  - /etc/modprobe.d is not touched: when Proxmox restarts, everything is as the machine leaves it
+  - to undo it all: bash <T>/veritmo-lxc.sh --stop-sharing-gpu --id 300
++ mkdir -p <T>/h/vz/snippets
++ pvesm set local --content iso,vztmpl,backup,snippets
++ write <T>/h/sbin/veritmo-turn   (the script that hands the card over)
++ write <T>/h/etc/veritmo-lxc/turn-300.conf
+  | VM=100
+  | CT=300
+  | GPU=0000:02:00.0
+  | LANG=en
+  | LINES=0
+  | BOOT=vm
+  | VM_ONBOOT=unset
+  | CT_ONBOOT=1
+  | SNIPPETS_ADDED=1
+  | PM_WAS=0
+  | PREPARED=0
+  | UVM_CONF=0
+  | VM_HOOK=veritmo-turn-vm-100.sh
+  | CT_HOOK=veritmo-turn-ct-300.sh
++ write <T>/h/vz/snippets/veritmo-turn-vm-100.sh
+  | #!/bin/bash
+  | # Written by veritmo-lxc.sh (--share-gpu-with-vm). Undo it all with: bash veritmo-lxc.sh --stop-sharing-gpu --id 300
+  | [ "$2" = pre-start ] && exec <T>/h/sbin/veritmo-turn <T>/h/etc/veritmo-lxc/turn-300.conf hook-vm
+  | exit 0
++ write <T>/h/vz/snippets/veritmo-turn-ct-300.sh
+  | #!/bin/bash
+  | # Written by veritmo-lxc.sh (--share-gpu-with-vm). Undo it all with: bash veritmo-lxc.sh --stop-sharing-gpu --id 300
+  | [ "$2" = pre-start ] && exec <T>/h/sbin/veritmo-turn <T>/h/etc/veritmo-lxc/turn-300.conf hook-ct
+  | exit 0
++ qm set 100 --hookscript local:snippets/veritmo-turn-vm-100.sh --onboot 1
++ pct set 300 --hookscript local:snippets/veritmo-turn-ct-300.sh --onboot 0
+# prepare container 300 for the NVIDIA card: modules at boot, the card, its device files and permissions, and the userland of the host's version
++ write <T>/h/etc/modules-load.d/veritmo-nvidia-uvm.conf
+  | # Written by veritmo-lxc.sh (--share-gpu-with-vm): the NVIDIA modules are loaded when Proxmox starts, even if a machine has the card
+  | nvidia
+  | nvidia_uvm
++ pct shutdown 300 --timeout 60
++ <T>/h/sbin/veritmo-turn <T>/h/etc/veritmo-lxc/turn-300.conf take
++ add to <T>/h/pvelxc/300.conf: lxc.cgroup2.devices.allow: c <majors>:* rwm
++ add to <T>/h/pvelxc/300.conf: lxc.mount.entry: <T>/h/dev/nvidia<minor> dev/nvidia<minor> none bind,optional,create=file
++ add to <T>/h/pvelxc/300.conf: lxc.mount.entry: <T>/h/dev/nvidiactl dev/nvidiactl none bind,optional,create=file
++ add to <T>/h/pvelxc/300.conf: lxc.mount.entry: <T>/h/dev/nvidia-uvm dev/nvidia-uvm none bind,optional,create=file
++ add to <T>/h/pvelxc/300.conf: lxc.mount.entry: <T>/h/dev/nvidia-uvm-tools dev/nvidia-uvm-tools none bind,optional,create=file
+# NVIDIA: the number of /dev/nvidia-uvm changes at some boots; it is written down by name and a service of the host renews it before the containers start
++ write <T>/h/etc/veritmo-lxc/300.majors   (name and number of each NVIDIA device, from /proc/devices)
++ write <T>/h/sbin/veritmo-majors
+  | #!/bin/bash
+  | # veritmo-majors: renews the device numbers of NVIDIA in the settings of the containers that Veritmo's script gave a card to.
+  | # Written by veritmo-lxc.sh; a unit of the host runs it before the containers start. Usage: veritmo-majors DIR LXC DEVICES
+  | #   DIR      /etc/veritmo-lxc (what the script wrote down: ID.majors, ID.cards, turn-ID.lines)
+  | #   LXC      /etc/pve/lxc (the settings of the containers)
+  | #   DEVICES  /proc/devices
+  | set -u
+  | DIR="${1:-}"; LXC="${2:-}"; DEVS="${3:-/proc/devices}"
+  | [ -d "$DIR" ] && [ -d "$LXC" ] && [ -r "$DEVS" ] || exit 0
+  | command -v modprobe >/dev/null 2>&1 && modprobe nvidia_uvm >/dev/null 2>&1
+  | for rec in "$DIR"/*.majors; do
+  |     [ -e "$rec" ] || continue
+  |     id="$(basename "$rec" .majors)"; map=""; out=""
+  |     while read -r name old; do
+  |         [ -n "$name" ] || continue
+  |         cur="$(awk -v n="$name" '/^Character devices:/ {c = 1; next} /^Block devices:/ {c = 0} c && $2 == n {print $1; exit}' "$DEVS")"
+  |         if [ -z "$cur" ] || [ "$cur" = "$old" ]; then out="$out$name $old
+  | "; continue; fi
+  |         map="$map$old $cur
+  | "; out="$out$name $cur
+  | "
+  |     done <"$rec"
+  |     [ -n "$map" ] || continue
+  |     for f in "$LXC/$id.conf" "$DIR/turn-$id.lines" "$DIR/$id.cards"; do
+  |         [ -f "$f" ] || continue
+  |         tmp="$(mktemp)" || continue
+  |         MAP="$map" awk 'BEGIN {n = split(ENVIRON["MAP"], l, "\n"); for (i = 1; i <= n; i++) {split(l[i], p, " "); if (p[1] != "") to[p[1]] = p[2]}}
+  |             /^\[/ {snap = 1}
+  |             !snap && $1 == "lxc.cgroup2.devices.allow:" && $2 == "c" {split($3, a, ":"); if (a[1] in to) {$3 = to[a[1]] ":" a[2]; print; next}}
+  |             $1 == "major" && ($2 in to) {print "major " to[$2]; next}
+  |             {print}' "$f" >"$tmp" && cat "$tmp" >"$f"
+  |         rm -f "$tmp"
+  |     done
+  |     printf '%s' "$out" >"$rec"
+  |     logger -t veritmo-majors "container $id: the device numbers of NVIDIA were renewed" >/dev/null 2>&1 || true
+  | done
+  | exit 0
++ write <T>/h/etc/systemd/system/veritmo-lxc-majors.service
+  | [Unit]
+  | Description=Veritmo: renew the device numbers of NVIDIA in the containers' settings (nvidia-uvm gets another one at some boots)
+  | After=systemd-modules-load.service
+  | Before=pve-guests.service
+  | 
+  | [Service]
+  | Type=oneshot
+  | ExecStart=<T>/h/sbin/veritmo-majors <T>/h/etc/veritmo-lxc <T>/h/pvelxc <T>/h/proc_devices
+  | 
+  | [Install]
+  | WantedBy=multi-user.target
++ systemctl daemon-reload
++ systemctl enable veritmo-lxc-majors.service
++ pct start 300
++ pct exec 300 -- bash -c 'export DEBIAN_FRONTEND=noninteractive LC_ALL=C; for i in $(seq 1 60); do apt-get -o DPkg::Lock::Timeout=300 update -qq && break; [ "$i" = 60 ] && exit 1; sleep 5; done; apt-get -o DPkg::Lock::Timeout=300 install -y -qq --no-install-recommends libvulkan1 >/dev/null'
+# NVIDIA: the container needs the userland of exactly the host's driver version (580.126.09); another version stops CUDA with 'Driver/library version mismatch'
++ mkdir -p <T>/h/work
+  downloading the installer of driver 580.126.09 (about 350 MB; 1 to 5 minutes), and what the container gets is taken out of it
++ curl -fsSL -o <T>/h/work/NVIDIA-Linux-x86_64-580.126.09.run http://nvidia.test/580.126.09/NVIDIA-Linux-x86_64-580.126.09.run
++ rm -rf <T>/h/work/extracted-580.126.09
++ sh <T>/h/work/NVIDIA-Linux-x86_64-580.126.09.run --extract-only --target <T>/h/work/extracted-580.126.09
++ tar -czf <T>/h/work/nvidia-580.126.09.tar.gz -C <T>/h/work/extracted-580.126.09 .
++ pct push 300 <T>/h/work/nvidia-580.126.09.tar.gz /tmp/nvidia.tar.gz
++ pct exec 300 -- bash -c 'mkdir -p /tmp/nvidia-install && tar -xzf /tmp/nvidia.tar.gz -C /tmp/nvidia-install && /tmp/nvidia-install/nvidia-installer --no-kernel-modules --no-questions --ui=none --no-nouveau-check --no-dkms --no-install-compat32-libs >/tmp/nvidia-installer.log 2>&1; rc=$?; [ $rc = 0 ] || { echo "the NVIDIA installer failed; the end of what it said:" >&2; tail -n 25 /tmp/nvidia-installer.log >&2; }; rm -rf /tmp/nvidia-install /tmp/nvidia.tar.gz; exit $rc'
++ rm -rf <T>/h/work/extracted-580.126.09 <T>/h/work/nvidia-580.126.09.tar.gz
++ pct exec 300 -- bash -c 'test "$(nvidia-smi --query-gpu=driver_version --format=csv,noheader | head -1)" = '\''580.126.09'\'' || { echo '\''nvidia-smi inside does not show driver 580.126.09'\'' >&2; exit 1; }'
++ pct exec 300 -- nvidia-smi -L
+
+Done. The card GeForce RTX 4070 now goes by turns between machine 100 and Veritmo (container 300).
+  The container is set up and Veritmo has the card now (the machine is off). When you turn the machine on, Veritmo stops and the card goes to it; when you start Veritmo with the machine off, it takes the card again.
+  MIND: when machine 100 is turned on, Veritmo stops and whatever it was generating is cut.
+  Remember: with a single card 8 GB of memory in the container are enough; if you give it another card (--update-gpu), with two about 20 GB are needed for them to work at once.
+  Who has the card now:  <T>/h/sbin/veritmo-turn <T>/h/etc/veritmo-lxc/turn-300.conf status
+  Undo it all:  bash <T>/veritmo-lxc.sh --stop-sharing-gpu --id 300

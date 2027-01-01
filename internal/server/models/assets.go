@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"veritmo/internal/capability"
 	"veritmo/internal/platform/settings"
 
 	"veritmo/internal/music/diffrhythm2"
@@ -26,10 +27,45 @@ type AssetKind struct {
 	Dir        string   `json:"dir"`
 	Extensions []string `json:"extensions"`
 	Note       string   `json:"note,omitempty"`
+	// NoteText is the note in both languages (EN is Note): a client shows the one of its language.
+	NoteText *NoteText `json:"note_text,omitempty"`
 	// Units marks a kind whose assets are a file or a folder, listed and
 	// deleted as one (a music adapter). Its files may be named
 	// "<folder>/<file>": one folder level, each part a bare name.
 	Units bool `json:"-"`
+	// Package marks a kind whose whole folder is one package of one entry of the catalog (the weights of HeartMuLa or DiffRhythm 2, and the README and the
+	// configuration files that come with them): its status is given once, not for each file.
+	Package bool `json:"-"`
+}
+
+// NoteText is a text in Spanish and English.
+type NoteText struct {
+	ES string `json:"es"`
+	EN string `json:"en"`
+}
+
+// noteES is the Spanish of the note of each kind.
+var noteES = map[string]string{
+	"lora":          "Un proyecto aplica estas LoRA a sus imágenes con `loras` (defaults.loras o el de una escena): cada una es una etiqueta en el prompt, que se busca en esta carpeta. Las LoRA de la animación son las de models/video.",
+	"video":         "Modelos de animación: Wan o el módulo de movimiento de AnimateDiff. Un proyecto los usa desde su bloque de animación (defaults.animate).",
+	"heartmula":     "Los usa el motor de música HeartMuLa, que se ejecuta como un servicio .NET.",
+	"transcription": "Sirve para leer la letra de una canción con whisper-cli.",
+	"separation":    "Sirve para separar la voz de una canción con demucs.cpp, de modo que las palabras se midan solo con la voz.",
+	"vision":        "Los usa el servicio de visión de las herramientas de edición de vídeo (máscara de personas y profundidad), que va en el procesador.",
+	"lipsync":       "Los usa el servicio EXPERIMENTAL de sincronización de labios (calidad pobre, apagado salvo que lo pidas). Se hacen con scripts/export-lipsync-models.sh, no se descargan.",
+	"diffrhythm2":   "Los usa el motor de música DiffRhythm2, que se ejecuta como un servicio .NET.",
+	"ace-music":     "Los usa el motor de música ACE Music V1 Flash (audio.cpp).",
+	"yue2":          "Los usa el motor de música YuE2 (audio.cpp). Sus pesos son solo para uso no comercial.",
+	"stable-audio":  "Los usa el motor Stable Audio 3 (audio.cpp): música, bucles y efectos de sonido.",
+	"gesture":       "Sirven para hacer los movimientos escritos para la figura (kimodo.cpp). Hecho con Meta Llama 3.",
+}
+
+func init() {
+	for i := range assetKinds {
+		if k := &assetKinds[i]; k.Note != "" {
+			k.NoteText = &NoteText{ES: noteES[k.Kind], EN: k.Note}
+		}
+	}
 }
 
 var assetKinds = []AssetKind{
@@ -50,10 +86,10 @@ var assetKinds = []AssetKind{
 	// adapter_model.safetensors and adapter_config.json; the engine merges them
 	// into the synthesis model.
 	{Kind: "adapter", Dir: filepath.Join("models", "music", "adapters"), Extensions: []string{".safetensors", ".json"}, Units: true},
-	// The weights of the optional HeartMuLa music engine (a container reads them from here): three small files and
+	// The weights of the optional HeartMuLa music engine (its service reads them from here): three small files and
 	// two folders, one per model, with their shards.
-	{Kind: "heartmula", Dir: filepath.Join("models", "music", "heartmula"), Extensions: []string{".safetensors", ".json"}, Units: true,
-		Note: "Used by the HeartMuLa music engine, which runs in a container."},
+	{Kind: "heartmula", Dir: filepath.Join("models", "music", "heartmula"), Extensions: []string{".safetensors", ".json"}, Units: true, Package: true,
+		Note: "Used by the HeartMuLa music engine, which runs as a .NET service."},
 	// The weights of the optional DiffRhythm2 music engine: its own files and the hub folders of the three models it
 	// reads offline. The engine's build downloads them (see music_diffrhythm2.go).
 	// The Whisper model that reads the lyrics of a song (whisper-cli, on the CPU).
@@ -70,8 +106,8 @@ var assetKinds = []AssetKind{
 	// no catalog entry for them: this only lists what is in the folder.
 	{Kind: "lipsync", Dir: filepath.Join("models", "musetalk"), Extensions: []string{".onnx", ".data", ".json"},
 		Note: "Used by the experimental lip-sync service (poor quality, off unless asked for). Made with scripts/export-lipsync-models.sh, not downloaded."},
-	{Kind: "diffrhythm2", Dir: filepath.Join("models", "music", "diffrhythm2"), Extensions: []string{".safetensors", ".json", ".bin"}, Units: true,
-		Note: "Used by the DiffRhythm2 music engine, which runs in a container."},
+	{Kind: "diffrhythm2", Dir: filepath.Join("models", "music", "diffrhythm2"), Extensions: []string{".safetensors", ".json", ".bin"}, Units: true, Package: true,
+		Note: "Used by the DiffRhythm2 music engine, which runs as a .NET service."},
 	// The three music engines of audio.cpp (audiocpp_cli, audiocpp_server): each in a folder of its own under models/music, so acestep.cpp, which scans
 	// models/music/*.gguf by name, never sees them. ACE Music and Stable Audio 3 are one GGUF file per model; YuE2 is its two GGUF files and the four
 	// sidecar files the runtime reads from <folder>/sidecars/.
@@ -81,6 +117,9 @@ var assetKinds = []AssetKind{
 		Note: "Used by the YuE2 music engine (audio.cpp). Its weights are for non-commercial use only."},
 	{Kind: "stable-audio", Dir: filepath.Join("models", "music", "stable-audio"), Extensions: []string{".gguf"},
 		Note: "Used by the Stable Audio 3 engine (audio.cpp): music, loops and sound effects."},
+	// The motion model and the text encoder (with its tokenizer, which kimodo.cpp looks for beside it) of the written movements of the figure.
+	{Kind: "gesture", Dir: filepath.Join("models", "gestures"), Extensions: []string{".gguf"},
+		Note: "Used to make the movements written for the figure (kimodo.cpp). Built with Meta Llama 3."},
 }
 
 // FindKind is the asset kind with that name.
@@ -165,15 +204,67 @@ type assetKindListing struct {
 // GET /api/assets
 func (h *Handler) handleAssetsList(w http.ResponseWriter, r *http.Request) {
 	out := make([]assetKindListing, 0, len(assetKinds))
+	m := h.host.Machine()
+	// the entry each file of the folders belongs to, and the status of that entry here. The owners are by folder, not by kind: the files of two kinds that share a
+	// folder (the vision models are in models/video) are listed under both, and each is known by the entry that names it. A file that several entries share (a VAE
+	// of a family) takes the best status of the ones that use it: it is not "will not work" because the first model that names it does not fit, when another does.
+	owners, fits := map[string]map[string]modelcat.Entry{}, map[string]capability.Fit{}
+	onlyEntry := map[string]*modelcat.Entry{} // the entry of a kind that is one package
+	installed := h.InstalledCatalog()
+	for i, e := range installed {
+		fits[e.ID] = h.FitOf(e, m)
+		k, ok := FindKind(e.Kind)
+		if !ok {
+			continue
+		}
+		if k.Package {
+			if _, taken := onlyEntry[e.Kind]; !taken {
+				onlyEntry[e.Kind] = &installed[i]
+			}
+		}
+		if owners[k.Dir] == nil {
+			owners[k.Dir] = map[string]modelcat.Entry{}
+		}
+		for _, f := range e.Files {
+			name, _, _ := strings.Cut(f.Name, "/")
+			if cur, taken := owners[k.Dir][name]; !taken || fitRank(fits[e.ID]) < fitRank(fits[cur.ID]) {
+				owners[k.Dir][name] = e
+			}
+		}
+	}
 	for _, k := range assetKinds {
 		assets := workspace.ListAssets(h.KindDir(k))
-		if k.Units {
+		switch {
+		case k.Kind == "adapter":
 			assets = workspace.ListAdapters(h.KindDir(k))
+		case k.Units: // the weights of a service: a few files and folders that are no adapter, each listed whole
+			assets = workspace.ListUnits(h.KindDir(k))
 		}
 		kept := assets[:0]
 		for _, a := range assets {
 			if !strings.HasSuffix(a.Name, ".partial") {
 				kept = append(kept, a)
+			}
+		}
+		pkg := onlyEntry[k.Kind]
+		for i := range kept { // what each one does on this machine; a file of no entry of the catalog is unknown
+			if k.Package && pkg != nil {
+				// one package: every file in its folder is part of it, the README and the configuration too; the first says what it does here, once
+				kept[i].CatalogID = pkg.ID
+				if i == 0 {
+					f := fits[pkg.ID]
+					kept[i].Fit = &f
+				} else {
+					kept[i].PartOf = pkg.ID
+				}
+				continue
+			}
+			if e, ok := owners[k.Dir][kept[i].Name]; ok {
+				f := fits[e.ID]
+				kept[i].CatalogID, kept[i].Fit = e.ID, &f
+			} else {
+				f := unknownFit(m)
+				kept[i].Fit = &f
 			}
 		}
 		out = append(out, assetKindListing{AssetKind: k, Assets: kept})
@@ -189,6 +280,12 @@ func (h *Handler) handleAssetsList(w http.ResponseWriter, r *http.Request) {
 func (h *Handler) InstalledCatalog() []modelcat.Entry {
 	catalog := h.host.Catalog()
 	out := make([]modelcat.Entry, 0, len(catalog))
+	usedBy := map[string]int{} // the entries of a family share files (a VAE, a text encoder): having only those is not a model cut half-way
+	for _, e := range catalog {
+		for _, f := range e.Files {
+			usedBy[e.Kind+"\x00"+f.Name]++
+		}
+	}
 	for _, e := range catalog {
 		k, ok := FindKind(e.Kind)
 		e.Installed = ok && len(e.Files) > 0
@@ -199,14 +296,30 @@ func (h *Handler) InstalledCatalog() []modelcat.Entry {
 			out = append(out, e)
 			continue
 		}
+		present := 0 // files that are there and belong to this entry alone
 		for _, f := range e.Files {
 			if !ok {
 				break
 			}
-			if fi, err := os.Stat(filepath.Join(h.KindDir(k), f.Name)); err != nil || !fi.Mode().IsRegular() {
+			fi, err := os.Stat(filepath.Join(h.KindDir(k), f.Name))
+			if err != nil || !fi.Mode().IsRegular() {
 				e.Installed = false
-				break
+				e.MissingFiles = append(e.MissingFiles, f.Name)
+				continue
 			}
+			if usedBy[e.Kind+"\x00"+f.Name] == 1 {
+				present++
+			}
+			// the name is not enough: an empty file, or one of another size than the catalog gives, is a copy cut half-way or another file
+			if want := e.WantedSize(f); fi.Size() == 0 || (want > 0 && fi.Size() != want) {
+				e.Installed = false
+				e.MissingFiles = append(e.MissingFiles, f.Name)
+			}
+		}
+		if e.Installed || present == 0 {
+			e.MissingFiles = nil
+		} else {
+			e.Incomplete = true
 		}
 		out = append(out, e)
 	}
@@ -231,13 +344,22 @@ func (h *Handler) WithoutHiddenAdult(entries []modelcat.Entry) []modelcat.Entry 
 // GET /api/assets/catalog
 func (h *Handler) handleAssetsCatalog(w http.ResponseWriter, r *http.Request) {
 	entries := h.WithoutHiddenAdult(h.InstalledCatalog())
+	m := h.host.Machine()
 	for i := range entries {
+		fit := h.FitOf(entries[i], m)
 		if t := entries[i].Licence; t != nil && t.ID != "" {
 			accepted := settings.LicenceAccepted(t.ID)
 			terms := *t
 			terms.Accepted = &accepted
 			entries[i].Licence = &terms
+			if !accepted && entries[i].Installed { // a model that was already in the folder never went through the screen of its licence
+				fit = capability.Merge(fit, capability.FitReason{Code: capability.ReasonLicence, Severity: capability.SevWarn, Text: capability.Text{
+					ES: "licencia sin aceptar: " + t.Name + " (léela y acéptala antes de usarlo)",
+					EN: "licence not accepted: " + t.Name + " (read and accept it before using it)"},
+					Detail: map[string]any{"licence_id": t.ID, "commercial": t.Commercial}})
+			}
 		}
+		entries[i].Fit = &fit
 	}
 	api.WriteJSON(w, http.StatusOK, map[string]any{"entries": entries})
 }
@@ -314,4 +436,17 @@ func (h *Handler) findCatalog(id string) (modelcat.Entry, bool) {
 		}
 	}
 	return modelcat.Entry{}, false
+}
+
+// fitRank orders the statuses from the best to the worst for choosing among the entries that share a file: ready, tight, unknown, does not fit.
+func fitRank(f capability.Fit) int {
+	switch f.Status {
+	case capability.FitReady:
+		return 0
+	case capability.FitTight:
+		return 1
+	case capability.FitUnknown:
+		return 2
+	}
+	return 3
 }

@@ -1,0 +1,1119 @@
+{
+ "pieces": [
+  {
+   "name": "figure",
+   "es": "Maniquí",
+   "en": "Mannequin"
+  },
+  {
+   "name": "house",
+   "es": "Casa",
+   "en": "House",
+   "acts": ["goes-on", "goes-out", "flickers"]
+  },
+  {
+   "name": "building",
+   "es": "Edificio",
+   "en": "Building"
+  },
+  {
+   "name": "frame",
+   "es": "Foto enmarcada",
+   "en": "Framed picture"
+  },
+  {
+   "name": "page",
+   "es": "Hoja escrita",
+   "en": "Written page"
+  },
+  {
+   "name": "clock",
+   "es": "Reloj",
+   "en": "Clock",
+   "acts": ["runs", "stops", "runs-back"]
+  },
+  {
+   "name": "note",
+   "es": "Nota musical",
+   "en": "Musical note"
+  },
+  {
+   "name": "guitar",
+   "es": "Guitarra",
+   "en": "Guitar"
+  },
+  {
+   "name": "leaf",
+   "es": "Hoja de árbol",
+   "en": "Leaf"
+  },
+  {
+   "name": "tree",
+   "es": "Árbol",
+   "en": "Tree"
+  },
+  {
+   "name": "sun",
+   "es": "Sol",
+   "en": "Sun"
+  },
+  {
+   "name": "car",
+   "es": "Coche",
+   "en": "Car",
+   "acts": ["crosses", "stops"]
+  },
+  {
+   "name": "train",
+   "es": "Tren",
+   "en": "Train",
+   "acts": ["crosses", "stops"]
+  },
+  {
+   "name": "boat",
+   "es": "Velero",
+   "en": "Sailing boat",
+   "acts": ["crosses", "stops"],
+   "also": ["sailboat"]
+  },
+  {
+   "name": "rowboat",
+   "es": "Barca",
+   "en": "Rowing boat"
+  },
+  {
+   "name": "heart",
+   "es": "Corazón",
+   "en": "Heart",
+   "acts": ["beats", "breaks"]
+  },
+  {
+   "name": "moon",
+   "es": "Luna",
+   "en": "Moon"
+  },
+  {
+   "name": "star",
+   "es": "Estrella",
+   "en": "Star"
+  },
+  {
+   "name": "door",
+   "es": "Puerta",
+   "en": "Door",
+   "acts": ["opens", "closes"]
+  },
+  {
+   "name": "bridge",
+   "es": "Puente",
+   "en": "Bridge"
+  },
+  {
+   "name": "bird",
+   "es": "Pájaro",
+   "en": "Bird"
+  },
+  {
+   "name": "butterfly",
+   "es": "Mariposa",
+   "en": "Butterfly"
+  },
+  {
+   "name": "umbrella",
+   "es": "Paraguas",
+   "en": "Umbrella",
+   "acts": ["opens"]
+  },
+  {
+   "name": "chair",
+   "es": "Silla",
+   "en": "Chair"
+  },
+  {
+   "name": "table",
+   "es": "Mesa",
+   "en": "Table"
+  },
+  {
+   "name": "bed",
+   "es": "Cama",
+   "en": "Bed"
+  },
+  {
+   "name": "window",
+   "es": "Ventana",
+   "en": "Window",
+   "acts": ["opens", "closes"]
+  },
+  {
+   "name": "flower",
+   "es": "Flor",
+   "en": "Flower"
+  },
+  {
+   "name": "rose",
+   "es": "Rosa",
+   "en": "Rose"
+  },
+  {
+   "name": "cloud",
+   "es": "Nube",
+   "en": "Cloud"
+  },
+  {
+   "name": "rain",
+   "es": "Lluvia",
+   "en": "Rain"
+  },
+  {
+   "name": "mountain",
+   "es": "Montaña",
+   "en": "Mountain"
+  },
+  {
+   "name": "wave",
+   "es": "Ola",
+   "en": "Wave"
+  },
+  {
+   "name": "island",
+   "es": "Isla",
+   "en": "Island"
+  },
+  {
+   "name": "lighthouse",
+   "es": "Faro",
+   "en": "Lighthouse"
+  },
+  {
+   "name": "fire",
+   "es": "Hoguera",
+   "en": "Fire"
+  },
+  {
+   "name": "candle",
+   "es": "Vela",
+   "en": "Candle",
+   "acts": ["is-lit", "goes-out"]
+  },
+  {
+   "name": "streetlamp",
+   "es": "Farola",
+   "en": "Streetlamp",
+   "acts": ["goes-on", "goes-out", "flickers"]
+  },
+  {
+   "name": "glass",
+   "es": "Copa",
+   "en": "Glass"
+  },
+  {
+   "name": "bottle",
+   "es": "Botella",
+   "en": "Bottle"
+  },
+  {
+   "name": "cup",
+   "es": "Taza",
+   "en": "Cup"
+  },
+  {
+   "name": "letter",
+   "es": "Carta",
+   "en": "Letter"
+  },
+  {
+   "name": "book",
+   "es": "Libro",
+   "en": "Book",
+   "acts": ["opens"]
+  },
+  {
+   "name": "key",
+   "es": "Llave",
+   "en": "Key"
+  },
+  {
+   "name": "lock",
+   "es": "Candado",
+   "en": "Padlock"
+  },
+  {
+   "name": "phone",
+   "es": "Teléfono",
+   "en": "Telephone"
+  },
+  {
+   "name": "radio",
+   "es": "Radio",
+   "en": "Radio"
+  },
+  {
+   "name": "microphone",
+   "es": "Micrófono",
+   "en": "Microphone"
+  },
+  {
+   "name": "piano",
+   "es": "Piano",
+   "en": "Piano"
+  },
+  {
+   "name": "drum",
+   "es": "Tambor",
+   "en": "Drum"
+  },
+  {
+   "name": "suitcase",
+   "es": "Maleta",
+   "en": "Suitcase"
+  },
+  {
+   "name": "plane",
+   "es": "Avión",
+   "en": "Plane"
+  },
+  {
+   "name": "bicycle",
+   "es": "Bicicleta",
+   "en": "Bicycle"
+  },
+  {
+   "name": "anchor",
+   "es": "Ancla",
+   "en": "Anchor"
+  },
+  {
+   "name": "ladder",
+   "es": "Escalera",
+   "en": "Ladder"
+  },
+  {
+   "name": "path",
+   "es": "Camino",
+   "en": "Path"
+  },
+  {
+   "name": "fence",
+   "es": "Valla",
+   "en": "Fence"
+  },
+  {
+   "name": "crown",
+   "es": "Corona",
+   "en": "Crown"
+  },
+  {
+   "name": "ring",
+   "es": "Anillo",
+   "en": "Ring"
+  },
+  {
+   "name": "balloon",
+   "es": "Globo",
+   "en": "Balloon",
+   "acts": ["escapes"]
+  },
+  {
+   "name": "record",
+   "es": "Disco",
+   "en": "Record",
+   "acts": ["spins"]
+  },
+  {
+   "name": "banknote",
+   "es": "Billete",
+   "en": "Banknote"
+  },
+  {
+   "name": "coins",
+   "es": "Monedas",
+   "en": "Coins"
+  },
+  {
+   "name": "coat",
+   "es": "Abrigo",
+   "en": "Coat"
+  },
+  {
+   "name": "mirror",
+   "es": "Espejo",
+   "en": "Mirror"
+  },
+  {
+   "name": "lantern",
+   "es": "Farolillo",
+   "en": "Lantern",
+   "acts": ["goes-on", "goes-out", "flickers"]
+  },
+  {
+   "name": "shoes",
+   "es": "Zapatos",
+   "en": "Shoes"
+  },
+  {
+   "name": "globe",
+   "es": "Globo terráqueo",
+   "en": "Globe"
+  },
+  {
+   "name": "headphones",
+   "es": "Auriculares",
+   "en": "Headphones"
+  },
+  {
+   "name": "camera",
+   "es": "Cámara",
+   "en": "Camera"
+  },
+  {
+   "name": "sofa",
+   "es": "Sofá",
+   "en": "Sofa"
+  },
+  {
+   "name": "desk",
+   "es": "Escritorio",
+   "en": "Desk"
+  },
+  {
+   "name": "hourglass",
+   "es": "Reloj de arena",
+   "en": "Hourglass"
+  },
+  {
+   "name": "bench",
+   "es": "Banco",
+   "en": "Bench"
+  },
+  {
+   "name": "bus",
+   "es": "Autobús",
+   "en": "Bus",
+   "acts": ["crosses", "stops"]
+  },
+  {
+   "name": "dog",
+   "es": "Perro",
+   "en": "Dog"
+  },
+  {
+   "name": "cat",
+   "es": "Gato",
+   "en": "Cat"
+  },
+  {
+   "name": "fish",
+   "es": "Pez",
+   "en": "Fish"
+  }
+ ],
+ "acts": [
+  {"name": "appears", "es": "aparece", "en": "appears", "all": true},
+  {"name": "grows", "es": "crece", "en": "grows", "all": true},
+  {"name": "spins", "es": "gira", "en": "spins", "all": true},
+  {"name": "jumps", "es": "salta al compás", "en": "jumps to the beat", "all": true},
+  {"name": "floats", "es": "flota", "en": "floats", "all": true},
+  {"name": "falls", "es": "cae", "en": "falls", "all": true},
+  {"name": "leaves", "es": "se va", "en": "leaves", "all": true},
+  {"name": "runs", "es": "anda", "en": "runs"},
+  {"name": "stops", "es": "se para", "en": "stops"},
+  {"name": "runs-back", "es": "va hacia atrás", "en": "runs back"},
+  {"name": "goes-on", "es": "se enciende", "en": "goes on"},
+  {"name": "goes-out", "es": "se apaga", "en": "goes out"},
+  {"name": "flickers", "es": "parpadea", "en": "flickers"},
+  {"name": "crosses", "es": "cruza", "en": "crosses"},
+  {"name": "opens", "es": "se abre", "en": "opens"},
+  {"name": "closes", "es": "se cierra", "en": "closes"},
+  {"name": "beats", "es": "late", "en": "beats"},
+  {"name": "breaks", "es": "se rompe", "en": "breaks"},
+  {"name": "is-lit", "es": "se enciende", "en": "is lit"},
+  {"name": "escapes", "es": "se escapa", "en": "escapes"}
+ ],
+ "sets": [
+  {
+   "name": "street",
+   "es": "Calle",
+   "en": "Street",
+   "has": [],
+   "admits": [
+    "figure",
+    "house",
+    "building",
+    "streetlamp",
+    "car",
+    "bus",
+    "bicycle",
+    "tree",
+    "fence",
+    "bench",
+    "dog",
+    "cat",
+    "bird",
+    "moon",
+    "star",
+    "sun",
+    "cloud",
+    "rain",
+    "umbrella",
+    "suitcase",
+    "balloon",
+    "heart",
+    "guitar",
+    "note",
+    "coat"
+   ],
+   "does": ["walk", "lean", "walk-slow", "dance-3", "wave"]
+  },
+  {
+   "name": "room",
+   "es": "Habitación",
+   "en": "Room",
+   "has": [
+    "bed",
+    "table",
+    "chair",
+    "door"
+   ],
+   "admits": [
+    "figure",
+    "bed",
+    "chair",
+    "table",
+    "door",
+    "window",
+    "frame",
+    "clock",
+    "lantern",
+    "mirror",
+    "coat",
+    "shoes",
+    "suitcase",
+    "guitar",
+    "piano",
+    "radio",
+    "record",
+    "book",
+    "letter",
+    "page",
+    "phone",
+    "candle",
+    "cup",
+    "glass",
+    "bottle",
+    "key",
+    "lock",
+    "ring",
+    "heart",
+    "note",
+    "flower",
+    "rose",
+    "coins",
+    "banknote",
+    "globe",
+    "headphones",
+    "camera",
+    "sofa",
+    "desk",
+    "hourglass",
+    "cat",
+    "dog"
+   ],
+   "does": ["sitting", "window", "sleep", "guitar-sitting", "write", "walk-slow", "dance-2"]
+  },
+  {
+   "name": "studio",
+   "es": "Estudio",
+   "en": "Music studio",
+   "has": [
+    "piano",
+    "guitar",
+    "drum"
+   ],
+   "admits": [
+    "figure",
+    "piano",
+    "guitar",
+    "drum",
+    "microphone",
+    "record",
+    "radio",
+    "note",
+    "page",
+    "book",
+    "chair",
+    "table",
+    "clock",
+    "frame",
+    "lantern",
+    "cup",
+    "phone",
+    "letter",
+    "heart",
+    "headphones",
+    "desk"
+   ],
+   "does": ["piano", "guitar-standing", "drum", "sing", "guitar-sitting", "dance-1"]
+  },
+  {
+   "name": "field",
+   "es": "Campo",
+   "en": "Field",
+   "has": [],
+   "admits": [
+    "figure",
+    "tree",
+    "flower",
+    "rose",
+    "mountain",
+    "fence",
+    "bird",
+    "butterfly",
+    "sun",
+    "moon",
+    "star",
+    "cloud",
+    "rain",
+    "leaf",
+    "bicycle",
+    "balloon",
+    "guitar",
+    "suitcase",
+    "umbrella",
+    "ladder",
+    "house",
+    "heart",
+    "dog"
+   ],
+   "does": ["lie-down", "walk-happy", "pick-up", "wave", "dance-2", "walk", "kneel"]
+  },
+  {
+   "name": "beach",
+   "es": "Playa",
+   "en": "Beach",
+   "has": [
+    "chair"
+   ],
+   "admits": [
+    "figure",
+    "boat",
+    "rowboat",
+    "island",
+    "anchor",
+    "umbrella",
+    "chair",
+    "wave",
+    "sun",
+    "moon",
+    "star",
+    "cloud",
+    "bird",
+    "lighthouse",
+    "guitar",
+    "fire",
+    "balloon",
+    "heart",
+    "dog",
+    "fish"
+   ],
+   "does": ["sitting", "lie-down", "walk-slow", "lean", "pick-up", "wave", "dance-1"]
+  },
+  {
+   "name": "snow",
+   "es": "Nieve",
+   "en": "Snow",
+   "has": [],
+   "admits": [
+    "figure",
+    "tree",
+    "house",
+    "streetlamp",
+    "fence",
+    "mountain",
+    "moon",
+    "star",
+    "cloud",
+    "fire",
+    "bird",
+    "suitcase",
+    "coat",
+    "heart",
+    "dog"
+   ],
+   "does": ["lean", "cold", "walk-slow", "pick-up", "lie-down", "kneel"]
+  },
+  {
+   "name": "stage",
+   "es": "Escenario",
+   "en": "Stage",
+   "has": [
+    "piano",
+    "drum",
+    "guitar"
+   ],
+   "admits": [
+    "figure",
+    "microphone",
+    "piano",
+    "guitar",
+    "drum",
+    "chair",
+    "note",
+    "star",
+    "sun",
+    "moon",
+    "heart",
+    "crown",
+    "flower",
+    "rose",
+    "balloon",
+    "headphones"
+   ],
+   "does": ["sing", "piano", "dance-1", "guitar-standing", "drum", "dance-2", "dance-3"]
+  },
+  {
+   "name": "table",
+   "es": "Mesa de juguetes",
+   "en": "Toy table",
+   "has": [],
+   "admits": [
+    "figure",
+    "house",
+    "building",
+    "frame",
+    "page",
+    "clock",
+    "note",
+    "guitar",
+    "leaf",
+    "tree",
+    "sun",
+    "car",
+    "train",
+    "boat",
+    "rowboat",
+    "heart",
+    "moon",
+    "star",
+    "door",
+    "bridge",
+    "bird",
+    "butterfly",
+    "umbrella",
+    "chair",
+    "table",
+    "bed",
+    "window",
+    "flower",
+    "rose",
+    "cloud",
+    "rain",
+    "mountain",
+    "wave",
+    "island",
+    "lighthouse",
+    "fire",
+    "candle",
+    "streetlamp",
+    "glass",
+    "bottle",
+    "cup",
+    "letter",
+    "book",
+    "key",
+    "lock",
+    "phone",
+    "radio",
+    "microphone",
+    "piano",
+    "drum",
+    "suitcase",
+    "plane",
+    "bicycle",
+    "anchor",
+    "ladder",
+    "fence",
+    "crown",
+    "ring",
+    "balloon",
+    "record",
+    "banknote",
+    "coins",
+    "coat",
+    "mirror",
+    "lantern",
+    "shoes",
+    "globe",
+    "headphones",
+    "camera",
+    "sofa",
+    "desk",
+    "hourglass",
+    "bench",
+    "bus",
+    "dog",
+    "cat",
+    "fish"
+   ],
+   "does": ["walk", "sitting", "wave", "dance-2"]
+  }
+ ],
+ "lights": [
+  {
+   "name": "day",
+   "es": "Día",
+   "en": "Day"
+  },
+  {
+   "name": "night",
+   "es": "Noche",
+   "en": "Night"
+  },
+  {
+   "name": "dawn",
+   "es": "Amanecer",
+   "en": "Dawn"
+  },
+  {
+   "name": "rain",
+   "es": "Lluvia",
+   "en": "Rain"
+  }
+ ],
+ "shots": [
+  {
+   "name": "close",
+   "es": "Acercamiento",
+   "en": "Push in"
+  },
+  {
+   "name": "travelling",
+   "es": "Travelling",
+   "en": "Tracking"
+  },
+  {
+   "name": "low",
+   "es": "A ras de suelo",
+   "en": "Low"
+  },
+  {
+   "name": "reveal",
+   "es": "Descubrir",
+   "en": "Reveal"
+  },
+  {
+   "name": "orbit",
+   "es": "Alrededor",
+   "en": "Orbit"
+  },
+  {
+   "name": "pair",
+   "es": "Dos piezas",
+   "en": "Pair"
+  },
+  {
+   "name": "overhead",
+   "es": "Desde arriba",
+   "en": "Overhead"
+  },
+  {
+   "name": "crossing",
+   "es": "Algo cruza",
+   "en": "Crossing"
+  }
+ ],
+ "joins": [
+  {
+   "name": "window",
+   "es": "Ventana",
+   "en": "Window"
+  },
+  {
+   "name": "portal",
+   "es": "Por la casa",
+   "en": "Through the house",
+   "needs": "house",
+   "off_set": true
+  },
+  {
+   "name": "stretch",
+   "es": "Las agujas",
+   "en": "Clock hands",
+   "needs": "clock",
+   "off_set": true
+  }
+ ],
+ "gestures": [
+  {
+   "name": "walk",
+   "es": "Andar",
+   "en": "Walk"
+  },
+  {
+   "name": "walk-slow",
+   "es": "Andar despacio",
+   "en": "Walk slowly"
+  },
+  {
+   "name": "walk-happy",
+   "es": "Andar contento",
+   "en": "Walk happily"
+  },
+  {
+   "name": "walk-tired",
+   "es": "Andar cansado",
+   "en": "Walk tired"
+  },
+  {
+   "name": "run",
+   "es": "Correr",
+   "en": "Run"
+  },
+  {
+   "name": "stop",
+   "es": "Pararse",
+   "en": "Stop"
+  },
+  {
+   "name": "turn",
+   "es": "Girarse",
+   "en": "Turn"
+  },
+  {
+   "name": "sit-down",
+   "es": "Sentarse",
+   "en": "Sit down",
+   "uses": [
+    "chair"
+   ]
+  },
+  {
+   "name": "get-up",
+   "es": "Levantarse",
+   "en": "Get up",
+   "uses": [
+    "chair"
+   ]
+  },
+  {
+   "name": "sitting",
+   "es": "Estar sentado",
+   "en": "Sit",
+   "uses": [
+    "chair"
+   ]
+  },
+  {
+   "name": "wave",
+   "es": "Saludar",
+   "en": "Wave"
+  },
+  {
+   "name": "point",
+   "es": "Señalar",
+   "en": "Point"
+  },
+  {
+   "name": "look-up",
+   "es": "Mirar arriba",
+   "en": "Look up"
+  },
+  {
+   "name": "look-around",
+   "es": "Mirar alrededor",
+   "en": "Look around"
+  },
+  {
+   "name": "search",
+   "es": "Buscar",
+   "en": "Search"
+  },
+  {
+   "name": "think",
+   "es": "Pensar",
+   "en": "Think"
+  },
+  {
+   "name": "wait",
+   "es": "Esperar",
+   "en": "Wait"
+  },
+  {
+   "name": "dance-1",
+   "es": "Bailar (1)",
+   "en": "Dance (1)"
+  },
+  {
+   "name": "dance-2",
+   "es": "Bailar (2)",
+   "en": "Dance (2)"
+  },
+  {
+   "name": "dance-3",
+   "es": "Bailar (3)",
+   "en": "Dance (3)"
+  },
+  {
+   "name": "jump",
+   "es": "Saltar",
+   "en": "Jump"
+  },
+  {
+   "name": "celebrate",
+   "es": "Celebrar",
+   "en": "Celebrate"
+  },
+  {
+   "name": "hug",
+   "es": "Abrazar",
+   "en": "Hug"
+  },
+  {
+   "name": "cry",
+   "es": "Llorar",
+   "en": "Cry"
+  },
+  {
+   "name": "laugh",
+   "es": "Reír",
+   "en": "Laugh"
+  },
+  {
+   "name": "sleep",
+   "es": "Dormir",
+   "en": "Sleep",
+   "uses": [
+    "bed"
+   ]
+  },
+  {
+   "name": "lie-down",
+   "es": "Tumbarse",
+   "en": "Lie down"
+  },
+  {
+   "name": "kneel",
+   "es": "Arrodillarse",
+   "en": "Kneel"
+  },
+  {
+   "name": "pick-up",
+   "es": "Recoger",
+   "en": "Pick up"
+  },
+  {
+   "name": "carry",
+   "es": "Llevar algo",
+   "en": "Carry",
+   "uses": [
+    "suitcase"
+   ]
+  },
+  {
+   "name": "give",
+   "es": "Dar algo",
+   "en": "Give"
+  },
+  {
+   "name": "open-door",
+   "es": "Abrir una puerta",
+   "en": "Open a door",
+   "uses": [
+    "door"
+   ]
+  },
+  {
+   "name": "peek",
+   "es": "Asomarse",
+   "en": "Peek"
+  },
+  {
+   "name": "goodbye",
+   "es": "Despedirse",
+   "en": "Say goodbye"
+  },
+  {
+   "name": "sing",
+   "es": "Cantar",
+   "en": "Sing"
+  },
+  {
+   "name": "guitar-standing",
+   "es": "Guitarra de pie",
+   "en": "Guitar, standing",
+   "uses": [
+    "guitar"
+   ]
+  },
+  {
+   "name": "guitar-sitting",
+   "es": "Guitarra sentado",
+   "en": "Guitar, sitting",
+   "uses": [
+    "guitar",
+    "chair"
+   ]
+  },
+  {
+   "name": "piano",
+   "es": "Piano",
+   "en": "Piano",
+   "uses": [
+    "piano"
+   ]
+  },
+  {
+   "name": "drum",
+   "es": "Tambor",
+   "en": "Drum",
+   "uses": [
+    "drum"
+   ]
+  },
+  {
+   "name": "write",
+   "es": "Escribir",
+   "en": "Write",
+   "uses": [
+    "table"
+   ]
+  },
+  {
+   "name": "read",
+   "es": "Leer",
+   "en": "Read",
+   "uses": [
+    "book"
+   ]
+  },
+  {
+   "name": "cold",
+   "es": "Tener frío",
+   "en": "Be cold"
+  },
+  {
+   "name": "window",
+   "es": "Mirar por la ventana",
+   "en": "Look out of the window",
+   "uses": ["window"],
+   "in": ["room"]
+  },
+  {
+   "name": "lean",
+   "es": "Apoyarse",
+   "en": "Lean",
+   "in": ["street", "beach", "snow"]
+  }
+ ],
+ "symbols": [
+  "heart",
+  "star",
+  "moon",
+  "sun",
+  "note",
+  "cloud",
+  "rain",
+  "balloon",
+  "crown"
+ ]
+}

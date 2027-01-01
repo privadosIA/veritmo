@@ -26,7 +26,7 @@ const linesLayoutVersion = "1"
 // speaker and start. The label of who says a line is not part of it: it changes no sound.
 func SceneAudioHash(cfg *config.Config, scene config.Scene) string {
 	if !scene.HasLines() {
-		return cache.AudioHash(cache.AudioParams{Text: scene.TTSText, Speed: scene.Speed, Voice: tts.CacheVoice(cfg.VoiceFor(scene)), Speaker: cfg.SpeakerFor(scene)})
+		return cache.AudioHash(cache.AudioParams{Text: scene.TTSText, Speed: scene.SpeechSpeed(), Voice: tts.CacheVoice(cfg.VoiceFor(scene)), Speaker: cfg.SpeakerFor(scene)})
 	}
 	type keyed struct {
 		Voice   string   `json:"voice"`
@@ -39,7 +39,7 @@ func SceneAudioHash(cfg *config.Config, scene config.Scene) string {
 		ls[i] = keyed{tts.CacheVoice(cfg.LineVoice(l)), cfg.LineSpeaker(l), l.Text, l.Start}
 	}
 	raw, _ := json.Marshal(ls)
-	return cache.AudioHash(cache.AudioParams{Text: "lines/" + linesLayoutVersion + ":" + string(raw), Speed: scene.Speed, Voice: "lines"})
+	return cache.AudioHash(cache.AudioParams{Text: "lines/" + linesLayoutVersion + ":" + string(raw), Speed: scene.SpeechSpeed(), Voice: "lines"})
 }
 
 // lineWavPath is where the audio of one line of a scene is made (project-relative, in the run's temporary folder).
@@ -72,9 +72,9 @@ func synthesizeLines(ctx context.Context, cfg *config.Config, scene config.Scene
 	for i, l := range scene.Lines {
 		voice, speaker := cfg.LineVoice(l), cfg.LineSpeaker(l)
 		wavs[i] = lineWavPath(tmpDir, scene.ID, i)
-		hash := cache.AudioHash(cache.AudioParams{Text: l.Text, Speed: scene.Speed, Voice: tts.CacheVoice(voice), Speaker: speaker})
+		hash := cache.AudioHash(cache.AudioParams{Text: l.Text, Speed: scene.SpeechSpeed(), Voice: tts.CacheVoice(voice), Speaker: speaker})
 		if force || !store.Get(hash, ".wav", joinDir(base, wavs[i])) {
-			if err := tts.SynthesizeSpeaker(ctx, synth, l.Text, scene.Speed, voice, speaker, joinDir(base, wavs[i])); err != nil {
+			if err := tts.SynthesizeSpeaker(ctx, synth, l.Text, scene.SpeechSpeed(), voice, speaker, joinDir(base, wavs[i])); err != nil {
 				return nil, 0, fmt.Errorf("line %d: %w", i+1, err)
 			}
 			keepInStore(store, emitter, scene.ID, hash, ".wav", joinDir(base, wavs[i]))

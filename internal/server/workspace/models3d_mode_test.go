@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"veritmo/internal/project/config"
 )
@@ -213,5 +214,23 @@ func TestModels3DMode_ThePackageComesBackWithItsEntriesAndPictures(t *testing.T)
 	}
 	if b, err := os.ReadFile(filepath.Join(projects, "otra", "sources", "gato.png")); err != nil || string(b) != "PNG" {
 		t.Errorf("the picture of an entry travels with the package: %v", err)
+	}
+}
+
+// A date in `until` is the whole day: a run made today is in the statistics of "until today" (it was left out, so on the last day of a month or of a year the
+// statistics of that period lacked its last day).
+func TestStats_AnUntilDateIncludesTheWholeDay(t *testing.T) {
+	s, _ := newProjectsServer(t)
+	createProject(t, s, "vid")
+	addRun(t, s, "r-today", "vid", "out/vid.mp4")
+	today := time.Now().UTC().Format("2006-01-02")
+	st, _ := getStats(t, s, "?since=2026-01-01&until="+today)
+	if st.Totals.Runs != 1 {
+		t.Fatalf("a run of %s, until %s: %d", today, today, st.Totals.Runs)
+	}
+	// and a timestamp is exactly that instant
+	past := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	if st, _ := getStats(t, s, "?since=2026-01-01&until="+past); st.Totals.Runs != 0 {
+		t.Fatalf("until an hour ago: %d", st.Totals.Runs)
 	}
 }

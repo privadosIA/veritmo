@@ -732,3 +732,24 @@ func TestRunDownloadsWhatTheReleaseArchiveHasWrongOrDoesNotHave(t *testing.T) {
 		})
 	}
 }
+
+// With the models in a shared folder they are downloaded there, so the disk of the install does not have to hold them, and nothing partial stays.
+func TestRunDownloadsIntoTheSharedFolderOfTheModels(t *testing.T) {
+	s := newServer(t)
+	s.set("/m/a.gguf", []byte("weights"))
+	dir, shared := t.TempDir(), t.TempDir()
+	if err := LinkSharedModels(dir, shared); err != nil {
+		t.Skipf("no links here: %v", err)
+	}
+	p := planOf(dir, Item{Kind: "model", ID: "a", Dest: "models/music", Files: modelFiles(s.URL+"/m/a.gguf", "a.gguf")})
+	p.SharedModels = shared
+	if err := Run(context.Background(), p, Options{}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(shared, "music", "a.gguf")); string(b) != "weights" {
+		t.Errorf("the model: %q", b)
+	}
+	if _, err := os.Stat(filepath.Join(shared, ".partial")); !os.IsNotExist(err) {
+		t.Errorf("the partial folder stayed: %v", err)
+	}
+}

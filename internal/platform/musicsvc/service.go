@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -17,6 +18,7 @@ import (
 	"time"
 
 	"veritmo/internal/platform/proc"
+	"veritmo/internal/platform/reason"
 )
 
 // ServiceSpec says how the .NET service of a generator is found and configured.
@@ -119,6 +121,8 @@ type serviceState struct {
 	Since     string `json:"since"`
 	StartTime string `json:"start_time,omitempty"`
 	Exe       string `json:"exe,omitempty"`
+	// Local is true for a service started held to this machine (onThisMachine).
+	Local bool `json:"local,omitempty"`
 }
 
 // sameStart is how far apart the start time read now and the one recorded may be: macOS reports whole seconds and Linux counts in ticks.
@@ -183,12 +187,29 @@ func (h ServiceHost) isTheService(name string, st serviceState) bool {
 // serviceMarker is an environment variable of the process, so it can be told from another program with the same pid.
 func serviceMarker(name string) string { return "VERITMO_SERVICE=" + name }
 
+// onThisMachine makes a service this program starts listen on 127.0.0.1 and nowhere else, whatever the environment it
+// inherits says (openspec service-listening). <PREFIX>_HOST is what a service of today reads. The Kestrel endpoint wins
+// over the address a program sets in its code, so it also holds a service built before the variable existed, which
+// listens on every interface when only told its port.
+func onThisMachine(env []string, prefix string, port int) []string {
+	out := make([]string, 0, len(env)+2)
+	for _, v := range env {
+		name := strings.ToUpper(v)
+		if strings.HasPrefix(name, "KESTREL__ENDPOINTS__") || strings.HasPrefix(name, "ASPNETCORE_KESTREL__ENDPOINTS__") || strings.HasPrefix(name, prefix+"_HOST=") {
+			continue
+		}
+		out = append(out, v)
+	}
+	return append(out, prefix+"_HOST=127.0.0.1", "Kestrel__Endpoints__Http__Url=http://127.0.0.1:"+strconv.Itoa(port))
+}
+
 // start runs the service of an engine on a card and port, detached from this program (it survives a restart of the
 // server), with the weights directory as its checkpoint.
 func (h ServiceHost) start(ctx context.Context, l Local, gpu GPUInfo, port int) error {
 	sp := l.Spec.Service
 	if !h.Installed(sp) {
-		return fmt.Errorf("the %s service is not installed: run scripts/get-services.sh", l.Spec.Name)
+		return reason.Missing(l.Spec.Name, "service", "bash scripts/get-services.sh",
+			fmt.Errorf("the %s service is not installed: run scripts/get-services.sh", l.Spec.Name))
 	}
 	if err := os.MkdirAll(h.StateDir, 0o755); err != nil {
 		return err
@@ -200,10 +221,6 @@ func (h ServiceHost) start(ctx context.Context, l Local, gpu GPUInfo, port int) 
 	defer logf.Close()
 	dll := h.DLLPath(sp)
 	prog, args := h.command(sp)
-	cmd := exec.Command(prog, args...)
-	cmd.Dir = filepath.Dir(dll)
-	cmd.Stdout, cmd.Stderr = logf, logf
-	proc.Detach(cmd) // the service outlives this program: it is found again by its pid and stopped with proc.StopPID
 	env := append(os.Environ(),
 		serviceMarker(l.Spec.Container),
 		"CUDA_DEVICE_ORDER=PCI_BUS_ID",
@@ -241,11 +258,28 @@ func (h ServiceHost) start(ctx context.Context, l Local, gpu GPUInfo, port int) 
 			sp.Prefix+"_ESPEAK_DATA="+filepath.Join(h.BinDir, "espeak-ng-data"),
 			"LD_LIBRARY_PATH="+h.BinDir+":"+os.Getenv("LD_LIBRARY_PATH"))
 	}
-	cmd.Env = env
-	if err := cmd.Start(); err != nil {
+	// the service outlives this program: it is found again by its pid and stopped with proc.StopPID. On Windows the server is in a job object that ends
+	// what is in it when it ends, so the service asks to start outside it; a system that does not allow that starts it inside, and it ends with the server.
+	start := func(apart bool) (*exec.Cmd, error) {
+		cmd := exec.Command(prog, args...)
+		cmd.Dir = filepath.Dir(dll)
+		cmd.Stdout, cmd.Stderr = logf, logf
+		cmd.Env = onThisMachine(env, sp.Prefix, port)
+		if apart {
+			proc.DetachApart(cmd)
+		} else {
+			proc.Detach(cmd)
+		}
+		return cmd, cmd.Start()
+	}
+	cmd, err := start(true)
+	if err != nil {
+		cmd, err = start(false)
+	}
+	if err != nil {
 		return fmt.Errorf("starting the %s service: %w", l.Spec.Name, err)
 	}
-	st := serviceState{PID: cmd.Process.Pid, Port: port, GPU: gpu.Index, Since: time.Now().UTC().Format(time.RFC3339), Exe: prog}
+	st := serviceState{PID: cmd.Process.Pid, Port: port, GPU: gpu.Index, Since: time.Now().UTC().Format(time.RFC3339), Exe: prog, Local: true}
 	if t, err := proc.StartTime(st.PID); err == nil {
 		st.StartTime = t.UTC().Format(time.RFC3339Nano)
 	}
@@ -256,6 +290,55 @@ func (h ServiceHost) start(ctx context.Context, l Local, gpu GPUInfo, port int) 
 	}
 	go func() { _ = cmd.Wait() }() // reaps it if it ends while this program lives
 	return nil
+}
+
+// Left is a service that a version without onThisMachine may have left running and that StopOpen did not stop.
+type Left struct {
+	Name string
+	PID  int
+	Port int
+	// Why says what kept it from being stopped.
+	Why string
+}
+
+// StopOpen stops the services that a version without onThisMachine started and that still run, and returns their names. A service outlives the
+// server, so updating alone would leave such a one listening on every interface. It is called when the server starts; the next use starts the
+// service again, held to this machine.
+//
+// It only goes by the state files this program wrote, never by a port: a service the person started by hand, or another program on the same port,
+// is not looked at. A process a file names that cannot be told for certain to be the one this program started is left alone and returned in left.
+func (h ServiceHost) StopOpen(ctx context.Context) (stopped []string, left []Left) {
+	files, err := os.ReadDir(h.StateDir)
+	if err != nil {
+		return nil, nil
+	}
+	for _, f := range files {
+		name, isState := strings.CutSuffix(f.Name(), ".json")
+		if !isState {
+			continue
+		}
+		st, ok := h.readState(name)
+		switch {
+		case !ok || st.Local:
+		case !certainlyTheService(name, st):
+			left = append(left, Left{Name: name, PID: st.PID, Port: st.Port, Why: "it cannot be told for certain that this program started that process"})
+		case h.stop(ctx, name) != nil:
+			left = append(left, Left{Name: name, PID: st.PID, Port: st.Port, Why: "it did not stop"})
+		default:
+			stopped = append(stopped, name)
+		}
+	}
+	return stopped, left
+}
+
+// certainlyTheService is the proof StopOpen asks for, stricter than isTheService, of a process that isTheService accepted: its environment carries
+// the marker. Where there is no /proc to read it from (macOS, Windows), the recorded start time, which isTheService compared, is the proof.
+func certainlyTheService(name string, st serviceState) bool {
+	environ, err := os.ReadFile(fmt.Sprintf("/proc/%d/environ", st.PID))
+	if err != nil {
+		return errors.Is(err, fs.ErrNotExist) && st.StartTime != ""
+	}
+	return strings.Contains("\x00"+string(environ), "\x00"+serviceMarker(name)+"\x00")
 }
 
 // stop ends the service (its whole process group, which includes DiffRhythm2's song workers) and forgets it. It is

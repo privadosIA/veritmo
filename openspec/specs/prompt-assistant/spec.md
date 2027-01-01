@@ -172,14 +172,14 @@ The `music` task SHALL send the user's description to the local model with instr
 
 ### Requirement: A refusal by the model is reported as such
 
-When the model answers a task with a refusal instead of the requested text, the assistant SHALL NOT return it as a suggestion: the server SHALL answer `422` with the code `assist_refused` and a message that says the named model refused to write this text and that the refusal comes from the model. In the private edition the message also says that another model can be chosen (the selector, or `VERITMO_ASSIST_MODEL`); in the public edition it says nothing about choosing another one. A reply is a refusal when, after cleaning, it opens (case-insensitively, ignoring wrapping quotes) with a refusal phrase from a fixed list in English or Spanish ("I can't", "I cannot", "I'm sorry", "I am sorry", "Sorry", "I'm unable", "I am unable", "I won't", "I apologize", "As an AI", "Lo siento", "No puedo", "Lamento", "No me es posible") and has at most 80 words. For the music task the check SHALL run on the reply before it is parsed, and only when the reply has no `STYLE:` line. The command line SHALL print the same message on standard error with a non-zero exit status.
+When the model answers a task with a refusal instead of the requested text, the assistant SHALL NOT return it as a suggestion: the server SHALL answer `422` with the code `assist_refused` and a message that says the named model refused to write this text and that the refusal comes from the model. A reply is a refusal when, after cleaning, it opens (case-insensitively, ignoring wrapping quotes) with a refusal phrase from a fixed list in English or Spanish ("I can't", "I cannot", "I'm sorry", "I am sorry", "Sorry", "I'm unable", "I am unable", "I won't", "I apologize", "As an AI", "Lo siento", "No puedo", "Lamento", "No me es posible") and has at most 80 words. For the music task the check SHALL run on the reply before it is parsed, and only when the reply has no `STYLE:` line. The command line SHALL print the same message on standard error with a non-zero exit status.
 
 #### Scenario: an image task refused
 - **WHEN** the model answers "I'm sorry, but I can't help with that request."
 - **THEN** the response is 422 `assist_refused` naming the model, and no suggestion is returned
 
-#### Scenario: the public message
-- **WHEN** the same happens in a public build
+#### Scenario: the message of a refusal
+- **WHEN** an image task is refused by the model
 - **THEN** the message names the model and says the refusal is the model's, without suggesting another model
 
 #### Scenario: a Spanish refusal
@@ -218,12 +218,12 @@ The assistant (picture, movement, song and videoclip-storyboard prompts) SHALL u
 - **WHEN** `assistant` is routed to the built-in Ollama
 - **THEN** the request carries `num_gpu` 0 and the VRAM check and unload run
 
-### Requirement: The public edition's assistant does not use models without safety training
+### Requirement: The assistant does not use models without safety training
 
-In the public edition the assistant SHALL apply the deny list of `editions` to the model named by the request, the routing, `VERITMO_ASSIST_MODEL` or the first installed one, and SHALL answer `400 model_not_allowed` for a denied model without calling it.
+The assistant SHALL apply the deny list of `editions` to the model named by the request, the routing, `VERITMO_ASSIST_MODEL` or the first installed one, and SHALL answer `400 model_not_allowed` for a denied model without calling it.
 
 #### Scenario: a denied model through the environment
-- **WHEN** `VERITMO_ASSIST_MODEL` names a denied model in a public build
+- **WHEN** `VERITMO_ASSIST_MODEL` names a denied model
 - **THEN** every assistant call answers `400 model_not_allowed` and nothing is sent to Ollama
 
 ### Requirement: The music task can also return the tags and writes the sections of the track's generator

@@ -18,14 +18,17 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/server/generation"
 
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/music/audiomeasure"
 	"veritmo/internal/music/musicmotion"
+	"veritmo/internal/music/musicmotion/looks"
 	"veritmo/internal/music/separate"
 	"veritmo/internal/music/songmap"
 	"veritmo/internal/music/transcribe"
@@ -54,6 +57,16 @@ type pieceInfo struct {
 	// video that is). A server that does not show adult content has no such piece: every route that names it answers the 404 of an unknown
 	// one and the lists leave it out. A piece made before the label counts as not for adults.
 	Adult bool `json:"adult,omitempty"`
+	// Look is the look the piece is made in (see musicmotion_looks.go); empty for a piece made of parts.
+	Look string `json:"look,omitempty"`
+	// FromFilm is the piece in a look this one was copied from (see musicmotion_filmcopy.go).
+	FromFilm string `json:"from_film,omitempty"`
+	// VersionOf is the film this one was made again from (see musicmotion_version.go).
+	VersionOf *VersionOf `json:"version_of,omitempty"`
+	// Excerpt is the part of the song of the first film that the song of this piece is, when it is one.
+	Excerpt *SongPart `json:"excerpt,omitempty"`
+	// CutSong says the song of the piece is a part of the one of its project: its lyric is only what is kept with the piece.
+	CutSong bool `json:"cut_song,omitempty"`
 	// OwnSong says the song of the piece is one the person brought: the recipe of its video names it as a source to bring.
 	OwnSong bool `json:"own_song,omitempty"`
 	// OwnVideo is the clip kept in the piece that is the person's own video (a lyric video, change add-own-video-lyrics): its item of the track is locked, the
@@ -94,6 +107,8 @@ type pieceInfo struct {
 	// Renders counts the renders launched; Recorded says that the time of the first one is in the render history.
 	Renders  int  `json:"renders"`
 	Recorded bool `json:"recorded"`
+	// DrawnFrom is the print of what the last render was launched with (printOf).
+	DrawnFrom string `json:"drawn_from,omitempty"`
 }
 
 func (h *Handler) pieceDir(id string) string { return h.ws.ProjectDir(id) }
@@ -218,6 +233,8 @@ type PieceCatalog struct {
 	Modes     []string                        `json:"modes"`
 	// Features names what this server supports beyond the base script, so a dashboard can tell before it saves.
 	Features []string `json:"features"`
+	// Looks are the looks a piece can be made in.
+	Looks []CatalogLook `json:"looks"`
 	// Experimental lists the features that are offered knowing that their result is poor, each with the one warning that goes with it, and whether the server
 	// can do it now (and why not): a dashboard shows the warning next to the control that turns it on.
 	Experimental []CatalogExperimental `json:"experimental"`
@@ -251,7 +268,7 @@ func (h *Handler) handleMusicMotionCatalog(w http.ResponseWriter, r *http.Reques
 	out := PieceCatalog{Parts: []CatalogPart{}, Characters: []CatalogCharacter{}, Backgrounds: []CatalogBackground{},
 		Levels: musicmotion.Levels, Styles: musicmotion.Styles, FrameRates: musicmotion.FrameRates, Actions: musicmotion.Actions,
 		Fonts: musicmotion.FontNames(), FontStacks: musicmotion.Fonts, FontFiles: musicmotion.FontFiles(), Modes: []string{musicmotion.ModeDark, musicmotion.ModeLight},
-		Features: musicmotion.Features, Experimental: h.experimentalFeatures(r.Context())}
+		Features: musicmotion.Features, Looks: h.catalogLooks(), Experimental: h.experimentalFeatures(r.Context())}
 	// The scenes written for a piece are not in the list unless asked for: all of them with include=scene, or those of one piece
 	// with piece=<id> (which lists only that piece's scenes besides the parts everybody uses).
 	cat := h.mmCatalog()
@@ -305,19 +322,30 @@ type PieceView struct {
 	Width    int         `json:"width"`
 	Height   int         `json:"height"`
 	Client   string      `json:"client"`
+	// Look is the look the piece is made in; empty for a piece made of parts.
+	Look string `json:"look,omitempty"`
+	// FromFilm is the piece in a look this one was copied from; its `film` then says how far the drawing of its video is.
+	FromFilm  string     `json:"from_film,omitempty"`
+	VersionOf *VersionOf `json:"version_of,omitempty"`
+	// Language is the vocal language of the song, which its words are heard in; empty when Whisper detects it.
+	Language string `json:"language,omitempty"`
+	// Excerpt is there in a piece whose song is a part of another: an excerpt, and whatever is made again from one.
+	Excerpt *SongPart `json:"excerpt,omitempty"`
 	// OwnVideo is the clip of the piece that is the person's own video (a lyric video): its item of the video track is locked.
 	OwnVideo string `json:"own_video,omitempty"`
 	// Adult says the piece is for adults (see pieceInfo.Adult).
-	Adult        bool                  `json:"adult"`
-	CreatedAt    time.Time             `json:"created_at"`
-	RunID        string                `json:"run_id,omitempty"`
-	Estimate     *musicmotion.Estimate `json:"estimate,omitempty"`
-	Video        string                `json:"video,omitempty"`
-	Error        string                `json:"error,omitempty"`
-	SizeBytes    int64                 `json:"size_bytes"`
-	Design       *musicmotion.Stored   `json:"design,omitempty"`
-	Script       *musicmotion.Script   `json:"script,omitempty"`
-	ScriptSource string                `json:"script_source,omitempty"`
+	Adult     bool                  `json:"adult"`
+	CreatedAt time.Time             `json:"created_at"`
+	RunID     string                `json:"run_id,omitempty"`
+	Estimate  *musicmotion.Estimate `json:"estimate,omitempty"`
+	Video     string                `json:"video,omitempty"`
+	// Outdated says that what is saved (script, design, words and, in a film, its plan) is not what the video there is was drawn from.
+	Outdated     bool                `json:"outdated"`
+	Error        string              `json:"error,omitempty"`
+	SizeBytes    int64               `json:"size_bytes"`
+	Design       *musicmotion.Stored `json:"design,omitempty"`
+	Script       *musicmotion.Script `json:"script,omitempty"`
+	ScriptSource string              `json:"script_source,omitempty"`
 	// FallbackPieces are the pieces of a fallback script that still use a part the fixed rule chose (no scene of their own).
 	FallbackPieces []string `json:"fallback_pieces,omitempty"`
 	// Preset is the style the piece started from, when it was made with one.
@@ -333,6 +361,8 @@ type PieceView struct {
 	Proposal  *Proposal `json:"proposal,omitempty"`
 	// Scenes is the last batch of scenes written for the script of the piece, when there was one.
 	Scenes *SceneBatch `json:"scenes,omitempty"`
+	// Film is where the whole film of a piece in a look is (`POST /pieces/{id}/film`), when one was asked for.
+	Film *FilmStatus `json:"film,omitempty"`
 	// Review is the last review of the whole piece by the vision model (`POST /pieces/{id}/review`), when there was one.
 	Review  *PieceReview `json:"review,omitempty"`
 	SongMap *songmap.Map `json:"song_map,omitempty"`
@@ -347,7 +377,7 @@ type PieceView struct {
 
 func (h *Handler) pieceViewOf(info *pieceInfo, full bool) PieceView {
 	v := PieceView{ID: info.ID, State: "draft", Title: info.Title, Source: PieceSource{Project: info.Project, TrackID: info.TrackID, Variant: info.Variant},
-		Style: info.Style, Level: info.Level, FPS: info.FPS, Width: info.Width, Height: info.Height, Client: info.Client, Adult: info.Adult, CreatedAt: info.CreatedAt,
+		Style: info.Style, Level: info.Level, FPS: info.FPS, Width: info.Width, Height: info.Height, Client: info.Client, Adult: info.Adult, CreatedAt: info.CreatedAt, Look: info.Look, FromFilm: info.FromFilm, VersionOf: info.VersionOf, Excerpt: info.songPart(), Language: info.Language,
 		OwnVideo: info.OwnVideo, ScriptSource: info.ScriptSource, Preset: info.Preset, Prompt: info.Prompt, World: info.World, Device: info.Device, Hook: info.Hook, Reference: info.Reference}
 	script, hasScript := musicmotion.LoadScriptAt(h.place(info.ID))
 	if hasScript {
@@ -375,6 +405,17 @@ func (h *Handler) pieceViewOf(info *pieceInfo, full bool) PieceView {
 			}
 		}
 	}
+	if info.Look != "" || info.FromFilm != "" {
+		v.Film = h.filmStatusOf(info)
+		switch state, msg := h.filmStateOfPiece(info); state {
+		case pieceRunning:
+			v.State, v.Video, v.Error = state, "", ""
+		case pieceFailed:
+			v.State, v.Error = state, msg
+		}
+	}
+	// a video drawn before the print was kept is not known to be outdated
+	v.Outdated = v.Video != "" && info.DrawnFrom != "" && info.DrawnFrom != h.printOf(info.ID)
 	h.keepPieceState(info, v.State) // what the card says is what the lists filter by
 	// The size is kept with the piece: a piece that has none yet is measured once, and again after a render finished or its storage was cleaned.
 	if info.SizeBytes == nil || (v.State == generation.GenDone && info.SizeRunID != info.RunID) {
@@ -422,7 +463,7 @@ func (h *Handler) pieceStorageChanged(id string) {
 // recordPieceRender keeps the time of the first render of a piece in the render history: in the first render every
 // scene is drawn, so its time against the forecast says how fast this machine is; later renders may come from the cache.
 func (h *Handler) recordPieceRender(info *pieceInfo, run *Run, script musicmotion.Script) {
-	if info.Recorded || info.Renders != 1 || run.StartedAt == nil || run.FinishedAt == nil {
+	if script.Look != "" || info.Recorded || info.Renders != 1 || run.StartedAt == nil || run.FinishedAt == nil {
 		return
 	}
 	took := run.FinishedAt.Sub(*run.StartedAt).Seconds()
@@ -473,6 +514,8 @@ type PieceRequest struct {
 	// Reference is the id of a ready reference of the library (see /api/music-motion/references): its rhythm steers the proposals
 	// and its shots the scenes. It is kept with the piece.
 	Reference string `json:"reference,omitempty"`
+	// Look makes the piece in a look (the catalog lists them): design, style, level and preset then do not apply.
+	Look string `json:"look,omitempty"`
 }
 
 const (
@@ -489,7 +532,7 @@ func (h *Handler) songSamples(ctx context.Context, path string) ([]float32, erro
 	}
 	raw, err := h.host.Runner().Run(ctx, "ffmpeg", []string{"-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", fmt.Sprint(mmSampleRate), "-f", "f32le", "-"})
 	if err != nil {
-		return nil, fmt.Errorf("cannot read the song: %s", api.LastLines(err.Error(), 3))
+		return nil, reason.Unreadable(filepath.Base(path), fmt.Errorf("cannot read the song: %s", api.LastLines(err.Error(), 3)))
 	}
 	if len(raw) == 0 {
 		return nil, fmt.Errorf("the song has no audio")
@@ -561,6 +604,9 @@ func (h *Handler) handleMusicMotionCreate(w http.ResponseWriter, r *http.Request
 	if !ok {
 		return
 	}
+	if req.Look != "" && !checkLook(w, req.Look, width, height) {
+		return
+	}
 	if !api.ProjectIDPattern.MatchString(req.Project) || !h.ws.ProjectExists(req.Project) {
 		api.Refuse(w, "the music project %q does not exist", req.Project)
 		return
@@ -601,7 +647,7 @@ func (h *Handler) handleMusicMotionCreate(w http.ResponseWriter, r *http.Request
 	src := filepath.Join(h.ws.ProjectDir(req.Project), filepath.FromSlash(song.File))
 	samples, err := h.songSamples(r.Context(), src)
 	if err != nil {
-		api.Refuse(w, "%v", err)
+		api.WriteCoded(w, http.StatusUnprocessableEntity, api.CodeValidation, err)
 		return
 	}
 	lyrics := ""
@@ -619,7 +665,7 @@ func (h *Handler) handleMusicMotionCreate(w http.ResponseWriter, r *http.Request
 	}
 	data, err := os.ReadFile(src)
 	if err != nil {
-		api.Refuse(w, "cannot read the song: %v", err)
+		api.WriteCoded(w, http.StatusUnprocessableEntity, api.CodeValidation, reason.Unreadable(filepath.Base(src), fmt.Errorf("cannot read the song: %v", err)))
 		return
 	}
 	sum := sha256.Sum256(data)
@@ -646,10 +692,10 @@ func (h *Handler) handleMusicMotionCreate(w http.ResponseWriter, r *http.Request
 		case herr != nil:
 			wordsNote = "the words were not heard: " + herr.Error()
 		case len(hr.Heard.Words) == 0:
-			wordsNote = joinNotes("no words were heard in the song", hr.Note)
+			wordsNote = joinNotes("no words were heard in the song", hr.Note.String())
 		default:
 			in.Heard, in.HeardSource, in.Voice, in.Attacks = hr.Heard.Words, hr.Source, hr.Env, hr.Attacks
-			wordsNote = joinNotes(timingNote(hr.Heard), hr.Note)
+			wordsNote = joinNotes(timingNote(hr.Heard), hr.Note.String())
 		}
 	}
 	m := songmap.Analyse(samples, mmSampleRate, in)
@@ -685,6 +731,36 @@ func (h *Handler) handleMusicMotionCreate(w http.ResponseWriter, r *http.Request
 	if err != nil {
 		cleanup()
 		api.Refuse(w, "%v", err)
+		return
+	}
+	if req.Look != "" {
+		title := song.Title
+		info := &pieceInfo{ID: id, CreatedAt: time.Now().UTC(), Project: req.Project, TrackID: req.TrackID, Variant: req.Variant, Title: title, SongTitle: title, State: pieceDraft, Style: req.Style,
+			Level: req.Level, FPS: fps, Width: width, Height: height, Client: client, Adult: adult, OwnSong: song.Origin == "own", SongFile: songFile, Caption: song.Caption, ScriptSource: "rule",
+			Lyrics: lyrics, Language: song.VocalLanguage, Prompt: strings.TrimSpace(req.Prompt), World: clipLine(req.World), Device: req.Device, Hook: clipLine(req.Hook), Look: req.Look}
+		plan, script, err := filmOf(info, m)
+		if err == nil {
+			err = script.Validate(h.mmCatalog(), m, design.Design)
+		}
+		if err != nil {
+			cleanup()
+			api.Refuse(w, "%v", err)
+			return
+		}
+		if err = musicmotion.SaveFilmPlan(docs, plan); err == nil {
+			err = musicmotion.SaveScriptAt(docs, script)
+		}
+		if err == nil {
+			err = h.pieces().create(info, docs.Docs)
+		}
+		if err != nil {
+			cleanup()
+			api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+			return
+		}
+		view := h.pieceViewOf(info, true)
+		view.WordsNote = joinNotes(wordsNote, unsungNote(plan.Unsung))
+		api.WriteJSON(w, http.StatusCreated, view)
 		return
 	}
 	scriptIn := musicmotion.ScriptInput{Map: m, Design: design.Design, Level: req.Level, Cat: h.mmCatalog()}
@@ -908,22 +984,38 @@ func (h *Handler) handleMusicMotionRender(w http.ResponseWriter, r *http.Request
 	if !ok || h.refuseIfProposing(w, info) {
 		return
 	}
+	if _, ok := h.pieceSong(w, info); !ok {
+		return
+	}
+	ans, problem := h.drawPiece(r.Context(), info)
+	if problem != nil {
+		problem.write(w)
+		return
+	}
+	api.WriteJSON(w, http.StatusAccepted, ans)
+}
+
+// stripped says whether the line of a piece keeps clear of the apps: the copy of a vertical film, as its film did.
+func stripped(info *pieceInfo) bool { return info.FromFilm != "" && info.Height > info.Width }
+
+// drawPiece writes the project of a piece and launches its render.
+func (h *Handler) drawPiece(ctx context.Context, info *pieceInfo) (RenderAnswer, *toolProblem) {
+	refused := func(status int, code, format string, a ...any) (RenderAnswer, *toolProblem) {
+		return RenderAnswer{}, &toolProblem{status: status, code: code, msg: fmt.Sprintf(format, a...)}
+	}
 	dir := h.pieceDir(info.ID)
 	m, okMap := h.pieceMap(info.ID)
 	st, okDesign := musicmotion.LoadDesignAt(h.place(info.ID))
 	script, okScript := musicmotion.LoadScriptAt(h.place(info.ID))
 	if !okMap || !okDesign || !okScript {
-		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, "the piece has lost its song map, its design or its script")
-		return
+		return refused(http.StatusInternalServerError, api.CodeInternal, "the piece has lost its song map, its design or its script")
 	}
 	cat, lib := h.mmCatalog(), h.mmLibrary()
 	if err := script.WithSources(h.pieceSources(info.ID)).ValidateAll(cat, lib, m, st.Design, info.Width, info.Height); err != nil {
-		api.Refuse(w, "the script is not valid: %v", err)
-		return
+		return refused(http.StatusUnprocessableEntity, api.CodeValidation, "the script is not valid: %v", err)
 	}
 	if id, busy := h.ws.ProjectBusy(info.ID); busy {
-		api.WriteError(w, http.StatusConflict, api.CodeConflict, fmt.Sprintf("run %s is already drawing this piece", id))
-		return
+		return refused(http.StatusConflict, api.CodeConflict, "run %s is already drawing this piece", id)
 	}
 	pages, scenes3D := 0, 0
 	for _, p := range script.Pieces {
@@ -935,64 +1027,74 @@ func (h *Handler) handleMusicMotionRender(w http.ResponseWriter, r *http.Request
 	}
 	if pages > 0 { // the browser draws the pieces made from parts; a script of 3D pieces only does not need it
 		if _, err := h.ws.MotionBrowserFor(); err != nil {
-			api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, err.Error())
-			return
+			return refused(http.StatusServiceUnavailable, api.CodeUnavailable, "%s", err.Error())
 		}
 	}
 	if scenes3D > 0 {
-		if err := h.ws.BlenderUsable(r.Context()); err != nil {
-			api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, "the 3D pieces are drawn by Blender: "+err.Error())
-			return
+		if err := h.ws.BlenderUsable(ctx); err != nil {
+			return refused(http.StatusServiceUnavailable, api.CodeUnavailable, "%s", "the 3D pieces are drawn by Blender: "+err.Error())
 		}
 	}
 	if track, _ := script.WithTrack(); len(track.Video) > 0 {
 		// the video track is built and the layers laid over it with ffmpeg; the clips are read with ffprobe. No model or GPU.
 		if !ffmpegAvailable() {
-			api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, "ffmpeg is not installed: it is needed to build the video track and lay the pieces over it")
-			return
+			return refused(http.StatusServiceUnavailable, api.CodeUnavailable, "%s", "ffmpeg is not installed: it is needed to build the video track and lay the pieces over it")
 		}
 		if !ffprobeAvailable() {
-			api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, "ffprobe is not installed: it is needed to read the clips of the video track")
-			return
+			return refused(http.StatusServiceUnavailable, api.CodeUnavailable, "%s", "ffprobe is not installed: it is needed to read the clips of the video track")
 		}
 	}
 	effective := script
 	if track, terr := script.WithTrack(); terr == nil {
-		effective, _ = h.withEffectiveScrims(r.Context(), info, track, st.Design)
+		effective, _ = h.withEffectiveScrims(ctx, info, track, st.Design)
 	}
-	songPath, ok := h.pieceSong(w, info)
-	if !ok {
-		return
+	songPath := filepath.Join(dir, info.SongFile)
+	if _, err := os.Stat(songPath); err != nil {
+		return refused(http.StatusConflict, api.CodeConflict, "the piece no longer has its song (%s)", info.SongFile)
 	}
 	spec := musicmotion.ProjectSpec{Dir: dir, Name: info.ID, SongFile: songPath, Map: m, Design: st.Design, Script: effective,
-		Cat: cat, Lib: lib, FPS: info.FPS, Width: info.Width, Height: info.Height, Client: info.Client, Adult: info.Adult, OwnSong: ownSongTitle(info), OwnVideo: info.OwnVideo}
+		Cat: cat, Lib: lib, FPS: info.FPS, Width: info.Width, Height: info.Height, Client: info.Client, Adult: info.Adult, OwnSong: ownSongTitle(info), OwnVideo: info.OwnVideo, Strip: stripped(info)}
+	if info.Look != "" {
+		film, ferr := h.filmFor(ctx, info)
+		if ferr != nil {
+			return refused(http.StatusServiceUnavailable, api.CodeUnavailable, "%s", ferr.Error())
+		}
+		spec.Film = film
+	}
 	if _, err := musicmotion.WriteProject(spec); err != nil {
-		api.Refuse(w, "%v", err)
-		return
+		return refused(http.StatusUnprocessableEntity, api.CodeValidation, "%v", err)
 	}
 	if err := h.ws.SyncProjectFromFolder(info.ID, "run"); err != nil { // the project of the piece is in the database before the run
-		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
-		return
+		return refused(http.StatusInternalServerError, api.CodeInternal, "%s", err.Error())
 	}
 	if err := h.ws.AdoptProject(info.ID); err != nil {
-		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
-		return
+		return refused(http.StatusInternalServerError, api.CodeInternal, "%s", err.Error())
 	}
 	est := musicmotion.EstimateRender(script, cat, info.FPS, info.Width, info.Height, h.mmHistory())
 	rec, _, lerr := h.ws.Launch(info.ID, h.ws.PlanRun(info.ID, runRequest{KeepTmp: true}))
 	if lerr != nil {
-		api.WriteError(w, lerr.Status, lerr.Code, lerr.Msg)
-		return
+		return refused(lerr.Status, lerr.Code, "%s", lerr.Msg)
 	}
 	info.RunID = rec.ID
 	info.Renders++
+	info.DrawnFrom = h.printOf(info.ID)
 	if err := h.writePiece(info); err != nil {
 		_, _ = h.ws.CancelRun(rec.ID)
-		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
-		return
+		return refused(http.StatusInternalServerError, api.CodeInternal, "%s", err.Error())
 	}
 	h.syncPieceState(info.ID) // queued (or already running): the run was saved before the piece knew its id
-	api.WriteJSON(w, http.StatusAccepted, RenderAnswer{RunID: rec.ID, Estimate: est})
+	return RenderAnswer{RunID: rec.ID, Estimate: est}, nil
+}
+
+// printOf is what a video of the piece is drawn from, as saved: the script, the design, the words and, in a film, the plan.
+func (h *Handler) printOf(id string) string {
+	script, _ := musicmotion.LoadScriptAt(h.place(id))
+	st, _ := musicmotion.LoadDesignAt(h.place(id))
+	m, _ := h.pieceMap(id)
+	plan, hasPlan := musicmotion.LoadFilmPlan(h.place(id))
+	raw, _ := json.Marshal([]any{script, st.Design, m.Words, hasPlan, plan})
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:8])
 }
 
 // DELETE /api/music-motion/pieces/{id}
@@ -1003,6 +1105,10 @@ func (h *Handler) handleMusicMotionDelete(w http.ResponseWriter, r *http.Request
 	id := r.PathValue("id")
 	if _, ok := h.readPiece(id); !ok && !h.ws.OrphanManaged(id, piecePrefix, workspace.KindMusicMotion) {
 		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, fmt.Sprintf("piece %q not found", id))
+		return
+	}
+	if _, making := h.films.get(id); making {
+		api.WriteError(w, http.StatusConflict, api.CodeConflict, "the film of this piece is being made: stop it first (DELETE …/film)")
 		return
 	}
 	h.proposals.cancel(id)
@@ -1140,7 +1246,7 @@ type hearing struct {
 	Env     *separate.Env
 	Attacks []float64
 	// Note says why the voice was not separated, or why a stem was not used; empty when it was used or not asked for.
-	Note string
+	Note filmNotes
 	// separationRefused is set, together with the problem or the error returned, when the voice was asked for with
 	// SeparateOn and could not be separated: the caller refuses the request instead of hearing the mix.
 	separationRefused bool
@@ -1156,32 +1262,33 @@ type voiceStem struct {
 // voiceOf gives the voice of the song (a kept stem, or one separated now and kept in keepDir) with its envelope and its attacks.
 // An empty Path with a note means the mix is to be heard. problem and err are only returned when mode is SeparateOn and the voice
 // cannot be had; with SeparateAuto they become the note. tmp is a folder the caller removes.
-func (h *Handler) voiceOf(ctx context.Context, song, keepDir, tmp string, mode SeparateMode) (v voiceStem, note string, problem *toolProblem, err error) {
+func (h *Handler) voiceOf(ctx context.Context, song, keepDir, tmp string, mode SeparateMode) (v voiceStem, note filmNotes, problem *toolProblem, err error) {
 	if mode == SeparateOff {
-		return voiceStem{}, "", nil, nil
+		return voiceStem{}, nil, nil, nil
 	}
 	separating := mode == SeparateOn || separateByDefault
-	fail := func(why string, p *toolProblem, e error) (voiceStem, string, *toolProblem, error) {
+	fail := func(why string, p *toolProblem, e error) (voiceStem, filmNotes, *toolProblem, error) {
 		if mode == SeparateOn {
-			return voiceStem{}, "", p, e
+			return voiceStem{}, nil, p, e
 		}
-		return voiceStem{}, "the voice was not separated, so the words were heard in the mix: " + why, nil, nil
+		return voiceStem{}, oneNote(FilmNoteVoiceNotSeparated, "the voice was not separated, so the words were heard in the mix: "+why, map[string]any{"detail": why}), nil, nil
 	}
-	useStem := func(stem string) (voiceStem, string, bool) {
+	useStem := func(stem string) (voiceStem, filmNotes, bool) {
 		e, attacks, err := separate.AnalyseFile(stem)
 		if err != nil {
-			return voiceStem{}, "the separated voice could not be read, so the words were heard in the mix: " + err.Error(), false
+			return voiceStem{}, oneNote(FilmNoteVoiceUnreadable, "the separated voice could not be read, so the words were heard in the mix: "+err.Error(), map[string]any{"detail": err.Error()}), false
 		}
 		if share := e.VoicedShare(); share < minVoicedShare {
-			return voiceStem{}, fmt.Sprintf("the separated voice has a voice in only %.0f %% of the song, so the words were heard in the mix", share*100), false
+			return voiceStem{}, oneNote(FilmNoteVoiceSilent, fmt.Sprintf("the separated voice has a voice in only %.0f %% of the song, so the words were heard in the mix", share*100),
+				map[string]any{"percent": math.Round(share * 100)}), false
 		}
-		return voiceStem{Path: stem, Env: &e, Attacks: attacks}, "", true
+		return voiceStem{Path: stem, Env: &e, Attacks: attacks}, nil, true
 	}
 	kept := filepath.Join(keepDir, stemFile)
 	if _, serr := os.Stat(kept); serr == nil {
 		if got, n, ok := useStem(kept); ok {
-			return got, "", nil, nil
-		} else if n != "" {
+			return got, nil, nil, nil
+		} else if len(n) > 0 {
 			note = n
 		}
 	}
@@ -1198,20 +1305,20 @@ func (h *Handler) voiceOf(ctx context.Context, song, keepDir, tmp string, mode S
 	wav, serr := h.separateVoice(ctx, bin, model, song, tmp)
 	if serr != nil {
 		if ctx.Err() != nil {
-			return voiceStem{}, "", nil, ctx.Err()
+			return voiceStem{}, nil, nil, ctx.Err()
 		}
 		return fail("separating it failed: "+serr.Error(), nil, serr)
 	}
 	got, n, ok := useStem(wav)
 	if !ok {
-		return voiceStem{}, joinNotes(note, n), nil, nil
+		return voiceStem{}, append(note, n...), nil, nil
 	}
 	if err := os.MkdirAll(keepDir, 0o755); err == nil {
 		if raw, rerr := os.ReadFile(got.Path); rerr == nil && os.WriteFile(kept, raw, 0o644) == nil {
 			got.Path = kept
 		}
 	}
-	return got, "", nil, nil // when it could not be kept, it still serves now
+	return got, nil, nil, nil // when it could not be kept, it still serves now
 }
 
 // hearWords reads the words of a song by word with Whisper, on the voice separated from it when mode and the machine allow
@@ -1248,7 +1355,7 @@ func (h *Handler) hearWords(ctx context.Context, song, language, lyrics, keepDir
 	mixWav := func() (string, error) {
 		wav := filepath.Join(dir, "audio.wav")
 		if _, err := h.host.Runner().Run(ctx, "ffmpeg", []string{"-y", "-v", "error", "-i", song, "-vn", "-ac", "1", "-ar", "16000", wav}); err != nil {
-			return "", fmt.Errorf("cannot read the song: %s", api.LastLines(err.Error(), 3))
+			return "", reason.Unreadable(filepath.Base(song), fmt.Errorf("cannot read the song: %s", api.LastLines(err.Error(), 3)))
 		}
 		return wav, nil
 	}
@@ -1311,7 +1418,8 @@ func (h *Handler) hearMixIfVoiceLost(out *hearing, lyrics string, mixWav func() 
 	}
 	if mixMatched := songmap.MatchedCount(written, mix.Words, out.Env); mixMatched > voiceMatched {
 		out.Heard = mix
-		out.Note = joinNotes(out.Note, fmt.Sprintf("the separated voice heard %d of %d written words and the mix %d: the words were heard on the mix and placed with the voice's attacks", voiceMatched, len(written), mixMatched))
+		out.Note = append(out.Note, oneNote(FilmNoteVoiceLost, fmt.Sprintf("the separated voice heard %d of %d written words and the mix %d: the words were heard on the mix and placed with the voice's attacks", voiceMatched, len(written), mixMatched),
+			map[string]any{"voice_words": voiceMatched, "mix_words": mixMatched, "written_words": len(written)})...)
 	}
 	return nil
 }
@@ -1332,6 +1440,19 @@ func (h *Handler) pieceSong(w http.ResponseWriter, info *pieceInfo) (string, boo
 	return path, true
 }
 
+// Why hearing a piece again is refused, besides ReasonPieceSongMissing.
+const (
+	ReasonLanguageFormat     = "language_format"
+	ReasonSeparateValue      = "separate_value"
+	ReasonFilmBusy           = "film_busy"
+	ReasonHearingBusy        = "hearing_busy"
+	ReasonHearingUnavailable = "hearing_unavailable"
+	ReasonHearingFailed      = "hearing_failed"
+)
+
+// languageCode is a language as the library says it.
+var languageCode = regexp.MustCompile(`^[a-z]{2,3}$`)
+
 // POST /api/music-motion/pieces/{id}/transcribe
 func (h *Handler) handleMusicMotionTranscribe(w http.ResponseWriter, r *http.Request) {
 	info, ok := h.pieceFromPath(w, r)
@@ -1340,13 +1461,27 @@ func (h *Handler) handleMusicMotionTranscribe(w http.ResponseWriter, r *http.Req
 	}
 	var req struct {
 		Separate SeparateMode `json:"separate"`
+		// Language is the language to hear the song in and to keep as the piece's; empty leaves the piece's as it is.
+		Language string `json:"language"`
+	}
+	refuse := func(status int, code, reason, message string) {
+		api.WriteJSON(w, status, api.APIError{Error: api.APIErrorBody{Code: code, Reason: reason, Message: message}})
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<16)).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, fmt.Sprintf("invalid JSON body: %v", err))
 		return
 	}
 	if !req.Separate.Valid() {
-		api.Refuse(w, "separate must be true, false or %q", SeparateAuto)
+		refuse(http.StatusUnprocessableEntity, api.CodeValidation, ReasonSeparateValue, fmt.Sprintf("separate must be true, false or %q", SeparateAuto))
+		return
+	}
+	if req.Language != "" && !languageCode.MatchString(req.Language) {
+		refuse(http.StatusUnprocessableEntity, api.CodeValidation, ReasonLanguageFormat, fmt.Sprintf("language must be a code of two or three letters (es, en), not %q", req.Language))
+		return
+	}
+	// the film of a piece hears and cuts by its words: they are not changed under it
+	if info.Look != "" && h.proposals.running(info.ID) {
+		refuse(http.StatusConflict, api.CodeConflict, ReasonFilmBusy, "the film of this piece is still being made: wait for it")
 		return
 	}
 	dir := h.pieceDir(info.ID)
@@ -1356,15 +1491,9 @@ func (h *Handler) handleMusicMotionTranscribe(w http.ResponseWriter, r *http.Req
 		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, "the piece has lost its song map or its design")
 		return
 	}
-	lyrics, language := info.Lyrics, info.Language
-	if lyrics == "" && info.Project != "" { // a piece made before the lyrics were kept
-		if song, _, err := h.ws.SongOf(info.Project, info.TrackID, info.Variant); err == nil && !song.Instrumental {
-			lyrics = song.LyricsSung
-			if strings.TrimSpace(lyrics) == "" {
-				lyrics = song.LyricsRequested
-			}
-			language = song.VocalLanguage
-		}
+	lyrics, language := h.pieceLyrics(info)
+	if req.Language != "" {
+		language = req.Language
 	}
 	songPath, ok := h.pieceSong(w, info)
 	if !ok {
@@ -1372,19 +1501,33 @@ func (h *Handler) handleMusicMotionTranscribe(w http.ResponseWriter, r *http.Req
 	}
 	hr, problem, herr := h.hearWords(r.Context(), songPath, language, lyrics, dir, req.Separate)
 	if problem != nil {
-		problem.write(w)
+		reason := ReasonHearingFailed
+		switch problem.status {
+		case http.StatusConflict: // a run has the memory
+			reason = ReasonHearingBusy
+		case http.StatusServiceUnavailable:
+			reason = ReasonHearingUnavailable
+		}
+		refuse(problem.status, problem.code, reason, problem.msg)
 		return
 	}
 	if herr != nil {
 		if r.Context().Err() == nil {
-			api.WriteError(w, http.StatusBadGateway, api.CodeInternal, herr.Error())
+			refuse(http.StatusBadGateway, api.CodeInternal, ReasonHearingFailed, herr.Error())
 		}
 		return
 	}
 	heard := hr.Heard
 	if len(heard.Words) == 0 {
+		if req.Language != "" { // what the person said of their song is kept for the next hearing
+			info.Language = req.Language
+			if err := h.writePiece(info); err != nil {
+				api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+				return
+			}
+		}
 		view := h.pieceViewOf(info, true)
-		view.WordsNote = joinNotes("no words were heard in the song: the map keeps its times", hr.Note)
+		view.WordsNote = joinNotes("no words were heard in the song: the map keeps its times", hr.Note.String())
 		api.WriteJSON(w, http.StatusOK, view)
 		return
 	}
@@ -1404,43 +1547,135 @@ func (h *Handler) handleMusicMotionTranscribe(w http.ResponseWriter, r *http.Req
 	}
 	view := h.pieceViewOf(info, true)
 	view.ScriptWarning = warning
-	view.WordsNote = joinNotes(timingNote(heard), hr.Note)
+	view.WordsNote = joinNotes(timingNote(heard), hr.Note.String())
 	api.WriteJSON(w, http.StatusOK, view)
+}
+
+// listenToPiece hears the words of a piece and makes its script follow them. heard is false, with a note, when no word was heard.
+func (h *Handler) listenToPiece(ctx context.Context, info *pieceInfo) (heard bool, note filmNotes, err error) {
+	m, okMap := h.pieceMap(info.ID)
+	st, okDesign := musicmotion.LoadDesignAt(h.place(info.ID))
+	if !okMap || !okDesign {
+		return false, nil, errors.New("the piece has lost its song map or its design")
+	}
+	lyrics, language := h.pieceLyrics(info)
+	hr, problem, err := h.hearWords(ctx, filepath.Join(h.pieceDir(info.ID), info.SongFile), language, lyrics, h.pieceDir(info.ID), SeparateAuto)
+	switch {
+	case problem != nil:
+		return false, nil, errors.New(problem.msg)
+	case err != nil:
+		return false, nil, err
+	case len(hr.Heard.Words) == 0:
+		return false, append(oneNote(FilmNoteNoWordsHeard, "no words were heard in the song: the times are estimated", nil), hr.Note...), nil
+	}
+	m = songmap.WithHeard(m, lyrics, hr.Heard.Words, hr.Env, hr.Attacks, hr.Source)
+	if err := h.savePieceMap(info.ID, m); err != nil {
+		return false, nil, err
+	}
+	info.Lyrics, info.Language = lyrics, language
+	warning, problem := h.followMap(info, m, st.Design)
+	if problem != nil {
+		return false, nil, errors.New(problem.msg)
+	}
+	if err := h.writePiece(info); err != nil {
+		return false, nil, err
+	}
+	// what followMap warns of in a film is coded; a piece with no look has no film to note anything in
+	return true, append(append(timingNotes(hr.Heard), hr.Note...), warning...), nil
+}
+
+// pieceLyrics are the written lyrics of a piece and their language.
+func (h *Handler) pieceLyrics(info *pieceInfo) (lyrics, language string) {
+	lyrics, language = info.Lyrics, info.Language
+	if lyrics == "" && info.Project != "" && !info.CutSong { // a piece made before the lyrics were kept
+		if song, _, err := h.ws.SongOf(info.Project, info.TrackID, info.Variant); err == nil && !song.Instrumental {
+			lyrics = song.LyricsSung
+			if strings.TrimSpace(lyrics) == "" {
+				lyrics = song.LyricsRequested
+			}
+			if language == "" { // what was said when hearing the piece stands over the song's
+				language = song.VocalLanguage
+			}
+		}
+	}
+	return lyrics, language
 }
 
 // followTheMap makes the script of a piece follow its song map after the times of the words changed: a script the user did not
 // edit is proposed again with the fixed rule; one the user edited is kept, and the warning says how many of its pieces end
 // up more than a second from a boundary of the new sections. It answers the error itself and says false when it fails.
 func (h *Handler) followTheMap(w http.ResponseWriter, info *pieceInfo, m songmap.Map, d musicmotion.Design) (warning string, ok bool) {
+	notes, problem := h.followMap(info, m, d)
+	if problem != nil {
+		problem.write(w)
+		return "", false
+	}
+	return notes.String(), true
+}
+
+// followMap is followTheMap with no request to answer. The notes of a piece in a look are coded, for its film; a piece with no look has no
+// film, and only their sentence is used.
+func (h *Handler) followMap(info *pieceInfo, m songmap.Map, d musicmotion.Design) (warning filmNotes, problem *toolProblem) {
+	refused := func(err error) (filmNotes, *toolProblem) {
+		return nil, &toolProblem{status: http.StatusUnprocessableEntity, code: api.CodeValidation, msg: err.Error()}
+	}
+	broke := func(err error) (filmNotes, *toolProblem) {
+		return nil, &toolProblem{status: http.StatusInternalServerError, code: api.CodeInternal, msg: err.Error()}
+	}
+	if info.Look != "" { // the scenes of a film are cut by its words: it is cut again, and a scene that sings the same keeps what it had
+		plan, script, err := filmOf(info, m)
+		kept, had := 0, false // had: the plan there was is a model's or the person's, so keeping it is worth telling
+		if old, has := musicmotion.LoadFilmPlan(h.place(info.ID)); has && err == nil {
+			had = slices.ContainsFunc(old.Scenes, func(s looks.PlanScene) bool { return s.By != looks.ByRule })
+			plan, kept = musicmotion.KeepScenes(old, plan)
+			plan.CarryMoves(h.movements().Find, old)
+			script = musicmotion.LookScript(info.Look, plan, m)
+		}
+		if err == nil {
+			err = musicmotion.SaveFilmPlan(h.place(info.ID), plan)
+		}
+		if err == nil {
+			err = musicmotion.SaveScriptAt(h.place(info.ID), script)
+		}
+		if err != nil {
+			return refused(err)
+		}
+		info.ScriptSource = "rule"
+		var again filmNotes
+		if had {
+			again = oneNote(FilmNoteCutAgain, fmt.Sprintf("the film was cut again for the new words: %d of its %d scenes sing the same and keep what they had", kept, len(plan.Scenes)),
+				map[string]any{"kept": kept, "scenes": len(plan.Scenes)})
+		}
+		return append(again, unsungNotes(plan.Unsung)...), nil
+	}
 	if !info.ScriptEdited {
 		script, notes, err := h.fixedScriptFor(info, m, d)
 		if err != nil {
-			api.Refuse(w, "%v", err)
-			return "", false
+			return refused(err)
 		}
 		if err := musicmotion.SaveScriptAt(h.place(info.ID), script); err != nil {
-			api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
-			return "", false
+			return broke(err)
 		}
 		info.ScriptSource = "fallback"
-		return strings.Join(notes, "; "), true
+		return oneNote("", strings.Join(notes, "; "), nil), nil
 	}
+	said := ""
 	if script, has := musicmotion.LoadScriptAt(h.place(info.ID)); has {
 		if n := piecesOffTheSections(script, m); n > 0 {
-			warning = fmt.Sprintf("the script was edited by the user and was kept; %d of its pieces start or end more than a second from a boundary of the new sections, so it may need adjusting", n)
+			said = fmt.Sprintf("the script was edited by the user and was kept; %d of its pieces start or end more than a second from a boundary of the new sections, so it may need adjusting", n)
 		}
 		// an item of the video track that is outside the new song is named: it is never cut silently, and the script is not saved or rendered until it is moved or removed
 		for _, it := range script.Video {
 			if it.End > m.Duration+0.05 {
 				note := fmt.Sprintf("the video item %q (%.1f s to %.1f s) is outside the new song (%.1f s): move it or remove it before the script is saved or rendered", it.ID, it.Start, it.End, m.Duration)
-				if warning != "" {
-					warning += "; "
+				if said != "" {
+					said += "; "
 				}
-				warning += note
+				said += note
 			}
 		}
 	}
-	return warning, true
+	return oneNote("", said, nil), nil
 }
 
 // WordsRequest is the body of PATCH /api/music-motion/pieces/{id}/words.

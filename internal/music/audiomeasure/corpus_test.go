@@ -16,7 +16,7 @@ import (
 // TestCorpus measures real songs whose tempo and key were requested when they
 // were generated. It runs only with MEASURE_CORPUS=<file>, a text file with one
 // line per song: path<TAB>bpm<TAB>key. It prints the table the documentation
-// quotes (see openspec/changes/extract-song-from-media).
+// quotes.
 func TestCorpus(t *testing.T) {
 	path := os.Getenv("MEASURE_CORPUS")
 	if path == "" {

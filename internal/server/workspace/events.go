@@ -20,6 +20,9 @@ type runStatePayload struct {
 	QueuePosition int      `json:"queue_position,omitempty"`
 	Artifact      string   `json:"artifact,omitempty"`
 	Error         string   `json:"error,omitempty"`
+	// ErrorCode and ErrorValues are Error for a screen to say in its language, as in the run.
+	ErrorCode   string         `json:"error_code,omitempty"`
+	ErrorValues map[string]any `json:"error_values,omitempty"`
 }
 
 func (h *Handler) runStateOf(id string) (runStatePayload, bool) {
@@ -33,6 +36,8 @@ func (h *Handler) runStateOf(id string) (runStatePayload, bool) {
 		QueuePosition: h.rm.queuePosition(id),
 		Artifact:      rec.Artifact,
 		Error:         rec.Error,
+		ErrorCode:     rec.ErrorCode,
+		ErrorValues:   rec.ErrorValues,
 	}, true
 }
 

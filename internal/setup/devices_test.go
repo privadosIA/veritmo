@@ -31,18 +31,18 @@ func optionByID(os []DeviceOption, id string) DeviceOption {
 
 func TestDeviceOptionsOfAServerWithAnNvidiaCardAndALoader(t *testing.T) {
 	got := DeviceOptions(nvidiaVulkan())
-	if want := []string{"auto", "gpu:0/cuda", "gpu:0/vulkan", "cpu"}; !slices.Equal(optionIDs(got), want) {
+	if want := []string{"auto", "auto/vulkan", "cpu"}; !slices.Equal(optionIDs(got), want) {
 		t.Fatalf("%v, want %v", optionIDs(got), want)
 	}
 	if got[0].Device != "auto" || got[0].Backend != "" || !strings.Contains(got[0].Label.EN, "CUDA") || !strings.Contains(got[0].Label.ES, "Automático") {
 		t.Errorf("automatic says what it is: %+v", got[0])
 	}
-	v := optionByID(got, "gpu:0/vulkan")
-	if !v.Experimental || v.Device != "gpu:0" || v.Backend != "vulkan" || !strings.Contains(v.Label.EN, "8 GB") || !strings.Contains(v.Label.ES, "Vulkan") {
+	v := optionByID(got, "auto/vulkan")
+	if !v.Experimental || v.Device != "auto" || v.Backend != "vulkan" || !strings.Contains(v.Label.EN, "8 GB") || !strings.Contains(v.Label.ES, "Vulkan") {
 		t.Errorf("Vulkan is experimental and the card and its memory are said: %+v", v)
 	}
-	if o := optionByID(got, "gpu:0/cuda"); o.Experimental {
-		t.Errorf("CUDA on NVIDIA is not experimental: %+v", o)
+	if got[0].Experimental {
+		t.Errorf("CUDA on NVIDIA is not experimental: %+v", got[0])
 	}
 	if o := optionByID(got, "cpu"); o.Device != "cpu" || o.Label.ES != "Solo la CPU" || o.Label.EN != "CPU only" {
 		t.Errorf("CPU only: %+v", o)
@@ -56,23 +56,23 @@ func TestDeviceOptionsOtherMachines(t *testing.T) {
 		t.Errorf("no card: %+v", got)
 	}
 	// an NVIDIA card with no Vulkan loader cannot be offered Vulkan
-	if ids := optionIDs(DeviceOptions(nvidia8GB)); slices.Contains(ids, "gpu:0/vulkan") {
+	if ids := optionIDs(DeviceOptions(nvidia8GB)); slices.Contains(ids, "auto/vulkan") {
 		t.Errorf("no loader, no Vulkan: %v", ids)
 	}
 	// an AMD card has Vulkan as its own backend, and it is not listed twice
-	if ids := optionIDs(DeviceOptions(amdWindows)); !slices.Equal(ids, []string{"auto", "gpu:0/vulkan", "cpu"}) {
+	if ids := optionIDs(DeviceOptions(amdWindows)); !slices.Equal(ids, []string{"auto", "cpu"}) {
 		t.Errorf("AMD: %v", ids)
 	}
 	// an Apple card has Metal and nothing else, even with a loader
 	apple := machine.Machine{OS: "darwin", Arch: "arm64", RAMMB: 16384, Vulkan: true,
 		GPUs: []machine.GPU{{Vendor: machine.VendorApple, Name: "Apple M4", VRAMMB: ip(12288), Backend: machine.BackendMetal}}}
-	if ids := optionIDs(DeviceOptions(apple)); !slices.Equal(ids, []string{"auto", "gpu:0/metal", "cpu"}) {
+	if ids := optionIDs(DeviceOptions(apple)); !slices.Equal(ids, []string{"auto", "cpu"}) {
 		t.Errorf("Apple: %v", ids)
 	}
-	// two cards: each one is listed, so that the second can be chosen
+	// two cards: none can be picked, since nothing would send the engines to it
 	two := nvidiaVulkan()
 	two.GPUs = append(two.GPUs, two.GPUs[0])
-	if ids := optionIDs(DeviceOptions(two)); !slices.Contains(ids, "gpu:1/cuda") || !slices.Contains(ids, "gpu:1/vulkan") {
+	if ids := optionIDs(DeviceOptions(two)); !slices.Equal(ids, []string{"auto", "auto/vulkan", "cpu"}) {
 		t.Errorf("two cards: %v", ids)
 	}
 }
@@ -96,7 +96,7 @@ func TestMachineAnswerCarriesTheDevicesAndPlanAndInstallRefuseWhatIsNotOneOfThem
 	s, h := newTestServer(t, f)
 	var a MachineAnswer
 	decode(t, call(h, s, "GET", "/setup/api/machine", nil), &a)
-	if !slices.Equal(optionIDs(a.Devices), []string{"auto", "gpu:0/cuda", "gpu:0/vulkan", "cpu"}) {
+	if !slices.Equal(optionIDs(a.Devices), []string{"auto", "auto/vulkan", "cpu"}) {
 		t.Errorf("devices: %v", optionIDs(a.Devices))
 	}
 	for name, c := range map[string]Choices{

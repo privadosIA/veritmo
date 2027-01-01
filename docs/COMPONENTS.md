@@ -20,19 +20,24 @@ file at that revision. See also [THIRD_PARTY.md](../THIRD_PARTY.md) for the mode
 | audio.cpp (`audiocpp_cli`, `audiocpp_server`; only the ACE Music, YuE2 and Stable Audio 3 families) | `7c0253d` (`AUDIOCPP_REF` of `scripts/build-audiocpp.sh`) | Apache-2.0 | [LICENSE](https://github.com/0xShug0/audio.cpp/blob/7c0253d24a754f77484c2930a1b84e2e1435d3e8/LICENSE) | yes, optional |
 | ↳ its vendored code (ggml, cJSON, cpp-httplib, libyaml, lz4, sentencepiece, utf8proc) | in the tree of `7c0253d` | MIT, BSD and Apache-2.0 | `external/*/LICENSE` of that commit | yes, inside the engine; each licence is in the archive under `LICENSES/` |
 | whisper.cpp (`whisper-cli`, with its own `ggml/`) | `231638a` (`WHISPER_CPP_REV` of `scripts/get-whisper.sh`) | MIT | [LICENSE](https://github.com/ggml-org/whisper.cpp/blob/231638a0717b7822784297e5980965ffcec05810/LICENSE) | yes |
+| kimodo.cpp (`kmd-generate`, `kmd-encode`, and `kimodo-embedded` of this repository; the movements written for the figure) | `75ed52d` (`KIMODO_REF` of `scripts/build-kimodo.sh`) | Apache-2.0 | [LICENSE](https://github.com/localai-org/kimodo.cpp/blob/75ed52d2d3ec767a9bac79d11060b65d99f61a89/LICENSE) and [NOTICE](https://github.com/localai-org/kimodo.cpp/blob/75ed52d2d3ec767a9bac79d11060b65d99f61a89/NOTICE) | yes, optional (Linux, Vulkan or CPU; its weights are not in it: see `docs/MODEL_LICENCES.md`) |
+| ↳ ggml (compiled in) | in the tree of `75ed52d` | MIT | `ggml/LICENSE` of that commit | yes, inside the three programs |
 | demucs.cpp (`demucs`) | `4edae49` (`DEMUCS_CPP_REV` of `scripts/get-demucs.sh`) | MIT | [LICENSE](https://github.com/sevagh/demucs.cpp/blob/4edae497a114de1ccb17ac9b4a2b8fc0144714d7/LICENSE) | yes |
 | ↳ Eigen (header-only, compiled in) | `dd8c71e` | MPL-2.0 | [COPYING.MPL2](https://gitlab.com/libeigen/eigen/-/blob/dd8c71e62852b2fe429edb6682ac91fd1c578a26/COPYING.MPL2) | yes, inside `demucs`; the archive carries the notice and points to Eigen's source |
 | ↳ libnyquist (reads the WAV) | `767efd9` | BSD-2-Clause (its bundled decoders: "identical or similarly permissive licences", per its README) | [LICENSE](https://github.com/ddiakopoulos/libnyquist/blob/767efd97cdd7a281d193296586e708490eb6e54f/LICENSE) | yes, inside `demucs` |
 | ↳ LLVM OpenMP runtime (`libomp`, only in the macOS build, linked statically) | Homebrew's | Apache-2.0 with the LLVM exception | [LICENSE.TXT](https://github.com/llvm/llvm-project/blob/main/openmp/LICENSE.TXT) | yes, inside `demucs` for macOS |
 | ↳ demucs (Python, only to convert the weights) | `2496b8f` | MIT | [LICENSE](https://github.com/sevagh/demucs/blob/2496b8f7f12b01c8dd0187c040000c46e175b44d/LICENSE) | not linked, not shipped |
 | ↳ googletest (its tests only) | `e4fdb87` | BSD-3-Clause | — | not built |
-| The .NET services (HeartMuLa, DiffRhythm2, LION-CLAP, TripoSR; video-vision joins when its repository is published) | their own repositories | see each repository | see each repository of the family ([REPOSITORIES.md](REPOSITORIES.md)) | yes, **without** libtorch (see below) |
+| The .NET services (HeartMuLa, DiffRhythm2, LION-CLAP, TripoSR, video-vision) | their own repositories | see each repository | see each repository of the family ([REPOSITORIES.md](REPOSITORIES.md)) | yes, **without** libtorch (see below) |
 | Stable Fast 3D service | — | Stability AI Community License | — | **never**: local build only, behind `--accept-licence stability-community` |
 
 None of these licences forbids distributing binaries. MIT and BSD ask to keep the copyright and licence text with the binary, and MPL-2.0
 (Eigen) asks that the source of Eigen stay available and the licence be given: every archive carries a `LICENSES/` folder with the text
 for each program inside, and the manifest names each library under `includes`. The guard `scripts/check-components.sh` refuses an
-archive without it.
+archive without it. The folder also holds the notices of the code each program compiles in without saying so in the manifest (what `sd`, `acestep.cpp`,
+`audio.cpp` and `demucs` vendor, such as the BSD codecs inside `demucs`; for the .NET services, every NuGet package and runtime pack of their
+`*.deps.json`, the NOTICE of the port and the licence of what it is a port of). `scripts/package-component.sh` stops when one of them is missing; the
+texts that do not come with a source tree are in `scripts/lib/licences/upstream/`.
 
 ## What the CUDA builds carry
 
@@ -44,7 +49,7 @@ has the **CUDA FFT library** (`cufft.dll`, `libcufft.so`): `audio.cpp` links it 
 archives carry it (`libcufft.so.11`, `cufft64_11.dll`, about 280 MB) and `sd` and `acestep.cpp` do not; the CUDA build of a Linux runner needs
 `libcufft-dev` to compile it. Those are the only NVIDIA libraries a components archive may hold; the guard refuses any other. They go with the EULA text under `LICENSES/`,
 and the user only needs the NVIDIA driver. The EULA has further conditions (among them: the files are distributed unmodified and as part of
-an application that adds functionality of its own); they were not interpreted here, so the owner reads them before the first publish.
+an application that adds functionality of its own); they were not interpreted here: they have to be read before the first publish.
 
 The Vulkan builds do not carry the Vulkan loader (`libvulkan.so.1`, `vulkan-1.dll`): it comes with the graphics driver. The Metal build
 uses the system's frameworks.
@@ -63,6 +68,8 @@ owners by the installer. Nothing of them is uploaded to the components release.
 | Chrome for Testing | Google's terms | — | its terms do not allow it; never in an archive (the guard refuses it) |
 | ffmpeg (GPL build, with libx264) | GPL-3.0-or-later; libx264 GPL-2.0-or-later | the build's own `versions.txt` / BtbN's licence notes | the build is someone else's |
 | Blender | GPL-3.0-or-later | — | very large and published by the Blender Foundation |
+| GSAP core (`3.13.0`) | GSAP Standard "No Charge" licence (not open source; [THIRD_PARTY.md](../THIRD_PARTY.md)) | [standard-license](https://gsap.com/standard-license) | the licence is Webflow's own terms of use: each install downloads the file from its owner (jsDelivr, the npm package) and checks its SHA-256 |
+| The libraries of the HyperFrames blocks (three, d3, lottie-web, Draco, map data, fonts: 132 files) | MIT, ISC, Boost, Apache-2.0, SIL OFL 1.1 and GSAP's as above | each package's own | small files of other projects, pinned one by one in `internal/music/hyperframes/libs.txt`; downloaded from where their owners publish them |
 
 ## The CPU the builds ask for
 
@@ -80,7 +87,7 @@ workflows set `PORTABLE=1` (`scripts/lib/portable-cpu.sh`):
 - **Your own build** (`bash scripts/build-sd.sh` without `PORTABLE`) keeps `native`: for this machine it is the faster choice.
 
 Checked on every Linux archive of the trial: no program or library in it holds a `zmm` register (AVX-512), see the step "No AVX-512" of
-`.gitea/workflows/components-linux.yml`; the CMake line of each build, in the log, shows `GGML_NATIVE=OFF`.
+the workflow that builds them; the CMake line of each build, in the log, shows `GGML_NATIVE=OFF`.
 
 ## Local build only
 
@@ -111,6 +118,7 @@ is uploaded. Every archive has a `LICENSES/` folder with the licence text of eac
 | `acestep` | `cuda`, `vulkan`, `cpu` on Linux and Windows; `metal` on macOS | `ace-lm`, `ace-synth`, `ace-server` and the folder `acestep/` with the programs and their ggml libraries |
 | `audiocpp` | `cuda`, `vulkan`, `cpu` on Linux and Windows; `metal` on macOS | `audiocpp_cli`, `audiocpp_server` and the folder `audiocpp/` with the programs and their libraries; optional, never part of an install unless asked for. The models are not inside (they are catalog entries) |
 | `whisper-cli` | `cpu` on the three systems (macOS uses Metal by itself, with its shader inside) | the program |
+| `kimodo` | `vulkan` and `cpu` on Linux | the three programs, linked statically (they need the system's Vulkan loader and `libgomp`) |
 | `demucs` | `cpu` on the three systems | the program (on macOS with `libomp` linked in, so it needs no Homebrew) |
 | `heartmula`, `diffrhythm2`, `lionclap`, `triposr` | `managed` | the service, self-contained (it starts through its own executable and needs no .NET installed) and, to run on a GPU or the CPU, the libtorch of its backend, which the installer fetches from NuGet |
 
@@ -143,10 +151,17 @@ Piper `2023.11.14-2`, Chrome for Testing `158.0.8127.36`, Real-ESRGAN ncnn-vulka
 only: the authors' macOS builds are x86_64 and need MoltenVK, which is not shipped), yt-dlp `2026.11.23`, Blender `5.3.0` and ffmpeg, each with the
 systems it has an entry for. A pin is raised in a components release, never silently: a file that no longer matches fails the workflow.
 
+**GSAP and the libraries of the HyperFrames blocks** are not programs but scripts and fonts, and they come with the same feature as the browser that draws them,
+**Motion graphics (Chrome)**. An entry of origin `upstream` that is a set of files has `files` (each with its `path` under the folder of the component, its `url`, its `sha256`
+and its size) in place of `url` and `sha256`: `gsap` has one, `gsap.min.js`, which goes to `third_party/gsap/`. `hyperframes-libs` names the list the program carries
+(`"list": "hyperframes-libs"`) instead of repeating its 132 files for every system: they go to `third_party/hyperframes-libs/<host>/<path>`, where the server looks, from the
+address of the third column of `libs.txt` when it has one (Inter is pinned to version 5.2.8; `inter@latest`, which the pages ask for, moved and no longer matched its hash).
+`veritmo components verify-upstream` downloads each of these files too, so a file that moved fails the workflow. Both are in the page for every system that has Chrome for Testing.
+
 **ffmpeg** (a GPL build, because the project needs `libx264`; it runs as a program of its own, never linked): on Windows the GPL build of the 9.1 branch
-from [BtbN's FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), pinned by the date of its autobuild release (`autobuild-2026-12-13-12-49`) and its
-SHA-256 (ffmpeg and ffprobe are in the one zip); BtbN removes old autobuild releases after a while, so raising the pin to a newer date is part of making
-a components release. On macOS arm64 the release build 9.1 of [martin-riedl.de](https://ffmpeg.martin-riedl.de/), which publishes a SHA-256 for each version
+from [BtbN's FFmpeg-Builds](https://github.com/BtbN/FFmpeg-Builds), pinned by the date of its autobuild release (`autobuild-2026-12-31-12-43`) and its
+SHA-256 (ffmpeg and ffprobe are in the one zip); BtbN removes old autobuild releases after a while but keeps the last build of each month for two years, so the pin is
+the last build of a month, and raising it to the last build of the month is part of making a components release. On macOS arm64 the release build 9.1 of [martin-riedl.de](https://ffmpeg.martin-riedl.de/), which publishes a SHA-256 for each version
 (one zip for `ffmpeg` and one for `ffprobe`). On Linux ffmpeg stays the package manager's.
 
 ## Checking a hash by hand
@@ -225,43 +240,3 @@ bash scripts/get-services.sh --publish-dir out --rid linux-x64            # or w
 **Check what you built** the way the workflow does: `bash scripts/package-component.sh <component> --system linux --arch x64 --variant cuda --out out`
 packs it with its licences and runs `scripts/check-components.sh` on the archive.
 
-## The trial on the owner's runners
-
-Before a tag on GitHub the builds are tried at home, on two runners of the owner's Gitea (`.gitea/workflows/components-windows.yml` and
-`components-linux.yml`, both started by hand). They build, pack and run the guard on every archive and offer the archives as artifacts to
-download and try on a laptop; they publish nothing. The GitHub workflow installs its toolchain with actions; on these machines **nothing is
-installed by the workflow**: the composite action is told `toolchain: preinstalled`, and the first step of each job
-(`scripts/check-toolchain.sh`) prints the version of every tool and fails with the list of what is missing.
-
-**The Windows VM** (`win11-build`, act_runner in host mode, label `windows-x64`, Windows PowerShell 5.1 only). Install once:
-
-| What | Version | Notes |
-|---|---|---|
-| Git for Windows | any recent | its Git Bash runs every step, named by its short path with forward slashes (`C:/PROGRA~1/Git/bin/bash.exe`: act_runner eats backslashes) so that `bash` is never WSL's; the first step puts it first on the `PATH` |
-| Visual Studio Build Tools | 2022, with the "Desktop development with C++" workload | MSVC and the CMake generator; found with `vswhere` |
-| CMake | 3.18 or newer | not needed if the Build Tools have "C++ CMake tools for Windows" ticked: `scripts/windows-path.sh`, the first step of each job, adds the CMake inside Visual Studio to the `PATH` when there is no other |
-| CUDA toolkit | 12.8.1 (what the GitHub workflow pins) | **toolkit only**: nvcc, cudart and cuBLAS, with the Visual Studio integration; not the driver. The VM has no NVIDIA card: the installer warns that no compatible card is found, and lets you continue |
-| Vulkan SDK | 1.4.309.0 (what the GitHub workflow pins) | it installs and compiles without a card |
-| .NET SDK | 8 or newer | for the services |
-| Go | the version of `go.mod` | only the release job and `veritmo` itself need it: the trial does not (`scripts/check-toolchain.sh` asks for it only with `--go`) |
-
-The VM has only integrated graphics: it **compiles the engines and never runs them**; running the archives is checked on the 12 GB laptop. Expect
-several GB of disk for the toolkit and as much for the build cache. Set two runner variables (Settings, Actions, Variables):
-`COMPONENTS_CACHE_DIR`, a persistent folder outside the workspace (for example `C:\gitea-runner\components`), where each build lives in
-`<id>-<variant>/<revision>` so that a second run reuses it (the scripts take it as `COMPONENTS_BUILD_ROOT`; the archives of the previous run are
-removed before packing); and, if you want, `COMPONENTS_CUDA_ARCHS`: the trial builds the CUDA variants for `89;120` (Ada, the laptop and the RTX 4070, and Blackwell, the RTX 5060: a card newer than the architectures of
-an archive cannot run it) to keep time down on a modest VM, while the GitHub workflow builds the five architectures of the published ones (`75;80;86;89;120`).
-A machine with two different cards, such as a 4070 and a 5060, needs an archive built for both: the published ones are, and a build of your own with `CUDA_ARCHS` unset takes every card it finds. The server numbers the cards by PCI bus (`CUDA_DEVICE_ORDER=PCI_BUS_ID`, set unless you set it), as `nvidia-smi` does, so the card it picks by free memory is the one it pins.
-
-**The Linux runner** (`proxmox-runner`, label `ubuntu-latest`, an Ubuntu 24.04 container). The container is thrown away after each job, so the
-workflow installs what it needs with `apt` (the .NET 10 SDK for the services, if the container has none): the compilers, `libvulkan-dev` and `glslc` for Vulkan, and for CUDA the toolkit of NVIDIA's apt
-repository (`cuda-nvcc-12-8`, `cuda-cudart-dev-12-8`, `libcublas-dev-12-8`; no card is needed to compile), plus `g++-14` as the host compiler of nvcc (`NVCC_CCBIN`): nvcc 12.8 accepts GCC up to 14 and this image has a newer one. Nothing is cached. The jobs run in the image `gitea/runner-images:ubuntu-24.04`, named in the workflow, like GitHub's runner of the published builds (glibc 2.39): the label's own `ubuntu-latest` image is a newer Ubuntu (26.04, glibc 2.43), whose headers nvcc 12.8 cannot compile and whose builds would need a glibc that new. Ubuntu 24.04 has `dotnet-sdk-10.0`; the workflow takes the first SDK it finds in the repositories.
-
-If `act_runner` rejects the custom shell of the Windows workflow (it fails as soon as it starts, with something about the shell), the plan B is to
-delete the `defaults.run.shell` block and make the first step of each job run in Windows PowerShell, which every host-mode runner has:
-`shell: powershell` and `Add-Content $env:GITHUB_PATH 'C:\Program Files\Git\bin'`. From then on `bash` resolves to Git Bash for the steps and for
-the composite action, and `scripts/check-toolchain.sh` refuses the build if it still found WSL's.
-
-
-Both trials build the services from `dotnet/` of the private repository (the public one has none) and leave out `video-vision`, as the manifest
-does. The artifacts are uploaded with `actions/upload-artifact` v3, the version this Gitea accepts, taken as its **`v3.2.2-node20`** build pinned by commit (`c6a3b2bd…`): the plain `v3.2.2` tag was moved to a Node 24 build, which this runner refuses (`The runs.using key in action.yml must be one of: [composite docker node12 node16 node20 go], got node24`). The upload step is in the workflow, not in the composite action, because the runner reads the runtime of every action of a composite even in a step that is skipped.

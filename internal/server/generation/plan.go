@@ -12,6 +12,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"veritmo/internal/capability"
 	"veritmo/internal/platform/settings"
 
 	"veritmo/internal/platform/sched"
@@ -62,7 +63,7 @@ func MachineOf(gpus []gpuStatus, ramTotalBytes int64) planMachine {
 	}
 	m := planMachine{Speed: 20}
 	if ramTotalBytes > 0 {
-		m.RAMGB = int(math.Round(float64(ramTotalBytes) / (1 << 30)))
+		m.RAMGB = capability.RAMGB(int(ramTotalBytes >> 20)) // with the reserve of the system added back: the one account
 	}
 	if len(gpus) == 0 {
 		return m
@@ -94,7 +95,7 @@ func MachineOf(gpus []gpuStatus, ramTotalBytes int64) planMachine {
 
 // fitsMachine says whether an entry fits the card and the memory.
 func fitsMachine(e catalogEntry, m planMachine) bool {
-	return e.VRAMMB <= m.VRAMMB && (e.MinRAMGB == 0 || m.RAMGB == 0 || e.MinRAMGB <= m.RAMGB)
+	return capability.Fits(capability.Needs{VRAMMB: e.VRAMMB, MinRAMGB: e.MinRAMGB}, m.VRAMMB, m.RAMGB) // the one comparison, shared with the status of a model on this machine
 }
 
 // fitsLowMode says the entry does not fit the machine as it is but does in its low-VRAM mode, by the figure measured for it (the entry has none until a card
@@ -103,12 +104,17 @@ func fitsLowMode(e catalogEntry, m planMachine) bool {
 	return e.LowVRAM != nil && fitsMachine(withVRAM(e, e.LowVRAM.VRAMMB), m)
 }
 
-func needsText(e catalogEntry) string {
-	ram := ""
+// needsText is the reason an entry does not fit: what it needs and what there is (the RAM only when the entry asks for some and the machine's is known).
+func needsText(e catalogEntry, m planMachine) string {
+	gb := func(mb int) int { return int(math.Round(float64(mb) / 1024)) }
+	need, have := fmt.Sprintf("%d GB of VRAM", gb(e.VRAMMB)), fmt.Sprintf("%d GB of VRAM", gb(m.VRAMMB))
 	if e.MinRAMGB > 0 {
-		ram = fmt.Sprintf(" and %d GB of RAM", e.MinRAMGB)
+		need += fmt.Sprintf(" and %d GB of RAM", e.MinRAMGB)
+		if m.RAMGB > 0 {
+			have += fmt.Sprintf(" and %d GB of RAM", m.RAMGB)
+		}
 	}
-	return fmt.Sprintf("%s does not fit this machine: it needs %d GB of VRAM%s", e.Name, int(math.Round(float64(e.VRAMMB)/1024)), ram)
+	return fmt.Sprintf("%s does not fit this machine: it needs %s, and there is %s", e.Name, need, have)
 }
 
 // --- catalog lookups ---------------------------------------------------------------------------
@@ -359,8 +365,10 @@ type videoChoice struct {
 	// videos and audios, and neither a first nor a last picture.
 	References bool
 	// LowRes is the lower resolution MiniMax-H3 runs at on a card with less memory than its preset needs.
-	LowRes    string
-	Entry     *catalogEntry
+	LowRes string
+	Entry  *catalogEntry
+	// Named is the entry of the catalog the option draws with, installed or not and fitting or not (Entry is only set when it can run): what `fit` is said of.
+	Named     *catalogEntry
 	Available bool
 	Reason    string
 	// Missing: it cannot run because a model of the catalog is not installed (not because the machine is too small): it can be added.
@@ -385,7 +393,7 @@ func videoChoices(cat []catalogEntry, m planMachine) []videoChoice {
 		h3 = ff
 	}
 	for _, id := range []string{"h3-full", "h3-draft"} {
-		c := videoChoice{ID: id, Engine: config.EngineMiniMaxH3, Turbo: id == "h3-draft"}
+		c := videoChoice{ID: id, Engine: config.EngineMiniMaxH3, Turbo: id == "h3-draft", Named: h3}
 		c.Name, c.Description = "MiniMax H3", "The best quality: a picture or a prompt becomes a shot with its own sound. Slow."
 		if c.Turbo {
 			c.Name, c.Description = "MiniMax H3 (draft)", "MiniMax H3 with a turbo LoRA: much faster, a little less faithful. Good for trying a prompt."
@@ -399,7 +407,7 @@ func videoChoices(cat []catalogEntry, m planMachine) []videoChoice {
 		case c.Turbo && !hasRole(*h3, "lora"):
 			c.Reason = "the MiniMax H3 bundle has no turbo LoRA"
 		case !fitsMachine(*h3, m) && !(h3.LowVRAM != nil && fitsMachine(withVRAM(*h3, h3.LowVRAM.VRAMMB), m)):
-			c.Reason = needsText(*h3)
+			c.Reason = needsText(*h3, m)
 		default:
 			c.Available, c.Entry, c.FirstFrame = true, h3, h3 == ff
 			if !fitsMachine(*h3, m) {
@@ -413,7 +421,7 @@ func videoChoices(cat []catalogEntry, m planMachine) []videoChoice {
 	// listed after the rest so the default option does not change.
 	ref := miniMaxEntryOf(cat)
 	for _, id := range []string{"h3-ref", "h3-ref-draft"} {
-		c := videoChoice{ID: id, Engine: config.EngineMiniMaxH3, Turbo: id == "h3-ref-draft", References: true, LowRes: referenceResolution}
+		c := videoChoice{ID: id, Engine: config.EngineMiniMaxH3, Turbo: id == "h3-ref-draft", References: true, LowRes: referenceResolution, Named: ref}
 		c.Name, c.Description = "MiniMax H3 (references)", "MiniMax H3 guided by reference pictures, videos and audios instead of a first picture: the people and the place of the references appear in the shot."
 		if c.Turbo {
 			c.Name, c.Description = "MiniMax H3 (references, draft)", "The references option with a turbo LoRA: much faster, a little less faithful."
@@ -431,7 +439,7 @@ func videoChoices(cat []catalogEntry, m planMachine) []videoChoice {
 			if ref.LowVRAM != nil {
 				need = withVRAM(*ref, ref.LowVRAM.VRAMMB)
 			}
-			c.Reason = needsText(need)
+			c.Reason = needsText(need, m)
 		default:
 			c.Available, c.Entry = true, ref
 		}
@@ -439,13 +447,13 @@ func videoChoices(cat []catalogEntry, m planMachine) []videoChoice {
 	}
 
 	ltx := ltxEntryOf(cat)
-	c := videoChoice{ID: "ltx", Engine: config.EngineLTX, Name: "LTX 2.3", Description: "A fast, good all-rounder that fits a 12 GB card; it can write the sound of the shot, speech included."}
+	c := videoChoice{ID: "ltx", Engine: config.EngineLTX, Name: "LTX 2.3", Description: "A fast, good all-rounder that fits a 12 GB card; it can write the sound of the shot, speech included.", Named: ltx}
 	switch {
 	case ltx == nil || !ltx.Installed:
 		c.Reason = "LTX 2.3 is not installed"
 		c.Missing = true
 	case !fitsMachine(*ltx, m):
-		c.Reason = needsText(*ltx)
+		c.Reason = needsText(*ltx, m)
 	default:
 		c.Available, c.Entry = true, ltx
 	}
@@ -472,6 +480,10 @@ func videoChoices(cat []catalogEntry, m planMachine) []videoChoice {
 				break
 			}
 		}
+		c.Named = c.Entry
+		if c.Named == nil {
+			c.Named = first
+		}
 		if !c.Available {
 			switch {
 			case first == nil:
@@ -480,7 +492,7 @@ func videoChoices(cat []catalogEntry, m planMachine) []videoChoice {
 				c.Reason = first.Name + " is not installed"
 				c.Missing = true
 			default:
-				c.Reason = needsText(*first)
+				c.Reason = needsText(*first, m)
 			}
 		}
 		put(c)
@@ -489,7 +501,7 @@ func videoChoices(cat []catalogEntry, m planMachine) []videoChoice {
 	ad := animateDiffEntryOf(cat)
 	for _, tier := range []string{"high", "medium", "low"} {
 		c := videoChoice{ID: "ad-" + tier, Engine: config.EngineAnimateDiff, Tier: tier, Name: "AnimateDiff (" + tier + ")",
-			Description: "SD 1.5 with a motion module: the lightest way to move a picture, for very small cards; the result is rougher."}
+			Description: "SD 1.5 with a motion module: the lightest way to move a picture, for very small cards; the result is rougher.", Named: ad}
 		switch {
 		case ad == nil || !ad.Installed:
 			c.Reason = "the AnimateDiff motion module is not installed"
@@ -498,7 +510,7 @@ func videoChoices(cat []catalogEntry, m planMachine) []videoChoice {
 			c.Reason = "SD 1.5 (the AnimateDiff base) is not installed"
 			c.Missing = true
 		case !fitsMachine(*ad, m):
-			c.Reason = needsText(*ad)
+			c.Reason = needsText(*ad, m)
 		default:
 			c.Available, c.Entry = true, ad
 		}
@@ -885,6 +897,11 @@ type videoOptionView struct {
 	Default  bool `json:"default"`
 	// Inputs is what the option takes besides the prompt, and its limits.
 	Inputs *generationInputs `json:"inputs,omitempty"`
+	// CatalogID is the entry of the catalog the option draws with when it is one model (the id that `fit` and GET /api/assets/catalog name); empty when it
+	// is more than one or none (a scene of Blender). Fit is what that model does on this machine.
+	CatalogID string          `json:"catalog_id,omitempty"`
+	Fit       *capability.Fit `json:"fit,omitempty"`
+	entry     *catalogEntry
 }
 
 // imageModelView is one model a picture can be edited with.
@@ -909,6 +926,8 @@ type imageModelView struct {
 	Family string `json:"family,omitempty"`
 	// NoAdult is true for a model that is not used for pictures or videos labelled for adults (Krea 2 and its fine-tunes, Ideogram): the dashboard does not offer it to an adult project.
 	NoAdult bool `json:"no_adult,omitempty"`
+	// Fit is what the model does on this machine, as GET /api/assets/catalog says it for the same `id` (the catalog id): status and every reason, in both languages.
+	Fit *capability.Fit `json:"fit,omitempty"`
 }
 
 // generationOptions is the answer of GET /api/generation/options.
@@ -940,6 +959,9 @@ func buildVideoOptions(cat []catalogEntry, m planMachine, voice string) []videoO
 			v.Hint = api.AddModelHint
 		}
 		v.Inputs = inputsOf(ch, m)
+		if ch.Named != nil {
+			v.CatalogID, v.entry = ch.Named.ID, ch.Named
+		}
 		if ch.Available {
 			if p, err := planVideo("estimate", videoRequest{Option: ch.ID, Duration: defaultGenerationSeconds, AspectRatio: "16:9", Quality: "high"}, ch, cat, m, voice); err == nil {
 				v.ClipSeconds, v.Estimate, v.MaxPassSeconds = p.ClipSeconds, p.Estimate, p.maxPassSeconds()
@@ -978,7 +1000,7 @@ func buildImageModels(cat []catalogEntry, m planMachine) []imageModelView {
 		case awaitsAcceptance(e):
 			v.Reason = "the licence of " + e.Name + " has not been accepted on this server (" + e.LicenceID + "): accept it to use the model; until then the others are used"
 		case !fitsMachine(e, m):
-			v.Reason = needsText(e)
+			v.Reason = needsText(e, m)
 		case e.Family == "ideogram4" && m.NoIdeogram:
 			v.Reason = e.Name + " needs the second build of sd (" + render.IdeogramBinary + "): " + ideogramBuildHint
 		default:
@@ -1099,4 +1121,30 @@ func (h *Handler) catalogNow() []catalogEntry {
 		return h.models.WithoutHiddenAdult(h.GenCatalog())
 	}
 	return h.models.WithoutHiddenAdult(h.models.InstalledCatalog())
+}
+
+// withFits says, for each image model of the list, what it does on this machine.
+func (h *Handler) withFits(views []imageModelView, cat []catalogEntry) []imageModelView {
+	byID := map[string]catalogEntry{}
+	for _, e := range cat {
+		byID[e.ID] = e
+	}
+	for i := range views {
+		if e, ok := byID[views[i].ID]; ok {
+			f := h.models.FitHere(e)
+			views[i].Fit = &f
+		}
+	}
+	return views
+}
+
+// withVideoFits does the same for the video options that draw with one model of the catalog.
+func (h *Handler) withVideoFits(views []videoOptionView) []videoOptionView {
+	for i := range views {
+		if views[i].entry != nil {
+			f := h.models.FitHere(*views[i].entry)
+			views[i].Fit = &f
+		}
+	}
+	return views
 }

@@ -3,10 +3,10 @@ package pipeline
 import (
 	"context"
 	"fmt"
-	"os"
 	"path/filepath"
 
 	"veritmo/internal/platform/events"
+	"veritmo/internal/platform/fsutil"
 	"veritmo/internal/project/config"
 )
 
@@ -28,8 +28,8 @@ func burnSubtitles(ctx context.Context, cfg *config.Config, emitter *events.Emit
 	if _, stderr, err := ffmpegRunner.Run(ctx, args); err != nil {
 		return fail(emitter, "_global", fmt.Sprintf("lyrics failed: %v (stderr: %s)", err, stderr))
 	}
-	if err := os.Rename(joinDir(base, tmp), joinDir(base, cfg.Output.File)); err != nil {
-		return fail(emitter, "_global", fmt.Sprintf("lyrics failed: %v", err))
+	if err := fsutil.Move(joinDir(base, tmp), joinDir(base, cfg.Output.File)); err != nil {
+		return fail(emitter, "_global", fmt.Sprintf("lyrics failed: %v", err), err)
 	}
 	emitter.PhaseEnd("_global", "lyrics", cfg.Output.File)
 	return nil

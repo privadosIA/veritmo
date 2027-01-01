@@ -380,8 +380,8 @@ func Slice(m Map, start, end float64) Map {
 		}
 		out.Beats = append(out.Beats, round3(b-start))
 	}
-	if first > 0 {
-		out.BeatBase = first
+	if first >= 0 {
+		out.BeatBase = m.BeatBase + first // m may be a part of a song itself
 	}
 	for _, sec := range m.Sections {
 		s0, e0 := math.Max(sec.Start, start), math.Min(sec.End, end)

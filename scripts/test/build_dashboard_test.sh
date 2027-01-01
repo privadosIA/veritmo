@@ -50,7 +50,7 @@ assert_not_contains "the generator of the API client is not refused" "$out" "oth
 cleanup_sandbox
 
 run_build apps/another-app/src/main.ts apps/dashboard-full/src/main.ts
-assert_contains "it says what to do" "$out" "public branch of dashboards-labs"
+assert_contains "it says what to do" "$out" "published branch of dashboards-labs"
 cleanup_sandbox
 
 # --- a checkout that names the compression service is refused, in any case and wherever the file is ---------------

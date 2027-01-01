@@ -9,6 +9,7 @@ import (
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/music/heartmula"
 	"veritmo/internal/music/musicmotion"
+	"veritmo/internal/platform/machine"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/sched"
 	"veritmo/internal/platform/store"
@@ -127,6 +128,9 @@ func (h modelsHost) Catalog() []modelcat.Entry               { return catalog }
 func (h modelsHost) HuggingFaceKey() string                  { return keyServices["huggingface"].effective() }
 func (h modelsHost) DiffRhythm2CLI() (string, string)        { return h.s.music.DiffRhythm2CLI() }
 func (h modelsHost) VisionEngine() *musicsvc.Engine          { return h.s.music.VisionEngine() }
+func (h modelsHost) Machine() machine.Machine                { return h.s.machineNow() }
+func (h modelsHost) ServiceMissing(kind string) bool         { return h.s.serviceMissing(kind) }
+func (h modelsHost) AgeJudgeMissing() bool                   { return h.s.ageJudgeMissing() }
 func (h modelsHost) OverlayVision(a *musicsvc.Availability)  { h.s.music.OverlayVision(a) }
 func (h modelsHost) LipsyncEngine() *musicsvc.Engine         { return h.s.music.LipsyncEngine() }
 func (h modelsHost) OverlayLipsync(a *musicsvc.Availability) { h.s.music.OverlayLipsync(a) }
@@ -198,6 +202,7 @@ func (h model3dHost) RefuseAdultConfig(w http.ResponseWriter, adult *bool) bool 
 	return h.s.refuseAdultConfig(w, adult)
 }
 func (h model3dHost) ProjectVisible(id string) bool { return h.s.projectVisible(id) }
+func (h model3dHost) AdultProject(name string) bool { return h.s.workspace.NamedAdult(name) }
 func (h model3dHost) PictureDefaults() (config.Defaults, error) {
 	return h.s.generation.PictureDefaults()
 }

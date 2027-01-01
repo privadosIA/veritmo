@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/video/lipsync"
 )
@@ -39,7 +40,7 @@ func (b Lipsync) Ready(ctx context.Context) (bool, string) {
 }
 
 // Lipsync re-syncs the mouth of video to audio and writes out, through the running service.
-func (b Lipsync) Lipsync(ctx context.Context, video, audio, out string) (lipsync.Result, error) {
+func (b Lipsync) Lipsync(ctx context.Context, video, audio, out string, cleared agegate.Cleared) (lipsync.Result, error) {
 	eng := b.engine()
 	if eng == nil {
 		return lipsync.Result{}, errors.New("the lip-sync service is not set up in this build")
@@ -52,5 +53,5 @@ func (b Lipsync) Lipsync(ctx context.Context, video, audio, out string) (lipsync
 		}
 		return lipsync.Result{}, err
 	}
-	return lipsync.Lipsync(ctx, c, lipsync.Request{Video: video, Audio: audio, Out: out})
+	return lipsync.Lipsync(ctx, c, lipsync.Request{Video: video, Audio: audio, Out: out}, cleared)
 }

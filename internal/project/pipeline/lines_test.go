@@ -140,3 +140,36 @@ func indexOf(a []string, v string) int {
 	}
 	return -1
 }
+
+// A scene that gives no speed is spoken at the voice's own pace, with lines or with tts_text.
+func TestLines_NoSpeedIsTheVoicesOwnPace(t *testing.T) {
+	cfg := linesProject(t)
+	cfg.Scenes[0].Speed = 0
+	cfg.Scenes[1].Speed, cfg.Scenes[1].Lines, cfg.Scenes[1].TTSText = 0, nil, "a narrated scene"
+	if err := cfg.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	fr := linesRunner()
+	if _, err := runAnimateVideo(t, cfg, fr, &cache.Manifest{Scenes: map[string]cache.SceneEntry{}}); err != nil {
+		t.Fatal(err)
+	}
+	spoken := 0
+	for _, c := range fr.Calls() {
+		if c.Name != "piper" {
+			continue
+		}
+		spoken++
+		if i := indexOf(c.Args, "--length_scale"); i >= 0 && c.Args[i+1] != "1" && c.Args[i+1] != "1.000" {
+			t.Errorf("length scale = %s", c.Args[i+1])
+		}
+	}
+	if spoken != 3 {
+		t.Errorf("piper ran %d times, want 3", spoken)
+	}
+	// the same audio as speed: 1
+	one := cfg.Scenes[0]
+	one.Speed = 1
+	if SceneAudioHash(cfg, cfg.Scenes[0]) != SceneAudioHash(cfg, one) {
+		t.Error("no speed and speed 1 are the same sound")
+	}
+}

@@ -1,38 +1,53 @@
 # Veritmo in a Proxmox container (dry run: nothing is done)
-# the NVIDIA cards of this machine
-  0000:02:00.0  GeForce RTX 4070 — belongs to virtual machine 100: left alone
-  0000:81:00.0  GeForce RTX 5060 Ti — free: nobody uses it
-  it will use: 0000:81:00.0 GeForce RTX 5060 Ti
+  with no windows (--dry-run) nothing is asked: what you gave and the usual defaults are used. The windows with questions (folders, network, card) only appear without --dry-run or --yes, in a terminal
+# the graphics cards of this machine
+  0000:00:02.0  Intel Graphics — the host has no driver for it: it cannot be given · integrated: it uses the machine's memory
+  0000:02:00.0  GeForce RTX 4070 — belongs to virtual machine 100: left alone · memory unknown
+  0000:81:00.0  GeForce RTX 5060 Ti — free: nobody uses it · memory unknown
+  GeForce RTX 4070: virtual machine 100 has it and I leave it alone. If you take it away, that machine is left without it: no picture on the monitor plugged into it and no 3D, video or CUDA acceleration inside; it is also its screen, so you will have to give it a virtual one (Hardware > Display) to see it. To free it:
+    1. Shut the machine down:  qm shutdown 100
+    2. Take the card out of it:  qm set 100 --delete hostpci0   (or on the web page: VM 100 > Hardware > PCI Device > Remove)
+    3. Give it back to Proxmox. With ProxMenux (command "menu"): Hardware: GPUs and Coral-TPU > Switch GPU Mode (VM <-> LXC)
+       By hand: remove 10de:2786 from "options vfio-pci ids=" in /etc/modprobe.d/ (and from "vfio-pci.ids=" on the kernel command line, if it is there) and run: update-initramfs -u -k all
+    4. Reboot Proxmox (every virtual machine and container stops).
+    5. Run this script again, or add it to the container you have:  bash <T>/veritmo-lxc.sh --update-gpu --id <id> --gpu all
+    Or, without taking it from machine 100, share it by turns (Veritmo uses it only while the machine is off; turning the machine on stops Veritmo):  bash <T>/veritmo-lxc.sh --share-gpu-with-vm 100 --id <id>
   the host has no NVIDIA driver and installing one was not asked for (--install-host-driver): the container goes with no card
+  memory of the container: 8192 MB (4 GB for the system and what Veritmo needs on the CPU)
   no shared folders and no LVM-thin to make a volume in: the container will keep the models inside (it needs more disk: --disk)
 
 # this is what I will do on the host
   - create container 200 (16 GB disk, 4 cores, 8192 MB) and start it with the host
   - network: automatic address (DHCP) on vmbr0
   - give it a generated root password (I will tell you at the end)
-  - install Veritmo inside, with no screen, and run it as a service
+  - put only the program inside, as a service: the rest is installed on its /setup/ page
 
-# the template ubuntu-24.04-standard_24.04-2_amd64.tar.zst, downloaded only if local does not have it (it weighs over 100 MB: it takes a while; it is not stuck)
+# Step 1 of 13: the template ubuntu-24.04-standard_24.04-2_amd64.tar.zst, downloaded only if local does not have it (it weighs over 100 MB: it takes a while; it is not stuck)
 + pveam download local ubuntu-24.04-standard_24.04-2_amd64.tar.zst
-# the container: light (16 GB disk), unprivileged, starts with the host
+# Step 2 of 13: the container: light (16 GB disk), unprivileged, starts with the host
 + pct create 200 local:vztmpl/ubuntu-24.04-standard_24.04-2_amd64.tar.zst --hostname veritmo --cores 4 --memory 8192 --swap 0 --rootfs local-lvm:16 --net0 name=eth0,bridge=vmbr0,ip=dhcp --unprivileged 1 --features nesting=1 --onboot 1 --ostype ubuntu
++ pct set 200 --tags veritmo-incomplete
 + pct start 200
-# giving the container a coffee while it waits for its network
+# Step 3 of 13: giving the container a coffee while it waits for its network
 + pct exec 200 -- bash -c 'for i in $(seq 1 60); do getent hosts github.com >/dev/null 2>&1 && exit 0; sleep 1; done; echo "the container has no network (bridge, gateway or DNS)" >&2; exit 1'
-# the root password
+# Step 4 of 13: curl and the certificates inside the container (the Ubuntu template does not carry them, and without them nothing can be checked or downloaded)
++ pct exec 200 -- bash -c 'export DEBIAN_FRONTEND=noninteractive LC_ALL=C; for i in $(seq 1 60); do apt-get -o DPkg::Lock::Timeout=300 update -qq && break; [ "$i" = 60 ] && exit 1; sleep 5; done; apt-get -o DPkg::Lock::Timeout=300 install -y -qq --no-install-recommends ca-certificates curl >/dev/null'
+# Step 5 of 13: checking from inside the container that the package arrives (the Proxmox firewall can cut only there)
++ pct exec 200 -- bash -c 'command -v curl >/dev/null 2>&1 || { echo '\''curl is not installed in the container'\'' >&2; exit 127; }; [ "$(curl -fsSL -r 0-0 --connect-timeout 5 -m 6 '\''https://github.com/privadosIA/veritmo/releases/download/v0.8.0/veritmo-0.8.0-linux-x64.tar.gz'\'' 2>/dev/null | head -c 1 | wc -c)" -gt 0 ]'
+# Step 6 of 13: the root password
 + pct push 200 <a file only root can read, with the password(s)> /root/.veritmo-pw --perms 600
 + pct exec 200 -- chpasswd < /root/.veritmo-pw   (and the file is removed)
-# what the container needs to run Veritmo (and Chrome, for the motion graphics): small, no compiler
-+ pct exec 200 -- bash -c 'export DEBIAN_FRONTEND=noninteractive LC_ALL=C; for i in $(seq 1 60); do apt-get update -qq && break; [ "$i" = 60 ] && exit 1; sleep 5; done; apt-get -o DPkg::Lock::Timeout=300 install -y -qq --no-install-recommends ca-certificates curl tar xz-utils ffmpeg fonts-liberation fonts-noto-color-emoji libnss3 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 >/dev/null'
-# without rsyslog: the log is in journald, and rsyslog only filled the host's log with AppArmor warnings
+# Step 7 of 13: what the container needs to run Veritmo (and Chrome and Blender, for the motion graphics and the 3D scenes): small, no compiler
++ pct exec 200 -- bash -c 'export DEBIAN_FRONTEND=noninteractive LC_ALL=C; for i in $(seq 1 60); do apt-get -o DPkg::Lock::Timeout=300 update -qq && break; [ "$i" = 60 ] && exit 1; sleep 5; done; apt-get -o DPkg::Lock::Timeout=300 install -y -qq --no-install-recommends ca-certificates curl tar xz-utils ffmpeg fonts-liberation fonts-noto-color-emoji libnss3 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libpango-1.0-0 libcairo2 libasound2t64 libsm6  >/dev/null'
+# Step 8 of 13: without rsyslog: the log is in journald, and rsyslog only filled the host's log with AppArmor warnings
 + pct exec 200 -- bash -c 'systemctl disable --now rsyslog 2>/dev/null || true'
-# Veritmo (latest), checked against its SHA-256 (it is chunky: a few minutes and a download bar; it is not stuck, it is just thinking about life)
-+ pct exec 200 -- bash -c 'TAG=$(curl -fsSL -o /dev/null -w '\''%{url_effective}'\'' https://github.com/privadosIA/veritmo/releases/latest | sed '\''s|.*/||'\''); VER=${TAG#v}; URL=https://github.com/privadosIA/veritmo/releases/download/$TAG/veritmo-$VER-linux-x64.tar.gz; mkdir -p /opt/veritmo-program && cd /tmp && curl -fSL --progress-bar -o veritmo.tar.gz "$URL" && curl -fsSL -o veritmo.tar.gz.sha256 "$URL.sha256" && echo "$(cut -d'\'' '\'' -f1 veritmo.tar.gz.sha256)  veritmo.tar.gz" | sha256sum -c - && tar -xz -C /opt/veritmo-program --strip-components=1 -f veritmo.tar.gz && rm -f veritmo.tar.gz veritmo.tar.gz.sha256'
-# the install, without a page (the models go to the shared folder when there is one)
-+ pct exec 200 -- bash -c '/opt/veritmo-program/veritmo setup --unattended --dir /opt/veritmo --features essential --lang en'
-# the service: it starts with the container, asks for an access token, keeps what is generated where you said
+# Step 9 of 13: Veritmo (latest), checked against its SHA-256 (it is chunky: a few minutes and a download bar; it is not stuck, it is just thinking about life)
++ pct exec 200 -- bash -c 'TAG=$(curl -fsSL -o /dev/null -w '\''%{url_effective}'\'' https://github.com/privadosIA/veritmo/releases/latest | sed '\''s|.*/||'\''); VER=${TAG#v}; URL=https://github.com/privadosIA/veritmo/releases/download/$TAG/veritmo-$VER-linux-x64.tar.gz; mkdir -p /opt/veritmo-program && cd /tmp && curl -fSL --connect-timeout 20 --progress-bar -o veritmo.tar.gz "$URL" && curl -fsSL -o veritmo.tar.gz.sha256 "$URL.sha256" && echo "$(cut -d'\'' '\'' -f1 veritmo.tar.gz.sha256)  veritmo.tar.gz" | sha256sum -c - && tar -xz --no-same-owner -C /opt/veritmo-program --strip-components=1 -f veritmo.tar.gz && rm -f veritmo.tar.gz veritmo.tar.gz.sha256'
+# Step 10 of 13: nothing else to install here: the install folder, with its models pointing outside when you chose where
++ pct exec 200 -- bash -c 'mkdir -p /opt/veritmo'
+# Step 11 of 13: the service: it starts with the container, asks for an access token, keeps what is generated where you said
 + pct exec 200 -- bash -c '/opt/veritmo-program/veritmo service install --dir /opt/veritmo --addr 0.0.0.0:4666 --generate-token'
-# what is shown on login in the container: the address, the management page and how to look at the service
+# Step 12 of 13: what is shown on login in the container: the address, the management page and how to look at the service
 + pct push 200 <the banner> /etc/update-motd.d/00-veritmo --perms 755
   | #!/bin/bash
   | # Written by veritmo-lxc.sh: what is shown on login. chmod -x it to get the usual banner back.
@@ -40,21 +55,22 @@
   | ip="$(hostname -I 2>/dev/null | awk '{print $1}')"
   | addr="$(sed -n 's/^VERITMO_ADDR=//p' /etc/veritmo/env 2>/dev/null)"; port="${addr##*:}"; port="${port:-4666}"
   | token="$(sed -n 's/^VERITMO_TOKEN=//p' /etc/veritmo/env 2>/dev/null)"
-  | card="$(nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null | head -1)"
   | echo
   | echo "    Veritmo LXC Container"
-  | echo "    🌐   Veritmo (the app):   http://${ip}:${port}/${token:+?t=$token}"
-  | echo "    ⚙️   Install and manage:   http://${ip}:${port}/setup/${token:+?t=$token}"
+  | echo "    🌐   Veritmo (the app):   http://${ip}:${port}/"
+  | echo "    ⚙️   Install and manage:   http://${ip}:${port}/setup/"
   | echo "    👆   Ctrl+click (⌘+click on a Mac) on a link opens it: copying that many characters is so last century."
-  | [ -n "$token" ] && echo "    🔑   Token: $token   (the app asks for it; leave the address empty)"
+  | # the key is shown once, apart from the addresses (an address with the key in it gets pasted into chats and tickets), with the warning not to share it
+  | [ -n "$token" ] && { echo; echo "    🔑   ACCESS KEY (do not share it: it gives full access to Veritmo; the page asks for it the first time)"; echo "         $token"; echo; }
   | if systemctl is-active --quiet veritmo; then echo "    ✅   Service running"; else echo "    ⚠️   The service is stopped: journalctl -u veritmo -n 30"; fi
-  | [ -n "$card" ] && echo "    🎮   Card: $card"
+  | nvidia-smi --query-gpu=name,memory.total --format=csv,noheader 2>/dev/null | while read -r card; do echo "    🎮   Card: $card"; done
+  | for node in /dev/dri/renderD*; do [ -e "$node" ] && echo "    🎮   Card through Vulkan: $node"; done
   | echo "    🖥️   OS: ${PRETTY_NAME:-Linux}"
   | echo "    🏠   Hostname: $(hostname)"
   | echo "    💡   IP: ${ip}"
-  | systemctl is-active --quiet ssh && echo "    🔐   SSH: ssh root@${ip}"
+  | 
   | echo "    🛠️   Status: systemctl status veritmo     Log: journalctl -u veritmo -f"
   | echo "    🍻   Enjoy it. If something breaks, it surely was not your fault."
   | echo
 + pct exec 200 -- bash -c 'mkdir -p /etc/update-motd.d.disabled; for f in /etc/update-motd.d/*; do [ "$f" = /etc/update-motd.d/00-veritmo ] || mv "$f" /etc/update-motd.d.disabled/; done; : > /etc/motd; rm -f /run/motd.dynamic; /etc/update-motd.d/00-veritmo >/dev/null'
-# then it prints the address, the token and the page of the install (/setup/)
+# Step 13 of 13: then it prints the address, the token and the page of the install (/setup/)

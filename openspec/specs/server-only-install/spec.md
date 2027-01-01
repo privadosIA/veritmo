@@ -7,11 +7,11 @@ Installing the Veritmo server and its engines with no dashboard, for a person wh
 
 ### Requirement: The setup page can install the server only
 
-The page of `veritmo setup` SHALL offer **Server only** next to the choice of features. With it chosen the install SHALL put in place the program, the engines and the models the person ticked and the server of the install SHALL NOT serve a dashboard, even if the release has one next to the program; the setup SHALL NOT require or open one. The install SHALL end on the address and the access token of the server and on the address of its management page, and the record of the install SHALL say that it is server only. Without the choice the setup SHALL do what it did.
+The page of `veritmo setup` SHALL offer **Server only** next to the choice of features. With it chosen the install SHALL put in place the program, the engines and the models the person ticked and the server of the install SHALL NOT serve a dashboard, even if the release has one next to the program; the setup SHALL NOT require or open one. The install SHALL end on the address of the server and on the address of its management page, and the record of the install SHALL say that it is server only. Without the choice the setup SHALL do what it did.
 
 #### Scenario: Server only, with the engines
 - **WHEN** the person ticks Server only and two features and confirms
-- **THEN** the program and those two features are installed, the server is started so that it serves no dashboard, and the last screen shows the address, the token and the management page
+- **THEN** the program and those two features are installed, the server is started so that it serves no dashboard, and the last screen shows the address and the management page
 
 #### Scenario: The choice is not made
 - **WHEN** the person installs without ticking it, from a release that carries the dashboard

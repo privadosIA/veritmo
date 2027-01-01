@@ -9,12 +9,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"os"
-	"os/exec"
 	"strconv"
 	"strings"
 	"time"
+	"veritmo/internal/platform/runner"
 
+	"veritmo/internal/platform/legacyname"
 	"veritmo/internal/platform/sched"
 	"veritmo/internal/platform/settings"
 )
@@ -47,7 +47,7 @@ func ValidDevice(d string) bool {
 // (see HoldGPUs) makes that safe: a model that uses the GPUs waits for the render that holds them and never takes their VRAM by surprise, a small model goes
 // to the CPU when they are busy, and a large one waits for them instead of crawling on the CPU. Set `cpu` to keep the assistant off the GPUs altogether.
 func DeviceFromEnv() string {
-	for _, d := range []string{strings.ToLower(strings.TrimSpace(os.Getenv("VERITMO_ASSISTANT_DEVICE"))), strings.ToLower(settings.AssistantDevice())} {
+	for _, d := range []string{strings.ToLower(strings.TrimSpace(legacyname.Getenv("ASSISTANT_DEVICE"))), strings.ToLower(settings.AssistantDevice())} {
 		if d != "" && ValidDevice(d) {
 			return d
 		}
@@ -59,7 +59,7 @@ func DeviceFromEnv() string {
 func FreeVRAM() (int64, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "nvidia-smi", "--query-gpu=memory.free", "--format=csv,noheader,nounits").Output()
+	out, err := runner.NvidiaSMI(ctx, "--query-gpu=memory.free", "--format=csv,noheader,nounits")
 	if err != nil {
 		return 0, err
 	}

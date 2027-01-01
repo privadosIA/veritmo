@@ -1,13 +1,13 @@
 # model-library Specification
 
 ## Purpose
-TBD - created by archiving change add-model-library. Update Purpose after archive.
+Lets the server offer 3D model packs, installed from a fixed list or imported from a zip, both checked and unpacked safely, plus a pack of generated models. It covers the catalog of the installed models with filtering and search, the download of their binary glTF and the access rules of these routes.
 
 ## Requirements
 
 ### Requirement: The server knows a list of 3D model packs
 
-The server SHALL ship a list of 3D model packs that a person can install, each with an `id`, a `name`, its `author`, the `licence` (only `CC0` packs are in the list), the page the pack is published on, its `version`, its size, a short description of what it holds (characters, props) and the SHA-256 of the zip of that version. Only packs whose zip holds binary glTF (`.glb`) files SHALL be listed. `GET /api/models3d/packs` SHALL answer `{packs: [...]}` with those of the list and the ones the person imported, each with its `state` (`available`, `installing`, `installed` or `failed`, with the `error` of a failure), its `source` (`catalog` or `user`), and, when installed, the number of models it has. The folder the library lives in SHALL be `models3d/` or the value of `MODELS3D_DIR`, and nothing in it SHALL be committed.
+The server SHALL ship a list of 3D model packs that a person can install, each with an `id`, a `name`, its `author`, the `licence` (only `CC0` packs are in the list), the page the pack is published on, its `version`, its size, a short description of what it holds (characters, props) and the SHA-256 of the zip of that version. Only packs whose zip holds binary glTF (`.glb`) files SHALL be listed. `GET /api/models3d/packs` SHALL answer `{packs: [...]}` with those of the list and the ones the person imported, each with its `state` (`available`, `installing`, `installed` or `failed`, with the `error` of a failure), its `source` (`catalog`, `user`, or `generated` for the pack of generated models), and, when installed, the number of models it has. The folder the library lives in SHALL be `models3d/` or the value of `MODELS3D_DIR`, and nothing in it SHALL be committed.
 
 #### Scenario: The list
 - **WHEN** the packs are listed on a server that has installed nothing
@@ -91,7 +91,7 @@ The server SHALL ship a list of 3D model packs that a person can install, each w
 
 ### Requirement: The library is behind the same access as the rest of the API
 
-The routes under `/api/models3d/` SHALL need the same token as the rest of `/api/`, SHALL NOT be about any project (a hidden project's content mode does not apply to them), and SHALL be described in the OpenAPI document.
+The routes under `/api/models3d/` SHALL need the same token as the rest of `/api/` and SHALL be described in the OpenAPI document. Packs are not about any project; the generations of models under `/api/models3d/generations` and the generated models SHALL follow the content mode, so a server that hides adult content does not show those of a project labelled for adults.
 
 #### Scenario: Without the token
 - **WHEN** the packs are listed without the token
@@ -111,7 +111,7 @@ The library SHALL have a pack `generated` for the models that `model-generation`
 
 ### Requirement: The catalog can be filtered by origin and searched in prompts
 
-`GET /api/models3d/models` SHALL also accept `source` (`catalog`, `user` or `generated`), `engine` (`triposr` or `sf3d`, for generated models) and `project` (the project or generation that made the model), and its `q` SHALL search the prompt of a generated model besides the name and the tags. A generated model SHALL carry `project` and `entry` (what made it) with its prompt, engine and licence. A model marked `adult` SHALL NOT be listed, found by `q` or answered by `GET .../models/{pack}/{name}` (`404`) or its thumbnail by a server that hides adult content.
+`GET /api/models3d/models` SHALL also accept `source` (`catalog`, `user` or `generated`), `engine` (`triposr` or `sf3d`, for generated models) and `project` (the project or generation that made the model), and its `q` SHALL search the prompt of a generated model besides the name and the tags. A generated model SHALL carry `project` and `entry` (what made it) with its prompt, engine and licence. A model marked `adult`, or made by a project labelled for adults, SHALL NOT be listed, found by `q` or answered by `GET .../models/{pack}/{name}` (`404`) or its thumbnail by a server that hides adult content.
 
 #### Scenario: What a project made
 - **WHEN** the catalog is asked with `project=objetos`

@@ -1,13 +1,13 @@
 # project-review Specification
 
 ## Purpose
-TBD - created by archiving change add-project-review. Update Purpose after archive.
+Checks the animated clips of a video project for deformations, colour drift and blur, and records findings with a proposed fix. The person can add their own observations, run the fixes as tasks through the run queue and delete old reviews.
 
 ## Requirements
 
 ### Requirement: A project can be analyzed after a run
 
-The Review page of a project SHALL offer an **Analyze** button that checks the animated clips of the project as a job with visible progress and stores the result as a review. The vision model SHALL be chosen on the page among the models Ollama reports as able to read images (the last one used is remembered); without one the analysis SHALL measure colour drift and sharpness only and say so. A project with no animated clips made yet SHALL say there is nothing to analyze. The vision model SHALL be unloaded when the analysis ends.
+The Review page of a project SHALL offer an **Analyze** button that checks the animated clips of the project as a job with visible progress and stores the result as a review. The vision model SHALL be chosen on the page among the models Ollama reports as able to read images (the last one used is remembered), except that when the quality check is routed to another provider that has its own model, that model SHALL be used whatever was chosen; without one the analysis SHALL measure colour drift and sharpness only and say so. A project with no animated clips made yet SHALL say there is nothing to analyze. The vision model SHALL be unloaded when the analysis ends.
 
 #### Scenario: Analyze
 - **WHEN** the user presses Analyze on a project whose clips exist
@@ -31,7 +31,7 @@ A review SHALL list its findings, each with its scene, kind, the second from whi
 
 ### Requirement: Fixes run as tasks
 
-Each finding SHALL be runnable as a task, alone, in a selection or all pending at once. Running a task SHALL apply its fix to the project's `scenes.yaml` (keeping its comments and a backup) and make the scene again through the run queue limited to that scene; the finding's status SHALL follow the run (`running`, `done`, `failed`) and link to it. The page SHALL offer **Analyze again** to check what changed. A task SHALL NOT start while another run of the project is active.
+Each finding SHALL be runnable as a task, alone, in a selection or all pending at once. Running a task SHALL apply its fix to the project's `scenes.yaml` (keeping its comments; the definition it replaces stays as a version of the project) and make the scene again through the run queue limited to that scene; the finding's status SHALL follow the run (`running`, `done`, `failed`) and link to it. The page's **Analyze** button SHALL stay available to check what changed. A task SHALL NOT start while another run of the project is active.
 
 #### Scenario: Run one
 - **WHEN** the user runs the task of one finding
@@ -47,10 +47,10 @@ Each finding SHALL be runnable as a task, alone, in a selection or all pending a
 
 ### Requirement: The user can add what they saw
 
-The page SHALL let the user add a finding of their own: the scene, the seconds it refers to, what they saw, a severity and how to fix it. The fixes SHALL include cutting, a new seed and rewriting the motion prompt; for the last, a local text model MAY propose the new motion prompt from what the user wrote, as a suggestion the user can edit before running. The finding SHALL be marked as the user's and run like any other.
+The page SHALL let the user add a finding of their own: the scene, the seconds it refers to, what they saw, a severity and how to fix it (the finding is added with a new seed and the fix is changed on it). The fixes SHALL include cutting, a new seed and rewriting the motion prompt; for the last, the assistant (the local text model unless another provider is routed to it) MAY propose the new motion prompt from what the user wrote, as a suggestion the user can edit before running. The finding SHALL be marked as the user's and run like any other.
 
 #### Scenario: A manual observation
-- **WHEN** the user adds "faces melt from 1.3 s" for a scene and chooses "calmer motion"
+- **WHEN** the user adds "faces melt from 1.3 s" for a scene, changes its fix to the motion prompt and asks the assistant to propose it
 - **THEN** a finding of theirs appears with a proposed motion prompt they can edit and run
 
 ### Requirement: Reviews can be deleted
@@ -67,7 +67,7 @@ Reviews SHALL be kept in the history and SHALL be deletable one by one, with a c
 
 ### Requirement: Analyses finish or fail visibly and are waited for at shutdown
 
-A review whose analysis cannot save its result SHALL end in the state `failed` with the error, never stay `analyzing`. On shutdown the server SHALL wait for running analyses (up to the shutdown timeout) before closing the database.
+A review whose analysis cannot save its result SHALL end in the state `failed` with the error, never stay `analyzing`. On shutdown the server SHALL cancel the running analyses and wait for them, with no time limit, before closing the database.
 
 #### Scenario: the database is unavailable
 - **WHEN** an analysis finishes and saving its findings fails

@@ -266,12 +266,8 @@ il_cmds() {
         upscalers) echo "bash scripts/get-upscalers.sh" ;;
         model) echo "bash scripts/get-models.sh" ;;
         veritmo)
-            # The private edition has its own files; the public tree does not, so the tag follows them.
-            if [[ -f "$IL_ROOT/internal/platform/edition/edition_private.go" ]]; then
-                echo "mkdir -p bin && go build -tags private -ldflags \"-X veritmo/internal/platform/edition.Version=\$(bash scripts/version.sh)\" -o bin/veritmo ./cmd/veritmo"
-            else
-                echo "mkdir -p bin && go build -ldflags \"-X veritmo/internal/platform/edition.Version=\$(bash scripts/version.sh)\" -o bin/veritmo ./cmd/veritmo"
-            fi ;;
+            build_tags=""
+            echo "mkdir -p bin && go build ${build_tags:-}-ldflags \"-X veritmo/internal/platform/edition.Version=\$(bash scripts/version.sh)\" -o bin/veritmo ./cmd/veritmo" ;;
         ollama)
             if [[ "$IL_PM" == pacman ]]; then il_pm_cmd ollama; return 0; fi
             IL_GUIDE="install Ollama from https://ollama.com/download (this installer never pipes a downloaded script into a shell), then: ollama pull $IL_ASSISTANT_MODEL ($(il_anchor ollama))"

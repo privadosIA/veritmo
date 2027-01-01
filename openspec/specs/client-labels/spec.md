@@ -1,7 +1,7 @@
 # client-labels Specification
 
 ## Purpose
-TBD - created by archiving change add-client-labels. Update Purpose after archive.
+Lets the server group what it has made by the `client` label that says where it came from, listing the labels with their counts and a colour kept by the server. It covers relabelling generations, edits, model generations and animations, and including animations in the shared listings with `managed=all`. A label is a visual category only and grants nothing.
 
 ## Requirements
 

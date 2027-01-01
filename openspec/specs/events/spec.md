@@ -175,3 +175,31 @@ The `track` and `stack` phases SHALL be emitted with the same `phase_start` / `p
 #### Scenario: A project without a track
 - **WHEN** an ordinary video project runs
 - **THEN** the stream has no `track` and no `stack` event
+
+### Requirement: The most seen warnings and a full disk say which they are
+A `warn` event of those listed in `docs/events.md` SHALL carry their `code` and `values` beside the message, which stays as it was. A failure
+whose cause is a disk with no room left SHALL have the code `disk_full`, and one of a program out of memory the code `memory`.
+
+#### Scenario: low video memory
+- **WHEN** a card has less free memory than the threshold
+- **THEN** the warning has `low_memory` with the card, the free and the threshold
+
+#### Scenario: a program finds the disk full
+- **WHEN** a run fails and what the program printed says there is no space left
+- **THEN** the error has `disk_full`
+
+#### Scenario: a program runs out of memory
+- **WHEN** a run fails and what the program printed says it was out of memory
+- **THEN** the error has `memory`
+
+### Requirement: What is lacking says which it is
+A failure or a refusal for lack of memory, of a model or a program, of an engine that can be used or of a file that can be read SHALL carry
+`memory`, `not_installed`, `engine_unavailable` or `file_unreadable` with its figures, and its sentence SHALL stay as it was.
+
+#### Scenario: a program is missing
+- **WHEN** a run is asked for and a program it needs is not there
+- **THEN** it is refused with the reason `not_installed` and the program's name
+
+#### Scenario: a run failed
+- **WHEN** a run fails for one of these
+- **THEN** the run and the last `run-state` of its events say the code

@@ -93,7 +93,7 @@ func TestRetouch_WithoutDefaultsRetouchTheSceneSaysItIsDrawnWithoutIt(t *testing
 	fr := runner.NewFakeRunner()
 	var buf bytes.Buffer
 	em := events.New(&buf, true)
-	if _, err := drawScenePicture(context.Background(), fr, em, cfg, cfg.Scenes[0], 768, 416, "cache/scene_a.png", nil); err != nil {
+	if _, err := drawScenePicture(context.Background(), fr, em, cfg, cfg.Scenes[0], "", 768, 416, "cache/scene_a.png", nil); err != nil {
 		t.Fatal(err)
 	}
 	if !strings.Contains(buf.String(), `"type":"warn"`) || !strings.Contains(buf.String(), "luna.png") {

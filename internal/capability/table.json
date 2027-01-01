@@ -116,6 +116,28 @@
     }
   },
   {
+    "id": "pictures.age-check",
+    "area": "pictures",
+    "title": {
+      "es": "Comprobar la edad de lo que subes: detector de personas",
+      "en": "Age check of what you upload: people detector"
+    },
+    "engine": "dotnet-onnx",
+    "backends": [
+      "cpu"
+    ],
+    "model": "vision-age-check",
+    "vram_mb": 0,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "usable",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "measured"
+    }
+  },
+  {
     "id": "retouch.flux-kontext-q4",
     "area": "retouch",
     "title": {
@@ -185,8 +207,8 @@
     "vram_mb": 12288,
     "vram_source": "catalog",
     "vram_note": {
-      "es": "pico medido de 10 GB; se pide 12 GB (decisión del dueño: por debajo no se ofrece)",
-      "en": "measured peak of 10 GB; 12 GB is asked for (the owner's decision: it is not offered below that)"
+      "es": "pico medido de 10 GB; se pide 12 GB: el pico deja sin margen a una tarjeta menor y por debajo no se ofrece",
+      "en": "measured peak of 10 GB; 12 GB is asked for: the peak leaves a smaller card no headroom, so it is not offered below that"
     },
     "ram_mb": 8192,
     "cpu": "not-measured",
@@ -405,11 +427,40 @@
     }
   },
   {
+    "id": "video.wan-vace-fun-14b-motion-control",
+    "area": "video",
+    "title": {
+      "es": "Vídeo: control de movimiento (Wan VACE-Fun 14B)",
+      "en": "Video: motion control (Wan VACE-Fun 14B)"
+    },
+    "engine": "sd",
+    "backends": [
+      "cuda"
+    ],
+    "model": "video-wan-vace-fun-14b-motion-control",
+    "vram_mb": 11520,
+    "vram_source": "catalog",
+    "vram_label": "11.25 GB",
+    "vram_note": {
+      "es": "5 s en 16 GB (14,5 GB medidos); 2 s en 12 GB",
+      "en": "5 s on 16 GB (14.5 GB measured); 2 s on 12 GB"
+    },
+    "ram_mb": 24576,
+    "cpu": "impractical",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "estimated",
+      "metal": "not-measured",
+      "vulkan": "not-measured"
+    }
+  },
+  {
     "id": "video.wan-vace-motion-control",
     "area": "video",
     "title": {
-      "es": "Vídeo: control de movimiento (Wan VACE 1.3B)",
-      "en": "Video: motion control (Wan VACE 1.3B)"
+      "es": "Vídeo: control de movimiento en tarjetas pequeñas (Wan VACE 1.3B, sale peor)",
+      "en": "Video: motion control on small cards (Wan VACE 1.3B, comes out worse)"
     },
     "engine": "sd",
     "backends": [
@@ -728,6 +779,39 @@
     }
   },
   {
+    "id": "motion.gestures",
+    "area": "motion",
+    "title": {
+      "es": "Gestos escritos de la figura (Kimodo)",
+      "en": "Written gestures of the figure (Kimodo)"
+    },
+    "engine": "kimodo",
+    "backends": [
+      "vulkan",
+      "cpu"
+    ],
+    "model": "gesture-kimodo-soma",
+    "also": [
+      "gesture-kimodo-encoder"
+    ],
+    "vram_mb": 4900,
+    "vram_mb_low": 1300,
+    "vram_source": "own",
+    "vram_note": {
+      "es": "4,7 GB medidos (codificador Q8 por tandas); con el codificador en el procesador, 1,2 GB y tarda más",
+      "en": "4.7 GB measured (Q8 encoder a few layers at a time); with the encoder on the processor, 1.2 GB and slower"
+    },
+    "ram_mb": 500,
+    "ram_mb_low": 2100,
+    "cpu": "not-measured",
+    "licence": "NVIDIA Open Model License and Meta Llama 3 Community License",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "not-measured",
+      "vulkan": "measured"
+    }
+  },
+  {
     "id": "lyrics.whisper",
     "area": "lyrics",
     "title": {
@@ -735,6 +819,7 @@
       "en": "Lyrics: Whisper, song recognition"
     },
     "engine": "whisper",
+    "model": "transcription-whisper-large-v3-turbo",
     "backends": [
       "cpu"
     ],
@@ -760,6 +845,27 @@
       "en": "Lyrics: voice separation (demucs)"
     },
     "engine": "demucs",
+    "backends": [
+      "cpu"
+    ],
+    "vram_mb": 0,
+    "vram_source": "own",
+    "ram_mb": 0,
+    "cpu": "usable",
+    "licence": "",
+    "evidence": {
+      "vram": "measured",
+      "cpu": "measured"
+    }
+  },
+  {
+    "id": "sources.yt-dlp",
+    "area": "sources",
+    "title": {
+      "es": "Traer un vídeo o una canción de una dirección (yt-dlp)",
+      "en": "Bring in a video or a song from an address (yt-dlp)"
+    },
+    "engine": "yt-dlp",
     "backends": [
       "cpu"
     ],

@@ -18,6 +18,7 @@ import (
 	"testing"
 	"time"
 
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/settings"
 	"veritmo/internal/video/videoedit"
 	"veritmo/internal/video/videovision"
@@ -37,8 +38,13 @@ func videoEditServer(t *testing.T) *testServer {
 	for _, id := range tools.IDsWithCode() {
 		tools.Register(id, videoedit.Impl{})
 	}
+	// motion control asks for the cards and for a judge of the age: stand-ins, whatever this machine has
+	tools.Cards, tools.Age = testCards(testCard(1, 16311, 15800)), okAge{}
 	tools.Probe = func(_ context.Context, path string) (videoedit.Info, error) {
 		raw, _ := os.ReadFile(path)
+		if img, err := png.DecodeConfig(bytes.NewReader(raw)); err == nil {
+			return videoedit.Info{Width: img.Width, Height: img.Height, FPS: 1}, nil
+		}
 		if !bytes.HasPrefix(raw, []byte("VIDEO")) {
 			return videoedit.Info{}, os.ErrInvalid
 		}
@@ -186,6 +192,10 @@ func TestVideoEditCreate_AValidEditIsAcceptedFollowedAndServed(t *testing.T) {
 	// the source video is kept in the project, and the run carries the client
 	if _, err := os.Stat(filepath.Join(s.Workspace.ProjectDir(created.ID), "sources", "origen.mp4")); err != nil {
 		t.Errorf("the source was not kept: %v", err)
+	}
+	// the name the person gave it, for a refusal of the age check
+	if got := agegate.NameOf(filepath.Join(s.Workspace.ProjectDir(created.ID), "sources", "origen.mp4")); got != "clip.mp4" {
+		t.Errorf("original name = %q", got)
 	}
 	run, err := s.Workspace.RunRecord(created.RunID)
 	if err != nil || run.Client != "video-studio" {
@@ -782,10 +792,10 @@ func TestVideoEditCreate_MotionControlMakesItsControlBeforeAcceptingAndKeepsIt(t
 		t.Errorf("the refused requests left projects: %v", managedOf(entries, videoPrefix))
 	}
 
-	// the service is not ready: nothing is prepared at the request (the run will do it or say why it cannot)
+	// the service is not ready: a movement cannot be taken from a video, and it is said before anything is made
 	fv.ready, fv.controlCalls = false, 0
-	if rec := postVideoEdit(t, s, map[string]any{"tool": "motion-control"}, threeRaw, picture); rec.Code != http.StatusAccepted || fv.calls() != 0 {
-		t.Errorf("not ready: %d, %d calls", rec.Code, fv.calls())
+	if rec := postVideoEdit(t, s, map[string]any{"tool": "motion-control"}, threeRaw, picture); rec.Code != http.StatusServiceUnavailable || fv.calls() != 0 || !strings.Contains(rec.Body.String(), "from a video") {
+		t.Errorf("not ready: %d %s, %d calls", rec.Code, rec.Body, fv.calls())
 	}
 }
 

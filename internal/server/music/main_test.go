@@ -3,6 +3,8 @@ package music
 import (
 	"os"
 	"testing"
+
+	"veritmo/internal/platform/agegate/gatetest"
 )
 
 // TestMain keeps the suite independent of the developer's own keys (see the one of package server) and lets the
@@ -19,7 +21,9 @@ func TestMain(m *testing.M) {
 	for _, v := range []string{"HF_TOKEN", "CIVITAI_TOKEN", "HF_HOME", "XDG_CACHE_HOME", "XDG_CONFIG_HOME"} {
 		_ = os.Unsetenv(v)
 	}
+	releaseGate := gatetest.Install() // the tests here run fake engines; the age check has its own
 	code := m.Run()
+	releaseGate()
 	_ = os.RemoveAll(home)
 	os.Exit(code)
 }

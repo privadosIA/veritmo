@@ -12,6 +12,8 @@ import (
 	"io"
 	"sync"
 	"time"
+
+	"veritmo/internal/platform/reason"
 )
 
 // Type enumerates the kinds of events the pipeline emits.
@@ -44,6 +46,9 @@ type Event struct {
 	LoadMs   int64  `json:"load_ms,omitempty"`
 	Artifact string `json:"artifact,omitempty"`
 	Message  string `json:"message,omitempty"`
+	// Code and Values are the message of an error or a warning for a screen to say in its language; empty when it is not one of the known ones.
+	Code   string         `json:"code,omitempty"`
+	Values map[string]any `json:"values,omitempty"`
 }
 
 // Emitter writes pipeline progress to w, either as JSON-lines (jsonMode)
@@ -176,10 +181,21 @@ func (e *Emitter) Warn(sceneID, message string) {
 	e.emit(Event{Type: TypeWarn, SceneID: sceneID, Message: message})
 }
 
+// WarnAs is Warn with the code of the warning and its figures, for a screen to say in its language.
+func (e *Emitter) WarnAs(sceneID, code string, values map[string]any, message string) {
+	e.emit(Event{Type: TypeWarn, SceneID: sceneID, Message: message, Code: code, Values: values})
+}
+
 // Error reports a fatal condition. The caller is expected to exit non-zero
 // immediately after.
 func (e *Emitter) Error(sceneID, message string) {
 	e.emit(Event{Type: TypeError, SceneID: sceneID, Message: message})
+}
+
+// Fail is Error with the code of the reason, when err has one.
+func (e *Emitter) Fail(sceneID, message string, err error) {
+	code, values := reason.Of(err)
+	e.emit(Event{Type: TypeError, SceneID: sceneID, Message: message, Code: code, Values: values})
 }
 
 // Done emits the closing pipeline_end event, naming the final assembled

@@ -1,6 +1,6 @@
 // Package setup plans and carries out the first install of Veritmo: what the machine can do, what to download for the features the person
 // chooses, how much disk it takes, what licences apply, and then the verified download, the unpacking and the configuration (see
-// openspec/changes/add-setup-wizard). Plan is pure: the same inputs give the same plan, and nothing is read or written.
+// openspec/specs/setup-wizard). Plan is pure: the same inputs give the same plan, and nothing is read or written.
 package setup
 
 import (
@@ -14,6 +14,7 @@ import (
 
 	"veritmo/internal/capability"
 	"veritmo/internal/components"
+	"veritmo/internal/music/hyperframes"
 	"veritmo/internal/platform/licence"
 	"veritmo/internal/platform/machine"
 )
@@ -41,16 +42,24 @@ type Choices struct {
 	Accepted []string
 	// Device is where the engines will run: "auto" (empty: the first card with its own backend, or the CPU when there is none), "cpu" or "gpu:<n>", the
 	// strings capability.Resolve knows. Backend is the backend preferred on a card when it is not the card's own (Vulkan on an NVIDIA card); empty for the
-	// card's own. An engine that cannot serve it falls back, and the plan says so (docs: openspec/changes/setup-choose-backend).
+	// card's own. An engine that cannot serve it falls back, and the plan says so (openspec/specs/setup-backend-choice).
 	Device  string
 	Backend string
 	// ModelsDir is a folder of models the person already has (the files by the names of the catalog): what is in it is not downloaded, it is linked or copied
 	// into the install. ModelsDirKeep also keeps in it what is downloaded; without it the folder is only read.
 	// ServerOnly installs the server and its engines and leaves the dashboard out: the server of the install does not serve it and the install ends on
 	// the management page. An install already made so stays so whatever the request says (the record decides); only adding the dashboard clears it.
+	// Seed asks the server to choose what fits of the essential package and answer with that plan (Plan.Seeded says what it chose): the first plan of the page.
+	Seed          bool   `json:"seed,omitempty"`
 	ServerOnly    bool   `json:"server_only"`
 	ModelsDir     string `json:"models_dir"`
 	ModelsDirKeep bool   `json:"models_dir_keep"`
+	// ModelsDirUse says how ModelsDir is used: "home" (the models of the install live there), "read" (what is there is not downloaded) or "keep" (and what is
+	// downloaded stays there). Empty is the older pair: keep when ModelsDirKeep, read otherwise. MediaDir is where what the install makes is kept ("" is
+	// inside the install); FoldersAccept are the codes of the warnings about those folders that the person accepted.
+	ModelsDirUse  string   `json:"models_dir_use"`
+	MediaDir      string   `json:"media_dir"`
+	FoldersAccept []string `json:"folders_accept,omitempty"`
 	// SharedModels is a folder of this machine, outside the install folder, where the models of the install live (models/ is a link to it: `veritmo setup
 	// --unattended --share-models`). It is what makes a light install possible (a container with a small disk): the room for the models is looked for there,
 	// and what the install of the programs needs is looked for in the install folder. Only the command line sets it, never a request of the page.
@@ -72,8 +81,16 @@ type ModelFile struct {
 // Model is the part of an entry of the model catalog the setup reads: what it is called, how big it is, its licence and where its files come from.
 // The program (cmd/) fills it from the catalog: this package does not import the server.
 type Model struct {
-	ID            string         `json:"id"`
-	Name          string         `json:"name"`
+	ID     string `json:"id"`
+	Name   string `json:"name"`
+	NameEN string `json:"name_en,omitempty"`
+	// Kind, VRAMMB and MinRAMGB are what the catalog says the model is and needs: the status of the model on this machine reads them.
+	Kind string `json:"kind,omitempty"`
+	// Commercial is what the model's licence says about commercial use: yes, conditions, no or unknown (the catalog's `commercial`).
+	Commercial    string         `json:"commercial,omitempty"`
+	VRAMMB        int            `json:"vram_mb,omitempty"`
+	MinRAMGB      int            `json:"min_ram_gb,omitempty"`
+	MinRAMAdvised bool           `json:"min_ram_advised,omitempty"`
 	SizeBytes     int64          `json:"size_bytes"`
 	Licence       *licence.Terms `json:"licence,omitempty"`
 	RequiresToken string         `json:"requires_token,omitempty"`
@@ -107,9 +124,10 @@ type Inputs struct {
 	ComponentsDir string
 }
 
-// EssentialFeatures are the features of the essential package: a small picture model (SD 1.5), the smallest video (AnimateDiff v3, which uses the same
+// EssentialFeatures are the features of the essential package: a small picture model (SD 1.5), the people detector of the age check (without it every
+// uploaded picture or video needs an age model), the smallest video (AnimateDiff v3, which uses the same
 // picture model), music (ACE-Step) and the lyrics (Whisper). Downloading everything takes hours; with these Veritmo works and the rest is added later.
-var EssentialFeatures = []string{"pictures.sd15", "video.animatediff-v3", "music.acestep", "lyrics.whisper"}
+var EssentialFeatures = []string{"pictures.sd15", "pictures.age-check", "video.animatediff-v3", "music.acestep", "lyrics.whisper"}
 
 // Feature is one row of the table as the page shows it.
 type Feature struct {
@@ -118,7 +136,8 @@ type Feature struct {
 	Title   capability.Text `json:"title"`
 	Verdict string          `json:"verdict"`
 	Reason  capability.Text `json:"reason"`
-	// Preselected: the verdict is a way it runs (yes, tight, experimental), so the page starts with it chosen.
+	// Preselected: the verdict is a way it runs (yes, tight, experimental), so the page starts with it chosen. Not when it is tight only because of the RAM that
+	// the model advises (not a measured minimum): "Everything" and `--features all` leave it out, and the person marks it.
 	Preselected bool `json:"preselected"`
 	// Essential: one of the few features with which Veritmo works (a small picture model, the smallest video, music and the lyrics), which the page
 	// chooses at first and shows apart; the rest is optional and can be added later from the management screen.
@@ -130,6 +149,16 @@ type Feature struct {
 	New       bool `json:"new,omitempty"`
 	// LocalComplete: the folder of models of the person has all of its model: it would not be downloaded.
 	LocalComplete bool `json:"local_complete,omitempty"`
+	// ModelsPresent: every model of the feature is already in the folder of models in use (whoever put it there), complete by the sizes of the catalog. ModelsBytes is
+	// what they weigh. ProgramMissing: the programs it needs are not in this install's record. Together: «models already downloaded, the program is missing», and
+	// RemainingBytes is what is really left to download (the programs, and the models that are not there). Only set with ModelsPresent.
+	// Commercial is the commercial use of the feature's models, the most restrictive of them (no, then conditions, then unknown, then yes); empty when the
+	// catalog says nothing.
+	Commercial     string `json:"commercial,omitempty"`
+	ModelsPresent  bool   `json:"models_present,omitempty"`
+	ModelsBytes    int64  `json:"models_bytes,omitempty"`
+	ProgramMissing bool   `json:"program_missing,omitempty"`
+	RemainingBytes int64  `json:"remaining_bytes,omitempty"`
 	// SizeBytes is what the feature alone takes (its components and its model), 0 when nothing is known.
 	SizeBytes int64 `json:"size_bytes"`
 	// Backend is the one its engine runs with on the chosen device (empty when the verdict does not depend on one) and Fallback says why it is not the
@@ -139,11 +168,22 @@ type Feature struct {
 	// Licence is the licence of its model when it has conditions; NeedsAcceptance when the person must accept it before the install.
 	Licence         *licence.Terms `json:"licence,omitempty"`
 	NeedsAcceptance bool           `json:"needs_acceptance,omitempty"`
+	// MoreLicences are those of the other models of a feature whose models are not under one licence.
+	MoreLicences []licence.Terms `json:"more_licences,omitempty"`
+}
+
+// licences are all those of the feature's models, the one of its model first.
+func (f Feature) licences() []licence.Terms {
+	if f.Licence == nil {
+		return f.MoreLicences
+	}
+	return append([]licence.Terms{*f.Licence}, f.MoreLicences...)
 }
 
 // Item is one thing to install.
 type Item struct {
-	// Kind: archive (a .tar.gz, .zip or .tar.xz to unpack), file (one program), nuget (the packages of libtorch) or model.
+	// Kind: archive (a .tar.gz, .zip or .tar.xz to unpack), file (one program), files (a few scripts of other projects, each with its own address and
+	// SHA-256, put under Dest: GSAP and the libraries of the HyperFrames blocks), nuget (the packages of libtorch) or model.
 	Kind    string `json:"kind"`
 	ID      string `json:"id"`
 	Variant string `json:"variant,omitempty"`
@@ -157,13 +197,20 @@ type Item struct {
 	Dest string `json:"dest"`
 	// Bundled says the file comes with the release archive that carries its programs (by name and size): it takes room on disk and is not downloaded.
 	Bundled bool `json:"bundled,omitempty"`
+	// Present, for a model: the shared folder of the models has its files, it is not downloaded.
+	Present bool `json:"present,omitempty"`
+	// Installed says the install in the folder already has it, the same version (the record and the state of the install say so): the run skips it, so it is neither
+	// downloaded nor counted in what the plan still needs.
+	Installed bool `json:"installed,omitempty"`
 	// Origin is the manifest origin: built (the project's), upstream (another project's) or nuget.
 	Origin  string `json:"origin,omitempty"`
 	Licence string `json:"licence,omitempty"`
-	// Files, for a model: its files and where each comes from.
+	// Files, for a model or a set of files: its files and where each comes from (Name is the path under Dest).
 	Files []ModelFile `json:"files,omitempty"`
 	// Entry is the catalog entry of a model.
 	NeedsToken string `json:"needs_token,omitempty"`
+	// Title is what the person reads for the item instead of its id (the server fills it in for the page).
+	Title *capability.Text `json:"title,omitempty"`
 }
 
 // LocalBuild is something that is built on the machine instead of downloaded.
@@ -190,6 +237,12 @@ type LicenceNote struct {
 	Policy    string `json:"policy,omitempty"`
 	PolicyURL string `json:"policy_url,omitempty"`
 	Request   string `json:"request,omitempty"`
+	// SummaryES, TerritoryES, PolicyES and RequestES are the same four in Spanish, for the licences that have them (licences_es.go): the page reads these when it is in
+	// Spanish and falls back to the English ones above for what is empty.
+	SummaryES   string `json:"summary_es,omitempty"`
+	TerritoryES string `json:"territory_es,omitempty"`
+	PolicyES    string `json:"policy_es,omitempty"`
+	RequestES   string `json:"request_es,omitempty"`
 }
 
 // Problem is something the plan found: a Blocker stops the install, a Warning does not.
@@ -202,12 +255,14 @@ type Problem struct {
 
 // Plan is what the install would do.
 type Plan struct {
-	Mode    string `json:"mode"`
-	Build   bool   `json:"build"`
-	Dir     string `json:"dir"`
-	System  string `json:"system"`
-	Arch    string `json:"arch"`
-	Backend string `json:"backend"`
+	// Seeded is what the server chose for a request with Seed.
+	Seeded  []string `json:"seeded,omitempty"`
+	Mode    string   `json:"mode"`
+	Build   bool     `json:"build"`
+	Dir     string   `json:"dir"`
+	System  string   `json:"system"`
+	Arch    string   `json:"arch"`
+	Backend string   `json:"backend"`
 	// Device is the device the plan is for ("auto", "cpu" or "gpu:<n>"); Prefer is the backend that was preferred on its card when it is not the card's
 	// own (Vulkan on an NVIDIA card), empty otherwise.
 	Device string `json:"device"`
@@ -236,15 +291,28 @@ type Plan struct {
 	ProgramUnknown       []string `json:"program_unknown,omitempty"`
 	// DeviceWeights is what each option of the choice of device would weigh in programs for these features (the server fills it).
 	DeviceWeights []DeviceWeight `json:"device_weights,omitempty"`
-	// NeededBytes is the disk the items take; UnknownSizes names the ones whose size is not known, counted as zero.
-	NeededBytes int64  `json:"needed_bytes"`
-	FreeBytes   uint64 `json:"free_bytes"`
+	programsNew   int64          // ProgramBytes less what is installed already
+	// DownloadBytes is what the run downloads: the items that are not installed, not already in the shared folder and not inside the archive of the release, less
+	// what the folder of models the person chose already has. The time of the install is measured with it, not with what the items take on disk (NeededBytes).
+	DownloadBytes int64 `json:"download_bytes"`
+	// NeededBytes is the disk the items still need (what is installed already takes its room and is not counted); UnknownSizes names the ones whose size is not known, counted as zero.
+	NeededBytes int64 `json:"needed_bytes"`
+	// InstallBytes is what goes in the install folder: all of NeededBytes, or only the programs when the models go to a shared folder (a container with a
+	// small disk and the models on a NAS). It is what the page measures against the free space of the install folder.
+	InstallBytes int64  `json:"install_bytes"`
+	FreeBytes    uint64 `json:"free_bytes"`
 	// SharedModels is the folder the models go to when it is not the install folder, and ModelsFreeBytes what is free there.
-	SharedModels    string    `json:"shared_models,omitempty"`
-	ModelsFreeBytes uint64    `json:"models_free_bytes,omitempty"`
-	UnknownSizes    []string  `json:"unknown_sizes,omitempty"`
-	Warnings        []Problem `json:"warnings,omitempty"`
-	Blockers        []Problem `json:"blockers,omitempty"`
+	SharedModels    string `json:"shared_models,omitempty"`
+	ModelsFreeBytes uint64 `json:"models_free_bytes,omitempty"`
+	// MediaDir is where what the install makes goes when it is not the install folder, MediaFreeBytes what is free there, SameDisk says the two folders
+	// chosen are on one disk (the room is then the sum of what both need), and FolderChecks the verdict of the checks on each.
+	MediaDir       string        `json:"media_dir,omitempty"`
+	MediaFreeBytes uint64        `json:"media_free_bytes,omitempty"`
+	SameDisk       bool          `json:"same_disk,omitempty"`
+	FolderChecks   *FolderChecks `json:"folder_checks,omitempty"`
+	UnknownSizes   []string      `json:"unknown_sizes,omitempty"`
+	Warnings       []Problem     `json:"warnings,omitempty"`
+	Blockers       []Problem     `json:"blockers,omitempty"`
 }
 
 // Confirmable says nothing stops the install.
@@ -303,7 +371,14 @@ func NewPlan(in Inputs, c Choices) Plan {
 	}
 
 	verdicts := map[string]capability.Verdict{}
+	adviseRAM := map[string]bool{} // the models whose RAM is advised, not measured: a row that is a no only for it is a tight (the status of the model says the same)
+	for _, e := range in.Catalog {
+		adviseRAM[e.ID] = e.MinRAMAdvised
+	}
 	for _, v := range capability.EvaluateFor(in.Table, in.Machine, capability.Choice{GPU: gpu, Prefer: prefer}) {
+		if r := capability.RowByID(in.Table, v.ID); r != nil && adviseRAM[r.Model] {
+			v = capability.SoftenAdvisedRAM(in.Table, in.Machine, capability.Choice{GPU: gpu, Prefer: prefer}, v)
+		}
 		verdicts[v.ID] = v
 	}
 	rows := map[string]capability.Row{}
@@ -348,6 +423,16 @@ func NewPlan(in Inputs, c Choices) Plan {
 	pick := func(id, feature string) {
 		want := variantOf(id, featureBackend(verdicts[feature], backend))
 		e, ok := pickEntry(in.Manifest, id, sys, arch, want)
+		if !ok && addOns[id] {
+			// a release older than this program does not have it: the feature installs without it (Environment says what is missing), and the person is told
+			if !missingArchive[id] {
+				missingArchive[id] = true
+				p.Warnings = append(p.Warnings, Problem{Code: "no-add-on", Text: capability.Text{
+					ES: fmt.Sprintf("La versión de los componentes que usa esta instalación no trae «%s»: se instala el resto de la función sin él.", id),
+					EN: fmt.Sprintf("The components release this install uses has no \"%s\": the rest of the feature is installed without it.", id)}})
+			}
+			return
+		}
 		if !ok {
 			if !missingArchive[id] {
 				missingArchive[id] = true
@@ -369,18 +454,31 @@ func NewPlan(in Inputs, c Choices) Plan {
 	for _, r := range in.Table {
 		v := verdicts[r.ID]
 		f := Feature{ID: r.ID, Area: r.Area, Title: r.Title, Verdict: v.Verdict, Reason: v.Reason, Backend: v.Backend, Fallback: v.Fallback,
-			Preselected: v.Verdict == capability.Yes || v.Verdict == capability.Tight || v.Verdict == capability.Experimental || v.Verdict == capability.YesSlow || v.Verdict == capability.TightSlow, Essential: slices.Contains(EssentialFeatures, r.ID), Selected: chosen[r.ID]}
+			Preselected: !v.AdvisedRAM && (v.Verdict == capability.Yes || v.Verdict == capability.Tight || v.Verdict == capability.Experimental || v.Verdict == capability.YesSlow || v.Verdict == capability.TightSlow), Essential: slices.Contains(EssentialFeatures, r.ID), Selected: chosen[r.ID]}
 		modelID := r.Model
 		if alt, ok := smallerModel[r.ID]; ok {
 			modelID = alt
 		}
-		if m, ok := catalog[modelID]; ok && modelID != "" {
-			f.SizeBytes += m.SizeBytes
-			if m.Licence != nil {
-				l := *m.Licence
-				f.Licence = &l
-				f.NeedsAcceptance = l.ID != ""
+		var models []Model // the model of the row and the ones that go with it
+		for _, id := range append([]string{modelID}, r.Also...) {
+			if m, ok := catalog[id]; ok && id != "" {
+				models = append(models, m)
 			}
+		}
+		f.markWhatIsThere(c, in, r.ID, models, verdicts[r.ID], backend, sys, arch)
+		for _, m := range models {
+			f.SizeBytes += m.SizeBytes
+			f.Commercial = moreRestrictive(f.Commercial, m.Commercial)
+			if m.Licence == nil {
+				continue
+			}
+			l := *m.Licence
+			if f.Licence == nil {
+				f.Licence = &l
+			} else {
+				f.MoreLicences = append(f.MoreLicences, l)
+			}
+			f.NeedsAcceptance = f.NeedsAcceptance || l.ID != ""
 		}
 		if lb, ok := localBuilds[r.ID]; ok && lb.NeedsLicence != "" {
 			f.NeedsAcceptance = true
@@ -391,7 +489,7 @@ func NewPlan(in Inputs, c Choices) Plan {
 					pick(comp, r.ID)
 				}
 			}
-			if m, ok := catalog[modelID]; ok && modelID != "" {
+			for _, m := range models {
 				it := Item{Kind: "model", ID: m.ID, Size: m.SizeBytes, Dest: modelDest(m), Files: m.Files, NeedsToken: m.RequiresToken}
 				if m.Licence != nil {
 					it.Licence = m.Licence.Name
@@ -428,12 +526,28 @@ func NewPlan(in Inputs, c Choices) Plan {
 		}
 	}
 
+	var recorded Record
+	var hasRecord bool
+	var installState state
+	if strings.TrimSpace(c.Dir) != "" {
+		recorded, hasRecord = LoadRecord(c.Dir)
+		installState = loadState(c.Dir)
+	}
+	var programsNew int64 // the programs that are not installed yet: what goes in the install folder when the models go elsewhere
 	for _, k := range order {
 		it := *items[k]
 		it.Bundled = it.Kind != "model" && bundledIn(in.ComponentsDir, it)
+		it.Present = it.Kind == "model" && c.SharedModels != "" && presentIn(c.SharedModels, it.Dest, it.Files)
+		if have, ok := installState.Items[itemKey(it)]; ok && hasRecord && have.Fingerprint == fingerprint(it) {
+			_, it.Installed = recorded.Items[itemKey(it)]
+		}
 		p.Items = append(p.Items, it)
-		if it.Size > 0 {
+		if it.Present || it.Installed { // already in the shared folder, or already installed: it takes no more room and is not downloaded
+		} else if it.Size > 0 {
 			p.NeededBytes += it.Size
+			if !it.Bundled {
+				p.DownloadBytes += it.Size
+			}
 		} else if it.Kind != "model" {
 			totalUnknown = append(totalUnknown, it.ID)
 		}
@@ -443,12 +557,16 @@ func NewPlan(in Inputs, c Choices) Plan {
 				p.ProgramUnknown = append(p.ProgramUnknown, it.ID)
 			default:
 				p.ProgramBytes += it.Size
-				if !it.Bundled {
-					p.ProgramDownloadBytes += it.Size
+				if !it.Installed {
+					programsNew += it.Size
+					if !it.Bundled {
+						p.ProgramDownloadBytes += it.Size
+					}
 				}
 			}
 		}
 	}
+	p.programsNew = programsNew
 	sort.Strings(p.ProgramUnknown)
 	p.ProgramUnknown = slices.Compact(p.ProgramUnknown)
 	sort.Strings(totalUnknown)
@@ -481,6 +599,7 @@ func NewPlan(in Inputs, c Choices) Plan {
 		p.CommandsNote = commandsNote(sys, backend)
 	}
 	p.Licences = licenceNotes(p, rows, catalog, c.Accepted)
+	p.DownloadBytes = max(0, p.DownloadBytes-p.LocalBytes)
 	disk(&p)
 	if p.Mode == ModeDocker && !in.DockerFound {
 		p.Blockers = append(p.Blockers, Problem{Code: "no-docker", Text: capability.Text{
@@ -524,12 +643,36 @@ func itemOf(e components.Entry) Item {
 		for _, pk := range e.Packages {
 			it.Size += pk.Size
 		}
+	case len(e.Files) > 0 || e.List != "":
+		it.Kind, it.Files = "files", pinnedFilesOf(e)
+		if it.Size <= 0 {
+			for _, f := range it.Files {
+				it.Size += f.Size
+			}
+		}
 	case path.Ext(e.URL) == "" || e.ID == "yt-dlp":
 		it.Kind = "file"
 	default:
 		it.Kind = "archive"
 	}
 	return it
+}
+
+// pinnedFilesOf are the files of an entry that is a set of them: its own, or the ones of the list the program carries. Each is where the owner publishes it, with
+// the SHA-256 it is pinned to; Name is where it goes under the folder of the item.
+func pinnedFilesOf(e components.Entry) []ModelFile {
+	var out []ModelFile
+	for _, f := range e.Files {
+		out = append(out, ModelFile{Name: f.Path, URL: f.URL, SHA256: f.SHA256, Size: f.Size})
+	}
+	if e.List == components.ListHyperframesLibs {
+		for _, l := range hyperframes.Manifest() {
+			if rel, ok := hyperframes.File("", l.URL); ok {
+				out = append(out, ModelFile{Name: filepath.ToSlash(rel), URL: l.Source, SHA256: l.SHA256})
+			}
+		}
+	}
+	return out
 }
 
 // destOf is where the files of a component go, under the install folder (the layout the server looks in: bin/, bin/services/<id>).
@@ -539,12 +682,14 @@ func destOf(e components.Entry) string {
 		return "bin/services/" + e.ID
 	case e.ID == "libtorch":
 		return "bin/services" // each service it serves gets a copy: see Run
-	case e.ID == "piper", e.ID == "yt-dlp", e.ID == "ffmpeg", e.ID == "ffprobe", e.ID == "sd", e.ID == "acestep", e.ID == "audiocpp", e.ID == "whisper-cli", e.ID == "demucs":
+	case e.ID == "piper", e.ID == "yt-dlp", e.ID == "ffmpeg", e.ID == "ffprobe", e.ID == "sd", e.ID == "acestep", e.ID == "audiocpp", e.ID == "whisper-cli", e.ID == "demucs", e.ID == "kimodo":
 		return "bin"
 	case e.ID == "chrome":
 		return "bin/chrome-for-testing"
 	case e.ID == "realesrgan", e.ID == "rife", e.ID == "blender":
 		return "bin/" + e.ID
+	case e.ID == "gsap", e.ID == "hyperframes-libs":
+		return "third_party/" + e.ID // where the server reads them (musicmotion.GSAPFile, hyperframes.LibsDir), from the install folder
 	}
 	return "bin/" + e.ID
 }
@@ -552,6 +697,7 @@ func destOf(e components.Entry) string {
 // disk fills the disk checks of the plan. With the models in a shared folder, the programs are measured against the install folder and the models against that
 // folder: a light install (a container with a small disk) fits whatever the size of the models, if the shared folder has room for them.
 func disk(p *Plan) {
+	p.InstallBytes = p.NeededBytes
 	if p.NeededBytes <= 0 {
 		return
 	}
@@ -559,7 +705,8 @@ func disk(p *Plan) {
 		fits(p, uint64(p.NeededBytes), p.FreeBytes, capability.Text{})
 		return
 	}
-	programs := min(max(p.ProgramBytes, 0), p.NeededBytes)
+	programs := min(max(p.programsNew, 0), p.NeededBytes)
+	p.InstallBytes = programs
 	fits(p, uint64(programs), p.FreeBytes, capability.Text{ES: " (en la carpeta de instalación)", EN: " (in the install folder)"})
 	fits(p, uint64(p.NeededBytes-programs), p.ModelsFreeBytes, capability.Text{ES: " (en la carpeta compartida de los modelos)", EN: " (in the shared folder of the models)"})
 }
@@ -617,7 +764,9 @@ func buildCommands(features []string, rows map[string]capability.Row, verdicts m
 		{"audiocpp", ggml("audiocpp", "scripts/build-audiocpp.sh")},
 		{"whisper", "bash scripts/get-whisper.sh --build"},
 		{"demucs", "bash scripts/get-demucs.sh --build"},
+		{"kimodo", ggml("kimodo", "scripts/build-kimodo.sh")},
 		{"dotnet-torch", "bash scripts/get-services.sh"},
+		{"dotnet-onnx", "bash scripts/get-services.sh --only videovision"},
 	} {
 		if _, ok := engines[c.engine]; ok {
 			out = append(out, c.cmd)
@@ -697,16 +846,16 @@ func licenceNotes(p Plan, rows map[string]capability.Row, catalog map[string]Mod
 		if !f.Selected {
 			continue
 		}
-		if f.Licence != nil {
-			key := f.Licence.Name
+		for _, l := range f.licences() {
+			key := l.Name
 			if i, ok := seen[key]; ok {
 				out[i].Features = append(out[i].Features, f.ID)
 				continue
 			}
 			seen[key] = len(out)
-			out = append(out, LicenceNote{Subject: modelName(rows[f.ID], catalog), Name: f.Licence.Name, URL: f.Licence.URL, Summary: f.Licence.Summary,
-				ID: f.Licence.ID, Accepted: f.Licence.ID != "" && slices.Contains(accepted, f.Licence.ID), Features: []string{f.ID},
-				Version: f.Licence.Version, Territory: f.Licence.Territory, Policy: f.Licence.Policy, PolicyURL: f.Licence.PolicyURL, Request: f.Licence.Request})
+			n := NoteOfLicence(l)
+			n.Subject, n.Accepted, n.Features = modelName(rows[f.ID], catalog), l.ID != "" && slices.Contains(accepted, l.ID), []string{f.ID}
+			out = append(out, n)
 		}
 		if lb, ok := localBuilds[f.ID]; ok && lb.NeedsLicence != "" {
 			key := "local/" + lb.NeedsLicence
@@ -720,6 +869,9 @@ func licenceNotes(p Plan, rows map[string]capability.Row, catalog map[string]Mod
 	for _, it := range p.Items {
 		if it.Origin == components.OriginUpstream && it.ID == "chrome" {
 			out = append(out, LicenceNote{Subject: "Chrome for Testing", Name: "Chrome for Testing Terms", URL: "https://www.google.com/chrome/terms/", Features: it.Features})
+		}
+		if it.Origin == components.OriginUpstream && it.ID == "gsap" {
+			out = append(out, LicenceNote{Subject: "GSAP", Name: "GSAP Standard \"No Charge\" License", URL: "https://gsap.com/standard-license", Features: it.Features})
 		}
 	}
 	return out
@@ -828,8 +980,8 @@ func (p *Plan) checkCardArchitectures(m machine.Machine, chosen *machine.GPU, de
 			if served && device == "auto" {
 				pr.Code = "cuda-arch-one-card"
 				pr.Text = capability.Text{
-					ES: fmt.Sprintf("Tu %s (capacidad %s) no entra en la compilación de los programas CUDA ya hechos: con ella no funcionarían. Tienes otra tarjeta que sí; para estar seguro de que se usa esa, elígela en «Dónde se ejecutarán los motores».", g.Name, g.ComputeCap),
-					EN: fmt.Sprintf("Your %s (capability %s) is not in the build of the ready-made CUDA programs: they would not run on it. You have another card that is; to be sure that one is used, choose it in \"Where the engines will run\".", g.Name, g.ComputeCap)}
+					ES: fmt.Sprintf("Tu %s (capacidad %s) no entra en la compilación de los programas CUDA ya hechos: con ella no funcionarían. Tienes otra tarjeta que sí, pero aquí no se puede mandar el trabajo a esa: si un programa coge la antigua, fallará. Para evitarlo, no le des la antigua a Veritmo.", g.Name, g.ComputeCap),
+					EN: fmt.Sprintf("Your %s (capability %s) is not in the build of the ready-made CUDA programs: they would not run on it. You have another card that is, but nothing here can send the work to it: a program that takes the old one will fail. To avoid that, do not give the old one to Veritmo.", g.Name, g.ComputeCap)}
 				p.Warnings = append(p.Warnings, pr)
 			} else {
 				p.Blockers = append(p.Blockers, pr)
@@ -840,4 +992,84 @@ func (p *Plan) checkCardArchitectures(m machine.Machine, chosen *machine.GPU, de
 				EN: fmt.Sprintf("Your %s (capability %s) is newer than the cards the ready-made programs are built for. It should work (the first time the driver adapts the code, so it starts slower), but it is not tested. If it fails, choose Vulkan or build the programs yourself.", g.Name, g.ComputeCap)}})
 		}
 	}
+}
+
+// modelsFolderOfPlan is the folder of models the plan looks in for what is already there: the shared one, the one models/ leads to, or models/ of the install.
+func modelsFolderOfPlan(c Choices) string {
+	switch {
+	case c.SharedModels != "":
+		return c.SharedModels
+	case c.Dir != "":
+		return ModelsFolderOf(c.Dir)
+	}
+	return ""
+}
+
+// markWhatIsThere says whether the models of the feature are already in the folder of models and whether its programs are still to install. It only looks at
+// the directory entries and the record: nothing is read.
+func (f *Feature) markWhatIsThere(c Choices, in Inputs, id string, models []Model, v capability.Verdict, backend, sys, arch string) {
+	dir := modelsFolderOfPlan(c)
+	if len(models) == 0 { // the models of a service are not the row's: the weights of HeartMuLa and DiffRhythm 2 are looked for by their catalog entry
+		for _, mid := range serviceModels[id] {
+			for _, m := range in.Catalog {
+				if m.ID == mid {
+					models = append(models, m)
+				}
+			}
+		}
+	}
+	if dir == "" || len(models) == 0 {
+		return
+	}
+	var have int64
+	for _, m := range models {
+		if presenceIn(dir, modelDest(m), m.Files) != PresencePresent {
+			return
+		}
+		have += m.SizeBytes
+	}
+	f.ModelsPresent, f.ModelsBytes = true, have
+	rec, hasRec := LoadRecord(c.Dir)
+	installed := func(comp string) bool {
+		if !hasRec {
+			return false
+		}
+		for k := range rec.Items {
+			if parts := strings.Split(k, "/"); len(parts) >= 2 && parts[1] == comp && !IsModelKey(k) {
+				return true
+			}
+		}
+		return false
+	}
+	for _, comp := range featureComponents[id] {
+		if installed(comp) {
+			continue
+		}
+		f.ProgramMissing = true
+		if c.Mode != ModeDocker && !c.Build {
+			if e, ok := pickEntry(in.Manifest, comp, sys, arch, variantOf(comp, featureBackend(v, backend))); ok && !bundledIn(in.ComponentsDir, itemOf(e)) {
+				f.RemainingBytes += e.Size
+			}
+		}
+	}
+}
+
+// moreRestrictive is the commercial use that says less: no, then conditions, then unknown, then yes.
+func moreRestrictive(a, b string) string {
+	rank := map[string]int{"": 0, "yes": 1, "unknown": 2, "conditions": 3, "no": 4}
+	if rank[b] > rank[a] {
+		return b
+	}
+	return a
+}
+
+// NoteOfLicence is what the page shows of a licence, apart from what it is about (its subject, whether it was accepted, the features): the terms, and their
+// Spanish where there is one: the full text of licences_es.go, or the Spanish line of the catalog's commercial note.
+func NoteOfLicence(l licence.Terms) LicenceNote {
+	es := spanishLicences[l.ID]
+	if es.Summary == "" {
+		es.Summary = l.SummaryES
+	}
+	return LicenceNote{Name: l.Name, URL: l.URL, Summary: l.Summary, ID: l.ID, Version: l.Version, Territory: l.Territory, Policy: l.Policy, PolicyURL: l.PolicyURL,
+		Request: l.Request, SummaryES: es.Summary, TerritoryES: es.Territory, PolicyES: es.Policy, RequestES: es.Request}
 }

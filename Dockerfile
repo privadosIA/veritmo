@@ -27,8 +27,12 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd ./cmd
 COPY internal ./internal
+COPY scripts/collect-licences.sh ./scripts/
+COPY scripts/lib/licences ./scripts/lib/licences
 # CGO is off: the SQLite driver is pure Go, so the program is one static file that runs on any base.
 RUN CGO_ENABLED=0 go build ${EDITION_TAG:+-tags "$EDITION_TAG"} -trimpath -ldflags "-s -w -X veritmo/internal/platform/edition.Version=${VERSION}" -o /out/orchestrator ./cmd/veritmo
+# The licence texts of everything of other people's inside that program; one missing fails the build of the image.
+RUN CGO_ENABLED=0 bash scripts/collect-licences.sh --out /out/licences --tags "$EDITION_TAG"
 
 # ─── What the server runs in ────────────────────────────────────────────────
 FROM nvidia/cuda:${CUDA_VERSION}-runtime-ubuntu24.04 AS runtime
@@ -44,7 +48,7 @@ RUN apt-get update \
         ca-certificates curl unzip tini ffmpeg git \
         fonts-liberation fonts-noto-color-emoji fontconfig \
         libasound2t64 libatk-bridge2.0-0t64 libatk1.0-0t64 libcairo2 libcups2t64 libdbus-1-3 libdrm2 libgbm1 libglib2.0-0t64 \
-        libnspr4 libnss3 libpango-1.0-0 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 \
+        libnspr4 libnss3 libpango-1.0-0 libsm6 libx11-6 libxcb1 libxcomposite1 libxdamage1 libxext6 libxfixes3 libxkbcommon0 libxrandr2 \
     && rm -rf /var/lib/apt/lists/*
 # No browser in the image: Chrome for Testing is Google software that may not be redistributed, so the installer (scripts/get-chrome.sh, the
 # `chrome` component) downloads it into the host's bin/ and the server finds bin/chromium on its PATH. The libraries and fonts above are what
@@ -54,6 +58,7 @@ RUN apt-get update \
 COPY --from=gobuild /out/orchestrator /usr/local/bin/veritmo
 # The licence of the program and of what the image holds, where a person who pulls the image finds it (docs/IMAGES.md).
 COPY LICENSE NOTICE THIRD_PARTY.md /usr/share/doc/veritmo/
+COPY --from=gobuild /out/licences /usr/share/doc/veritmo/licences
 RUN ln -s veritmo /usr/local/bin/veritmo-api
 COPY deploy/compose/entrypoint.sh /usr/local/bin/entrypoint.sh
 

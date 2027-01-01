@@ -12,7 +12,7 @@ cp "$TEST_REPO/README.md" "$T_DIR/tree/README.old"
 cp "$TEST_REPO/THIRD_PARTY.md" "$T_DIR/tree/THIRD_PARTY.md"
 cp "$TEST_REPO/CHANGELOG.md" "$T_DIR/tree/CHANGELOG.md"
 # and to a few files deeper in the tree (the workflow that migrates, the API description)
-for f in .gitea/workflows/migrar.yml internal/server/openapi.yaml SECURITY.md web/README.md .github/ISSUE_TEMPLATE/report-misuse.yml; do
+for f in scripts/install-macos.sh .gitea/workflows/migrar.yml internal/server/openapi.yaml SECURITY.md web/README.md .github/ISSUE_TEMPLATE/report-misuse.yml; do
     [[ -f "$TEST_REPO/$f" ]] || continue
     mkdir -p "$T_DIR/tree/$(dirname "$f")"; cp "$TEST_REPO/$f" "$T_DIR/tree/$f"
 done

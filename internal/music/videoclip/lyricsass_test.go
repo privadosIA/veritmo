@@ -121,6 +121,9 @@ func TestKaraokeIsLitByLibassWithinAFrameOfTheWord(t *testing.T) {
 	if _, err := exec.LookPath("ffmpeg"); err != nil {
 		t.Skip("ffmpeg is not installed")
 	}
+	if out, _ := exec.Command("ffmpeg", "-hide_banner", "-filters").Output(); !strings.Contains(string(out), " ass ") {
+		t.Skip("this ffmpeg has no libass (the ass filter), as the one of Homebrew: the karaoke cannot be lit with it")
+	}
 	style := LyricsStyle{Width: 640, Height: 360, Lit: "#ff0000", Unlit: "#00ff00"}
 	ass := ASS(sung()[:1], style)
 	probe := exec.Command("ffmpeg", "-v", "error", "-f", "lavfi", "-i", "color=c=black:s=64x36:d=0.1", "-vf", "ass=/dev/null", "-frames:v", "1", "-f", "null", "-")

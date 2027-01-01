@@ -57,7 +57,7 @@ type Call struct {
 	Device string
 }
 
-// Compression is what is recorded of one compression of a prompt by the compressor of the build (the private build's).
+// Compression is what is recorded of one compression of a prompt by the compressor of the build, where it has one.
 type Compression struct {
 	Time      time.Time
 	Tool      string

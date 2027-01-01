@@ -60,6 +60,26 @@ if [[ -z "$FLAVOR" ]]; then
 fi
 case "$FLAVOR" in ready|build) ;; *) echo "[package-release] --flavor is ready or build, not '$FLAVOR'" >&2; exit 2 ;; esac
 
+# link_leaves_tree LINK ROOT: succeeds when the symbolic link LINK (a path inside ROOT) points to an absolute path or somewhere outside ROOT. A link that stays inside
+# the archive is fine; one that leads out names a path of the machine that packed it, and an archive that is handed to anyone must not.
+link_leaves_tree() {
+    local link="$1" root="$2" target rel seg
+    local -a segs parts=()
+    target="$(readlink "$link")"
+    case "$target" in /*) return 0 ;; esac
+    rel="${link#"$root"}"; rel="${rel#/}"; rel="${rel%/*}"
+    [[ "$rel" == "${link#"$root"/}" ]] && rel=""
+    IFS=/ read -r -a segs <<<"$rel/$target"
+    for seg in "${segs[@]}"; do
+        case "$seg" in
+            ''|.) ;;
+            ..) ((${#parts[@]})) || return 0; parts=("${parts[@]:0:${#parts[@]}-1}") ;;
+            *) parts+=("$seg") ;;
+        esac
+    done
+    return 1
+}
+
 sha256_of() { { sha256sum "$1" 2>/dev/null || shasum -a 256 "$1"; } | cut -d' ' -f1; }
 
 [[ -d "$WEB/dashboard-full" ]] || { echo "[package-release] $WEB/dashboard-full does not exist: build it first (scripts/build-dashboard.sh)" >&2; exit 1; }
@@ -96,6 +116,9 @@ cp "$HERE/components.lock" "$STAGE/$NAME/components.lock"
 for f in LICENSE NOTICE THIRD_PARTY.md; do
     [[ -f "$HERE/$f" ]] && cp "$HERE/$f" "$STAGE/$NAME/$f"
 done
+# the licence texts of everything of other people's inside the program (fonts, libraries, Go modules); one missing stops the release
+GOOS="$GOOS" GOARCH="$GOARCH" CGO_ENABLED=0 bash "$HERE/scripts/collect-licences.sh" --out "$STAGE/$NAME/licences" \
+    || { echo "[package-release] a licence is missing: nothing was packed" >&2; exit 1; }
 # the Compose stack of the Docker install of `veritmo setup`: it is copied from here to the install folder (internal/setup/dockerfiles.go lists the same files)
 for f in compose.yaml .env.example deploy/compose/mysql/users.sh; do
     if [[ -f "$HERE/$f" ]]; then
@@ -120,10 +143,9 @@ if [[ "$FLAVOR" == ready ]]; then
     done
 else
     # What "build the programs yourself" needs: `veritmo setup` lists commands like `bash scripts/build-sd.sh`, which are run from this folder. The
-    # scripts are small, clone each project at the revision they pin and depend on nothing else of the repository (their tests and the ones that sync
-    # the repositories stay out); the two documents are what they point to.
+    # scripts are small, clone each project at the revision they pin and depend on nothing else of the repository (their tests stay out); the two documents are what they point to.
     cp -R "$HERE/scripts" "$STAGE/$NAME/scripts"
-    rm -rf "$STAGE/$NAME/scripts/test" "$STAGE/$NAME/scripts/sync-public.sh" "$STAGE/$NAME/scripts/publish-github.sh" "$STAGE/$NAME/scripts/private-files.txt"
+    rm -rf "$STAGE/$NAME/scripts/test"
     mkdir -p "$STAGE/$NAME/docs"
     for f in INSTALL.md COMPONENTS.md; do
         [[ -f "$HERE/docs/$f" ]] && cp "$HERE/docs/$f" "$STAGE/$NAME/docs/$f"
@@ -180,13 +202,41 @@ if [[ "$SYSTEM" == windows ]]; then RUN='.\veritmo.exe setup'; else RUN='./verit
     echo "https://github.com/privadosIA/veritmo"
 } >"$STAGE/$NAME/LEEME.txt"
 
+# what goes into the archive holds no link that leads out of it (a folder of the packer's disk: the person who unpacks would get a link to nowhere, or to their own files)
+BAD_LINKS=()
+while IFS= read -r -d '' l; do
+    if link_leaves_tree "$l" "$STAGE/$NAME"; then BAD_LINKS+=("${l#"$STAGE/$NAME"/} -> $(readlink "$l")"); fi
+done < <(find "$STAGE/$NAME" -type l -print0)
+if ((${#BAD_LINKS[@]})); then
+    echo "[package-release] these symbolic links lead out of the archive (an absolute path or a folder above it): nothing was packed" >&2
+    printf '  %s\n' "${BAD_LINKS[@]}" >&2
+    exit 1
+fi
+
 ARCHIVE="$OUT/$NAME.$EXT"
 rm -f "$ARCHIVE" "$ARCHIVE.sha256"
 if [[ "$EXT" == zip ]]; then
     command -v zip >/dev/null || { echo "[package-release] zip is needed to pack the Windows archive" >&2; exit 1; }
     (cd "$STAGE" && zip -qr "$ARCHIVE" "$NAME")
 else
-    tar -C "$STAGE" -czf "$ARCHIVE" "$NAME"
+    # made on a Mac, bsdtar would write the macOS attributes (com.apple.provenance, quarantine, ._ files) as pax headers, and GNU tar prints a warning for each one when
+    # it unpacks (the Proxmox script saw 18 of them): they are left out. GNU tar stores no extended attributes by default, so it needs nothing.
+    # The owner of every entry is always root: uid 0, gid 0 and no name, whoever packs it (otherwise the archive says "jesus/staff", and whoever unpacks it as root
+    # gets files that belong to a number of somebody else's machine). It is checked below, and an archive that does not say so is not kept.
+    if tar --version 2>/dev/null | grep -q bsdtar; then
+        tar_flags=(--no-mac-metadata --no-xattrs --uid 0 --gid 0 --uname "" --gname "" --numeric-owner)
+    else
+        tar_flags=(--owner=0 --group=0 --numeric-owner)
+    fi
+    COPYFILE_DISABLE=1 tar "${tar_flags[@]}" -C "$STAGE" -czf "$ARCHIVE" "$NAME"
+    # what a listing shows for an entry with no names is its numbers: GNU tar writes them as 0/0 (second column) and bsdtar as two columns, 0 and 0
+    NOT_ROOT="$(tar -tvzf "$ARCHIVE" | awk '{ o = ($2 ~ /^[0-9]+\/[0-9]+$/) ? $2 : $3 "/" $4; if (o != "0/0") { bad++; if (bad <= 3) print o "  " $NF } } END { if (NR == 0) print "(empty listing)" }')"
+    if [[ -n "$NOT_ROOT" ]]; then
+        echo "[package-release] the archive does not say root (uid 0, gid 0, no name) as the owner of every entry, for example:" >&2
+        printf '  %s\n' "$NOT_ROOT" >&2
+        rm -f "$ARCHIVE"
+        exit 1
+    fi
 fi
 
 HASH="$(sha256_of "$ARCHIVE")"

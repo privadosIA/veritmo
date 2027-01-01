@@ -72,6 +72,10 @@ type librarySong struct {
 	// Duration is the length of the audio as the song map reads it (the decoded samples), to the millisecond; absent when it cannot be measured.
 	Duration float64 `json:"duration,omitempty"`
 	Client   string  `json:"client"`
+	// PartOf is the track of the same project whose song this is a separated part of, and Stem which part ("vocals", "drums"…); absent for a song.
+	// They are added when the song is answered (libraryparts.go), never kept with it.
+	PartOf string `json:"part_of,omitempty"`
+	Stem   string `json:"stem,omitempty"`
 }
 
 type libraryPlaylist struct {
@@ -114,9 +118,16 @@ func (h *Handler) handleLibraryGet(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
 		return
 	}
+	parts, err := h.songParts()
+	if err != nil {
+		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+		return
+	}
 	songs := make([]librarySong, 0, len(rows))
 	for _, row := range rows {
-		songs = append(songs, songOf(row))
+		s := songOf(row)
+		parts.mark(&s)
+		songs = append(songs, s)
 	}
 	meta, err := h.songs.Meta()
 	if err != nil {
@@ -169,14 +180,24 @@ func songsOf(id, dir string, cfg *config.Config, client string) []songSource {
 		favorite[libraryKey(id, f.Track, f.Seed)] = true
 	}
 	inProject := map[string]bool{}
-	bestOf := map[string]int{} // the 0-based best take of each track that has several
+	cutFrom := map[string]string{} // the separated parts, and the track each was cut from
+	bestOf := map[string]int{}     // the 0-based best take of each track that has several
 	for _, t := range cfg.Tracks {
 		inProject[t.ID] = true
+		if t.Task == config.TaskSeparate {
+			cutFrom[t.ID] = t.PartOf
+		}
 		if t.EffectiveVariants() > 1 {
 			bestOf[t.ID] = t.BestVariant() - 1
 		}
 	}
 	createdAt, _ := time.Parse(time.RFC3339, m.GeneratedAt)
+	madeBy := map[string]string{} // what made each exported track: nothing for a song the person brought
+	for _, e := range m.Tracks {
+		if e.Origin != "own" {
+			madeBy[e.TrackID] = songGenerator(e.SynthModel)
+		}
+	}
 	var out []songSource
 	for _, e := range m.Tracks {
 		if !inProject[e.TrackID] {
@@ -198,10 +219,12 @@ func songsOf(id, dir string, cfg *config.Config, client string) []songSource {
 		key := libraryKey(id, e.TrackID, e.EffectiveSeed)
 		best, several := bestOf[e.TrackID]
 		isBest := several && best == e.Variant
-		generator, lyrics := songGenerator(e.SynthModel), e.LyricsSung
+		generator, lyrics := madeBy[e.TrackID], e.LyricsSung
+		if song, separated := cutFrom[e.TrackID]; separated {
+			generator = madeBy[song] // demucs cut it: what made its sound is what made the song
+		}
 		if e.Origin == "own" {
-			generator = ""             // nothing generated it: no engine is named
-			lyrics = e.LyricsRequested // and nothing sang them: the lyrics are the ones the person gave
+			lyrics = e.LyricsRequested // nothing sang them: the lyrics are the ones the person gave
 		}
 		out = append(out, songSource{path: filepath.Join(dir, e.File), createdAt: createdAt, song: librarySong{
 			Key: key, Project: id, TrackID: e.TrackID, Variant: e.Variant, Seed: e.EffectiveSeed, Title: title,

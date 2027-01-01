@@ -21,6 +21,7 @@ import (
 	"veritmo/internal/music/hyperframes"
 	"veritmo/internal/music/motionref"
 	"veritmo/internal/music/musicmotion"
+	"veritmo/internal/music/musicmotion/looks"
 	"veritmo/internal/music/songmap"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/store"
@@ -87,6 +88,7 @@ var structCases = []structCase{
 	{schema: "MusicPartOrigin", value: musicmotion.PartOrigin{}},
 	{schema: "PartDraftReview", value: musicmotion.Review{}, allOptional: true},
 	{schema: "MusicTheme", value: musicmotion.Theme{}, allOptional: true},
+	{schema: "MusicLettering", value: looks.Lettering{}, allOptional: true},
 	{schema: "MusicThemeHud", value: musicmotion.HUD{}, allOptional: true},
 	{schema: "MusicParam", value: catalogParam{}},
 	{schema: "MusicCharacter", value: catalogCharacter{}},
@@ -118,6 +120,9 @@ var structCases = []structCase{
 	{schema: "MotionBreakdownRequest", value: assistant.BreakdownRequest{}, allOptional: true},
 	{schema: "MusicPiece", value: pieceView{}},
 	{schema: "MusicPiece/properties/source", value: pieceSource{}},
+	{schema: "MusicPiece/properties/excerpt", value: music.SongPart{}},
+	{schema: "MusicFilmNote", value: music.FilmNote{}},
+	{schema: "MusicLook", value: music.CatalogLook{}},
 	{schema: "MusicEstimate", value: musicmotion.Estimate{}},
 	{schema: "MusicDesign", value: musicmotion.Design{}},
 	{schema: "MusicDesignStored", value: musicmotion.Stored{}},

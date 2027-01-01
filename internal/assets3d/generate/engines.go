@@ -85,10 +85,10 @@ func Engines() []string { return []string{EngineTripoSR, EngineSF3D} }
 func ValidDetail(d string) bool { return d == DetailLow || d == DetailNormal || d == DetailHigh }
 
 // servicesOf are the .NET services (published by scripts/get-services.sh into bin/services/<dir>): one process per engine, the same HTTP contract as the
-// container, on a free port of loopback. Each reads <PREFIX>_CKPT, _PORT, _DEVICE and _HOST (loopback only: there is no token here).
+// container, on a free port of loopback. Each reads <PREFIX>_CKPT, _PORT, _DEVICE and _HOST (musicsvc keeps every service it starts on loopback).
 var servicesOf = map[string]musicsvc.ServiceSpec{
-	EngineTripoSR: {Dir: "triposr", DLL: "triposr-service.dll", Prefix: "TRIPOSR", Device: true, Env: []string{"TRIPOSR_HOST=127.0.0.1"}},
-	EngineSF3D:    {Dir: "stable-fast-3d", DLL: "stablefast3d-service.dll", Prefix: "SF3D", Device: true, Env: []string{"SF3D_HOST=127.0.0.1"}},
+	EngineTripoSR: {Dir: "triposr", DLL: "triposr-service.dll", Prefix: "TRIPOSR", Device: true},
+	EngineSF3D:    {Dir: "stable-fast-3d", DLL: "stablefast3d-service.dll", Prefix: "SF3D", Device: true},
 }
 
 // serviceOnly are the files only the .NET service reads, on top of Required: the tetrahedra grid of Stable Fast 3D (a file of its repository that the

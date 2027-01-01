@@ -37,7 +37,7 @@ const (
 	MaxTagLen  = 40
 	// FPS is the rate of the control frames, the one the video model was measured at.
 	FPS = 16
-	// WindowFrames is the length of what motion control takes from a motion.
+	// WindowFrames is the least motion control takes from a motion.
 	WindowFrames = 33
 	// IDPrefix starts every motion id.
 	IDPrefix = "mot-"
@@ -247,27 +247,39 @@ func (s *Store) MarkInterrupted() int {
 type Window struct {
 	Dir   string
 	First int
+	// Frames is how many pictures the window has, from First.
+	Frames int
 	// From and To are the seconds of the motion the window covers.
 	From, To float64
 }
 
-// WindowAt is the window of WindowFrames frames starting `start` seconds into a ready motion. It is refused when the
-// motion is not ready or lasts less than start plus the window.
-func (s *Store) WindowAt(id string, start float64) (Window, error) {
+// Ready is a motion that can be used; the error says why it cannot.
+func (s *Store) Ready(id string) (Motion, error) {
 	m, err := s.Get(id)
 	if err != nil {
-		return Window{}, err
+		return Motion{}, err
 	}
 	if m.State != StateReady {
 		why := "it is still being prepared"
 		if m.State == StateFailed {
 			why = "its preparation failed: " + m.Error
 		}
-		return Window{}, fmt.Errorf("%w (%s)", ErrNotReady, why)
+		return Motion{}, fmt.Errorf("%w (%s)", ErrNotReady, why)
 	}
+	return m, nil
+}
+
+// WindowAt is the window of frames pictures (at least WindowFrames) starting `start` seconds into a ready motion. It is refused when the
+// motion is not ready or lasts less than start plus the window.
+func (s *Store) WindowAt(id string, start float64, frames int) (Window, error) {
+	m, err := s.Ready(id)
+	if err != nil {
+		return Window{}, err
+	}
+	frames = max(frames, WindowFrames)
 	first := int(start*FPS + 0.5)
-	if start < 0 || first+WindowFrames > m.Frames {
-		return Window{}, fmt.Errorf("the motion lasts %.1f s: a window of %.1f s from %g s on does not fit", m.Duration, float64(WindowFrames)/FPS, start)
+	if start < 0 || first+frames > m.Frames {
+		return Window{}, fmt.Errorf("the motion lasts %.1f s: a window of %.1f s from %g s on does not fit", m.Duration, float64(frames)/FPS, start)
 	}
-	return Window{Dir: s.ControlDir(id), First: first, From: float64(first) / FPS, To: float64(first+WindowFrames) / FPS}, nil
+	return Window{Dir: s.ControlDir(id), First: first, Frames: frames, From: float64(first) / FPS, To: float64(first+frames) / FPS}, nil
 }

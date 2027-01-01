@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"veritmo/internal/platform/agegate/gatetest"
 	"veritmo/internal/platform/musicsvc"
 )
 
@@ -79,7 +80,7 @@ func TestLipsync_SendsTheJobAndReadsTheResult(t *testing.T) {
 		_, _ = w.Write([]byte(`{"out":"/o.mp4","frames":125,"fps":25,"width":768,"height":416,"video_seconds":5,"audio_seconds":5,"frames_without_face":3,"frames_followed":3,"device":"cuda"}`))
 	})
 	cm := 0.5
-	got, err := Lipsync(context.Background(), c, Request{Video: "/v.mp4", Audio: "/a.wav", Out: "/o.mp4", ColorMatch: &cm})
+	got, err := Lipsync(context.Background(), c, Request{Video: "/v.mp4", Audio: "/a.wav", Out: "/o.mp4", ColorMatch: &cm}, gatetest.Everything())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,7 +109,7 @@ func TestLipsync_NamesWhatWentWrong(t *testing.T) {
 			w.WriteHeader(tc.status)
 			_, _ = w.Write([]byte(`{"error":"` + tc.msg + `"}`))
 		})
-		_, err := Lipsync(context.Background(), c, Request{Video: "/v.mp4", Audio: "/a.wav", Out: "/o.mp4"})
+		_, err := Lipsync(context.Background(), c, Request{Video: "/v.mp4", Audio: "/a.wav", Out: "/o.mp4"}, gatetest.Everything())
 		if err == nil || !strings.Contains(err.Error(), tc.msg) {
 			t.Errorf("%d: %v", tc.status, err)
 			continue
@@ -126,7 +127,7 @@ func TestLipsync_ReadsThatTheServiceLeftTheClipAsItIs(t *testing.T) {
 	c := serve(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"out":"/o.mp4","frames":125,"fps":25,"width":768,"height":416,"untouched":true,"reason":"the face is under 100 px tall in most of the frames (0 of 125 are taller; the usual one is 62 px): too small to redraw"}`))
 	})
-	got, err := Lipsync(context.Background(), c, Request{Video: "/v.mp4", Audio: "/a.wav", Out: "/o.mp4"})
+	got, err := Lipsync(context.Background(), c, Request{Video: "/v.mp4", Audio: "/a.wav", Out: "/o.mp4"}, gatetest.Everything())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +138,7 @@ func TestLipsync_ReadsThatTheServiceLeftTheClipAsItIs(t *testing.T) {
 	c = serve(t, func(w http.ResponseWriter, r *http.Request) {
 		_, _ = w.Write([]byte(`{"out":"/o.mp4","frames":125,"untouched":false,"reason":null}`))
 	})
-	if got, err = Lipsync(context.Background(), c, Request{Video: "/v.mp4", Audio: "/a.wav", Out: "/o.mp4"}); err != nil || got.Untouched || got.Reason != "" {
+	if got, err = Lipsync(context.Background(), c, Request{Video: "/v.mp4", Audio: "/a.wav", Out: "/o.mp4"}, gatetest.Everything()); err != nil || got.Untouched || got.Reason != "" {
 		t.Errorf("result = %+v, %v", got, err)
 	}
 }

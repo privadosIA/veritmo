@@ -150,7 +150,7 @@ func Build(in BuildInput) (Film, error) {
 			sc.Seed = &seed
 		}
 		if in.SpeechByModel {
-			clips, err := modelSpeechScenes(cfg.Defaults.Animate, sc, s, t, p.VideoPrompt)
+			clips, err := modelSpeechScenes(cfg.Defaults.Animate, sc, s, t, st.Input.Language, p.VideoPrompt)
 			if err != nil {
 				return Film{}, fmt.Errorf("shot %s: %w", id, err)
 			}

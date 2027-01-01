@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -79,5 +82,46 @@ func TestDevicesPassesTheEnvironment(t *testing.T) {
 	}
 	if c := fr.Calls()[0]; len(c.Env) != 1 || c.Env[0] != "CUDA_VISIBLE_DEVICES=1" {
 		t.Errorf("env = %v", c.Env)
+	}
+}
+
+// `veritmo setup` unpacks Blender in bin/blender, a folder: bin/ is on the PATH but Blender is not in it.
+func TestDetectFindsTheBlenderThatSetupUnpacks(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	exe := knownPaths(runtime.GOOS)[0] // under bin/blender of the folder it runs in, whatever the system
+	if err := os.MkdirAll(filepath.Dir(exe), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	old := extraPaths
+	extraPaths = func() []string { return knownPaths(runtime.GOOS) }
+	t.Cleanup(func() { extraPaths = old })
+	fr := runner.NewFakeRunner()
+	fr.Script(runner.ScriptedResult{Stdout: []byte("Blender 5.3.0\n")})
+	info, err := DetectWith(context.Background(), fr, func(string) (string, error) { return "", fmt.Errorf("not on the PATH") })
+	if err != nil || info.Version != "5.3.0" {
+		t.Fatalf("%+v, %v", info, err)
+	}
+	if !strings.Contains(info.Path, filepath.Join("bin", "blender")) || !strings.HasSuffix(info.Path, filepath.Base(exe)) {
+		t.Errorf("the path is the one in bin/blender: %q", info.Path)
+	}
+	if got := knownPaths("linux"); len(got) != 1 || !filepath.IsAbs(got[0]) {
+		t.Errorf("an absolute path, so that the render can run it from any folder: %v", got)
+	}
+	if got := knownPaths("darwin"); len(got) != 2 || !strings.Contains(got[0], "Blender.app") {
+		t.Errorf("a Mac: %v", got)
+	}
+}
+
+// Blender that is on the disk and cannot start (a library of the system is missing) is not "not installed": it is its own error, with the path.
+func TestDetectBlenderThatDoesNotStart(t *testing.T) {
+	fr := runner.NewFakeRunner()
+	fr.Script(runner.ScriptedResult{Err: fmt.Errorf("exit status 127 (stderr: /usr/bin/blender: error while loading shared libraries: libSM.so.6: cannot open shared object file)")})
+	info, err := DetectWith(context.Background(), fr, func(string) (string, error) { return "/usr/bin/blender", nil })
+	if !errors.Is(err, ErrCannotStart) || errors.Is(err, ErrNotInstalled) || info.Path != "/usr/bin/blender" || !strings.Contains(err.Error(), "libSM.so.6") {
+		t.Fatalf("info %+v err %v", info, err)
 	}
 }

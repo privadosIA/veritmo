@@ -19,8 +19,10 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"veritmo/internal/capability"
 
 	"veritmo/internal/platform/bin"
+	"veritmo/internal/platform/fsutil"
 )
 
 // Phases a step goes through, as the page shows them.
@@ -66,6 +68,8 @@ type Progress struct {
 	File string `json:"file,omitempty"`
 	// Files is the state of each file of the item, filled in by the server from the File of the events: what the page shows folded under the item.
 	Files []FileProgress `json:"files,omitempty"`
+	// Title is what the person reads for the item (the name of the model, "Image engine · cuda"), not its key (model/sd-1-5/): the server fills it in for the page.
+	Title *capability.Text `json:"title,omitempty"`
 }
 
 // FileProgress is one file of an item: how big it is (0 when the catalog does not say, until the download tells) and how much came in.
@@ -130,6 +134,12 @@ func fingerprint(it Item) string {
 		var b strings.Builder
 		for _, p := range it.Packages {
 			b.WriteString(p.ID + "@" + p.Version + ":" + p.SHA512 + ";")
+		}
+		return b.String()
+	case "files":
+		var b strings.Builder
+		for _, f := range it.Files {
+			b.WriteString(f.Name + "=" + f.SHA256 + ";")
 		}
 		return b.String()
 	case "model":
@@ -275,6 +285,9 @@ func Run(ctx context.Context, p Plan, o Options) error {
 	// the services carry the same .NET runtime (and the same libtorch): the identical files are kept once on the disk. A failure only leaves the copies.
 	_, _, _ = shareServiceFiles(filepath.Join(p.Dir, "bin", "services"))
 	_ = os.RemoveAll(filepath.Join(p.Dir, ".partial"))
+	if p.SharedModels != "" {
+		_ = os.Remove(filepath.Join(p.SharedModels, ".partial")) // only when empty: another install may be downloading into it
+	}
 	return nil
 }
 
@@ -308,6 +321,8 @@ func (r *runner) install(ctx context.Context, it Item) (string, error) {
 		return "", r.installArchive(ctx, it)
 	case "nuget":
 		return "", r.installNuGet(ctx, it)
+	case "files":
+		return "", r.installFiles(ctx, it)
 	case "model":
 		return r.installModel(ctx, it)
 	}
@@ -384,18 +399,57 @@ func (r *runner) fromArchive(key string, it Item, part string) bool {
 	return true
 }
 
+// installFiles puts the files of a set (GSAP, the libraries of the HyperFrames blocks) under its folder, each downloaded from where its owner publishes it and
+// checked against the SHA-256 the manifest pins: a file that does not match is never put in place. One that is there with the right hash is not downloaded again.
+func (r *runner) installFiles(ctx context.Context, it Item) error {
+	key := itemKey(it)
+	dest := filepath.Join(r.plan.Dir, filepath.FromSlash(it.Dest))
+	defer func() { r.file = "" }()
+	for _, f := range it.Files {
+		if f.SHA256 == "" {
+			return fmt.Errorf("%s: the manifest has no SHA-256 for it: an unchecked download is not installed", f.Name)
+		}
+		if err := httpsOnly(f.URL); err != nil {
+			return err
+		}
+		target, err := safeJoin(dest, f.Name)
+		if err != nil {
+			return err
+		}
+		r.file = f.Name
+		if sum, err := fileSHA256(target); err == nil && strings.EqualFold(sum, f.SHA256) {
+			r.placed.add(target)
+			continue // it is there and it is the file: not downloaded again
+		}
+		// named by its hash, not by its path: the path of some of the libraries is longer than a file name may be once it is flattened into one
+		part := r.partial(key + "." + f.SHA256)
+		if err := r.fetch(ctx, key, f.URL, part, sha256.New(), f.SHA256, hex.EncodeToString, f.Size); err != nil {
+			var bad hashMismatch
+			if errors.As(err, &bad) {
+				removePart(part)
+			}
+			return fmt.Errorf("%s: %w", f.Name, err)
+		}
+		if err := placeFile(part, target, r.placed); err != nil {
+			return err
+		}
+		_ = os.Chmod(target, 0o644) // a script or a font, not a program
+	}
+	return nil
+}
+
 func placeFile(from, to string, rec *placed) error {
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
 	}
 	rec.add(to)
 	_ = os.Remove(to)
-	if err := os.Rename(from, to); err != nil {
-		if err := copyFile(from, to); err != nil {
-			return err
-		}
+	// across disks it is copied whole beside the target and renamed: a cut leaves no file that looks finished
+	if err := fsutil.Move(from, to); err != nil {
+		return err
 	}
-	return os.Chmod(to, 0o755)
+	_ = os.Chmod(to, 0o755) // a network folder may refuse it
+	return nil
 }
 
 func httpsOnly(u string) error {
@@ -516,7 +570,7 @@ func (r *runner) installNuGet(ctx context.Context, it Item) error {
 	}
 	var served []string
 	for _, other := range r.plan.Items {
-		if services[other.ID] {
+		if services[other.ID] && !servicesWithoutTorch[other.ID] {
 			served = append(served, other.ID)
 		}
 	}
@@ -576,8 +630,8 @@ func copyTree(src, dst string, rec *placed) error {
 	})
 }
 
-// installModel downloads the files of a model. The catalog has no hash for them, so what is checked is that each download arrived whole
-// (the size the server declared). A model that needs an account key is left for the Models screen, with a note.
+// installModel downloads the files of a model, each checked against the catalog's SHA-256 (fetchModel); one without it is only checked to
+// have arrived whole (the size the server declared). A model that needs an account key is left for the Models screen, with a note.
 func (r *runner) installModel(ctx context.Context, it Item) (string, error) {
 	key := itemKey(it)
 	if it.NeedsToken != "" {
@@ -610,6 +664,12 @@ func (r *runner) installModel(ctx context.Context, it Item) (string, error) {
 			continue // a copy of it is in the local store of models: no download
 		}
 		part := r.partial(key + "." + f.Name)
+		if r.plan.SharedModels != "" { // a model that goes to another disk is downloaded there: the small disk of the install does not have to hold it
+			part = filepath.Join(r.plan.SharedModels, ".partial", filepath.Base(part))
+			if err := os.MkdirAll(filepath.Dir(part), 0o755); err != nil {
+				return "", fmt.Errorf("%s: %w", f.Name, err)
+			}
+		}
 		from := r.mirrorFor(ctx, f.Name, f.URL, want)
 		if err := r.fetchModel(ctx, key, from, f, part); err != nil {
 			if from == f.URL || ctx.Err() != nil {

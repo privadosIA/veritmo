@@ -6,9 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,6 +89,34 @@ func TestInstallFollowsTheSignedLinkAndIndexesThePack(t *testing.T) {
 	// a library opened again on the same folder sees it
 	if v, _ := New(l.Dir(), l.defs).Pack("test-pack"); v.State != StateInstalled {
 		t.Errorf("after a restart: %+v", v)
+	}
+}
+
+// The download is made from the host of the list only: a redirect from it to another is not followed.
+func TestARedirectToAnotherHostIsNotFollowed(t *testing.T) {
+	z := goodPack(t)
+	var asked atomic.Int32
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		_, _ = w.Write(z)
+	}))
+	defer other.Close()
+	f := newFakeHost(t, z)
+	from := httptest.NewServer(http.RedirectHandler(other.URL+"/x.zip", http.StatusFound))
+	defer from.Close()
+	d := f.def(z)
+	d.Page, d.URL, d.Fetch = from.URL+"/assets/test-pack", from.URL+"/x.zip", "url"
+	l := New(t.TempDir(), []PackDef{d})
+	if err := l.Install("test-pack"); err != nil {
+		t.Fatal(err)
+	}
+	l.Wait("test-pack")
+	v, _ := l.Pack("test-pack")
+	if v.State != StateFailed || !strings.Contains(v.Error, "redirect") {
+		t.Errorf("%+v", v)
+	}
+	if n := asked.Load(); n != 0 {
+		t.Errorf("the other host was asked %d times", n)
 	}
 }
 

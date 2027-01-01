@@ -1,8 +1,7 @@
 name: Tests
 
 # `go test ./...` on the three systems the program runs on: Linux, Windows and macOS (Apple Silicon). The platform code (processes, disk, memory,
-# paths, signals) has one file per system, and only a run on each tells that all of them work. The public repository only: the private Gitea has
-# its own workflows (.gitea/workflows/calidad.yml for Linux, .gitea/workflows/test-windows.yml for the Windows VM).
+# paths, signals) has one file per system, and only a run on each tells that all of them work. It runs on GitHub only.
 
 # By hand only, for now: the tests do not pass on the three systems yet, and a run on every push only spends minutes on what is known to fail.
 # Run one system first (Linux, then macOS, then Windows) and fix what it shows. When the three are green, put the automatic runs back:

@@ -430,6 +430,10 @@ func TestRun_WritesTheStoreRefusesBadLicencesAndNeverReadsTheLyrics(t *testing.T
 	if text := allText(t, dir) + storeText; strings.Contains(text, marker) {
 		t.Fatal("a column no source names reached the store or the report")
 	}
+	// the presets are rows of the database: the report does not say they went to the folder of the downloads
+	if !strings.Contains(res.Report, "- Written to: the database") || strings.Contains(res.Report, "- Store:") {
+		t.Errorf("where the presets went:\n%s", res.Report)
+	}
 	for _, want := range []string{"cc0-1.0", "abc123", "Rows read: 10", "Dropped (nsfw): 2", "Dropped (duplicate): 1", "cc-by-nc-4.0", "unknown", "suno: off: strictly local use"} {
 		if !strings.Contains(res.Report, want) {
 			t.Errorf("the report lacks %q:\n%s", want, res.Report)

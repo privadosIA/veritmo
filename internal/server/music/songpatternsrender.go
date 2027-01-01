@@ -60,7 +60,7 @@ func (h *Handler) readPatternNote(id, file string) (patternRenderNote, bool) {
 	return n, true
 }
 
-// patternLicence says what a pattern's sounds allow: the sound of the person's own is free to use; a generated sound has the licence of the model that made it
+// patternSoundTerms says what a pattern's sound allows: the sound of the person's own is free to use; a generated sound has the licence of the model that made it
 // (Stable Audio 3: the Stability AI Community License); a model that is not known is "unknown". The strictest of them is the licence of the part.
 func patternSoundTerms(s kit.Sound) licence.Terms {
 	switch s.Origin {
@@ -77,6 +77,21 @@ func patternSoundTerms(s kit.Sound) licence.Terms {
 		return licence.Terms{Name: "cut from a song of the project", Commercial: licence.Yes, Summary: "A hit cut from the drums of one of your songs: it has the rights of that song."}
 	}
 	return licence.Terms{Name: "uploaded by you", Commercial: licence.Yes, Summary: "A sound you uploaded: it has the rights you have on it."}
+}
+
+// licensedSound is a sound as the server answers it: with the licence of its source.
+func licensedSound(s kit.Sound) kit.Sound {
+	t := patternSoundTerms(s)
+	s.Licence = &t
+	return s
+}
+
+func licensedSounds(sounds []kit.Sound) []kit.Sound {
+	out := make([]kit.Sound, len(sounds))
+	for i, s := range sounds {
+		out[i] = licensedSound(s)
+	}
+	return out
 }
 
 var licenceRank = map[string]int{licence.Yes: 0, licence.Conditions: 1, licence.Unknown: 2, licence.No: 3}
@@ -179,7 +194,7 @@ func (h *Handler) handlePatternRender(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		if r.Context().Err() == nil {
-			invalid(err.Error())
+			api.WriteCoded(w, http.StatusUnprocessableEntity, api.CodeValidation, err)
 		}
 		return
 	}

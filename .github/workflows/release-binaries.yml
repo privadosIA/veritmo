@@ -1,7 +1,7 @@
 name: Release binaries
 
 # A tag like v0.1.0 builds the program for each system, packs it with the dashboard and attaches the archives to the GitHub release, so a
-# person who has nothing installed (no Go, no Node) downloads one file, unpacks it and runs `veritmo setup`. See docs/RELEASING.md.
+# person who has nothing installed (no Go, no Node) downloads one file, unpacks it and runs `veritmo setup`.
 #
 #   veritmo-<version>-linux-x64.tar.gz      veritmo-<version>-macos-arm64.tar.gz      veritmo-<version>-windows-x64.zip
 #       the normal ones: the program, the dashboard and the programs of the components release that components.lock names (in components/),
@@ -15,8 +15,7 @@ name: Release binaries
 # three archives. The release notes are the section of CHANGELOG.md of that version.
 #
 # Run by hand ("Run workflow") it builds and packs everything and publishes nothing: the archives are left as the artifact
-# `release-archives`, to try them before tagging. Runs only in the public repository on GitHub;
-# in the Gitea of the house this file does nothing (the trial there is .gitea/workflows/release-binaries.yml).
+# `release-archives`, to try them before tagging. Runs only in the public repository on GitHub.
 #
 # dashboards-labs is a repository of its own: if it is private, give this repository a secret DASHBOARDS_READ_TOKEN that can read it.
 
@@ -68,7 +67,7 @@ jobs:
         run: |
           tag="$(grep -E '^components-[0-9]{4}\.[0-9]{2}\.[0-9]+ [0-9a-f]{64}$' components.lock | cut -d' ' -f1 || true)"
           if [[ -z "$tag" && "$GITHUB_REF_TYPE" == tag ]]; then
-            echo "components.lock names no components release: make one first (docs/RELEASING.md, Components releases) and record it with scripts/lock-components.sh" >&2
+            echo "components.lock names no components release: make one first and record it with scripts/lock-components.sh" >&2
             exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"

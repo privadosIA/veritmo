@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"veritmo/internal/music/hyperframes"
+	"veritmo/internal/music/musicmotion/looks"
 	"veritmo/internal/music/songmap"
 	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/events"
@@ -327,6 +328,7 @@ func (m *motionRun) renderPage(ctx context.Context, base, sceneID string, overla
 	}
 	page := motion.Page{HTML: string(data), Width: width, Height: height, Duration: seconds, Transparent: overlay, Song: songFor(base, sceneID, overlay)}
 	hyperframes.Extend(&page) // a page that embeds HyperFrames blocks gets their files and libraries
+	looks.Extend(&page)       // a page of a film in a look gets its letters, three.js and WebGL
 	_, problems, err := renderMotion(ctx, motion.Job{
 		Page:    page,
 		FPS:     fps,

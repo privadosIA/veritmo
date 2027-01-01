@@ -24,8 +24,8 @@ const dataUsage = `Usage: veritmo data <command> [connection flags] [arguments]
   status [--json]            The engine, the migrations applied and pending, the rows of each table, the imports and the state
                              files left behind. It changes nothing.
   migrate                    Applies the migrations the database has not applied, in order. THIS is how the schema changes: the
-                             server never migrates, it refuses to start while migrations are pending. The deployment workflow
-                             (.gitea/workflows/migrar.yml) runs it; run it by hand on a local database.
+                             server never migrates, it refuses to start while migrations are pending. A deployment workflow
+                             runs it; run it by hand on a local database.
   import [entity]            Imports the state that was kept in files into the database (every entity not imported yet, or the
                              one named, again). Files that have no row become rows; rows that exist are never changed.
   export <file>              Writes the data as a .zip (one JSON-lines file per table and a manifest). No secret, no media.

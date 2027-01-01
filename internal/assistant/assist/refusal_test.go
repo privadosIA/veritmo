@@ -42,7 +42,7 @@ func TestIsRefusalLeavesPromptsAlone(t *testing.T) {
 	long := "Sorry " + strings.Repeat("lovely ", 90) // a long reply is never a refusal
 	for _, s := range []string{
 		"",
-		"A woman in black lace lingerie lies on a velvet bed, her silhouette framed by soft morning light.",
+		"A baker in a flour-dusted apron leans on a wooden counter, her silhouette framed by soft morning light.",
 		"Sorry-looking dog sitting on a rainy porch, cinematic light, 50mm lens.",
 		"Sorrysomething is not a word that opens a refusal.",
 		"The photograph shows a man who says: I can't wait.",
@@ -65,9 +65,9 @@ func TestRun_ARefusalIsNotASuggestion(t *testing.T) {
 		if !strings.Contains(err.Error(), "qwen3:8b") {
 			t.Errorf("the message names the model: %v", err)
 		}
-		// Only the private edition tells how to get another answer.
+		// Only a build that may give that advice tells how to get another answer.
 		if got := strings.Contains(err.Error(), "another installed model"); got != edition.Private() {
-			t.Errorf("advice to choose another model must appear only in the private edition: %v", err)
+			t.Errorf("advice to choose another model must appear only where the build gives it: %v", err)
 		}
 	}
 	if f.unloadCount() == 0 {

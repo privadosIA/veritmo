@@ -51,6 +51,18 @@ func CopyFile(src, dst string) error {
 	return nil
 }
 
+// Move renames src to dst and, when they are on different disks (a temporary on the local disk, a result in a network folder), copies it whole and
+// then removes src. dst is never left half written.
+func Move(src, dst string) error {
+	if os.Rename(src, dst) == nil {
+		return nil
+	}
+	if err := CopyFile(src, dst); err != nil {
+		return err
+	}
+	return os.Remove(src)
+}
+
 // Exists reports whether something (a file, a folder, a link) is at path.
 func Exists(path string) bool {
 	_, err := os.Lstat(path)

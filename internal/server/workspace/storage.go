@@ -247,10 +247,11 @@ func (h *Handler) removeEmptyDirs(id string, parts map[string]bool) {
 	}
 }
 
-// defaultMinFreeGB is the free space below which the disk is reported as low.
-const defaultMinFreeGB = 20.0
+// defaultMinFreeGB is the free space below which the disk is reported as low, whatever is going to be made: a floor, because what a run will write is not
+// known until there is a run (see estimateRunBytes). VERITMO_MIN_FREE_GB raises it.
+const defaultMinFreeGB = 2.0
 
-// minFreeBytes is the low-space threshold: VERITMO_MIN_FREE_GB (0 disables the warning) or 20 GB.
+// minFreeBytes is the low-space threshold: VERITMO_MIN_FREE_GB (0 disables every warning of the disk) or 2 GB.
 func minFreeBytes() int64 {
 	gb := defaultMinFreeGB
 	if v := legacyname.Getenv("MIN_FREE_GB"); v != "" {
@@ -263,9 +264,11 @@ func minFreeBytes() int64 {
 
 // diskReport is the free and total space of the disk that holds the projects.
 type diskReport struct {
-	FreeBytes      int64 `json:"free_bytes"`
-	TotalBytes     int64 `json:"total_bytes"`
-	WarnBelowBytes int64 `json:"warn_below_bytes"`
+	// Dir is the folder whose disk it is (the media directory when there is one: the disk of the install can be a small one).
+	Dir            string `json:"dir,omitempty"`
+	FreeBytes      int64  `json:"free_bytes"`
+	TotalBytes     int64  `json:"total_bytes"`
+	WarnBelowBytes int64  `json:"warn_below_bytes"`
 	// Low is true when less than WarnBelowBytes is free (never when the warning is disabled).
 	Low bool `json:"low"`
 }
@@ -277,6 +280,7 @@ func disk(dir string) (diskReport, bool) {
 		return diskReport{}, false
 	}
 	r := diskReport{
+		Dir:            dir,
 		FreeBytes:      int64(free),
 		TotalBytes:     int64(total),
 		WarnBelowBytes: minFreeBytes(),
@@ -293,13 +297,54 @@ func (h *Handler) resultsDisk() string {
 	return h.cfg.ProjectsDir
 }
 
-// lowDiskWarning is the message shown when the disk is low, or "".
-func lowDiskWarning(dir string) string {
+// Rough sizes in MB of what a scene of a run leaves on the disk while it is made (the picture, the voice, the mix of the scene, and for an animated one the clip
+// with its frames): on the high side, because the warning is for a run that may not fit.
+const (
+	mbPicture = 4
+	mbVoice   = 3
+	mbMix     = 25
+	mbClip    = 150
+	// mbUnknown is what a run is counted as when its project cannot be read or has no scenes (a song, say).
+	mbUnknown = 1024
+)
+
+// estimateRunBytes is about how much a run of this project writes, counted from its scenes: a picture, a voice and a mix for each, and the clip of the ones that
+// animate, then a fifth more for the video that joins them. Pictures-only projects count their variants.
+func estimateRunBytes(cfg *config.Config) int64 {
+	if cfg == nil || len(cfg.Scenes) == 0 {
+		return mbUnknown << 20
+	}
+	var mb int64
+	for _, sc := range cfg.Scenes {
+		if cfg.Output.Mode == config.ModeImages {
+			mb += int64(sc.EffectiveVariants()) * mbPicture
+			continue
+		}
+		mb += mbPicture + mbVoice + mbMix
+		if sc.Animate {
+			mb += mbClip
+		}
+	}
+	if cfg.Output.Mode != config.ModeImages {
+		mb += mb / 5
+	}
+	return mb << 20
+}
+
+// lowDiskWarning is the message shown when the disk is low, or "": below the floor whatever the run is, and above it only when what the run may write (need
+// bytes, 0 when not known) is more than half of what is free. With room to spare it says nothing.
+func lowDiskWarning(dir string, need int64) string {
 	d, ok := disk(dir)
-	if !ok || !d.Low {
+	if !ok || d.WarnBelowBytes == 0 {
 		return ""
 	}
-	return fmt.Sprintf("Only %.1f GB are free on the disk of the projects (the warning starts below %.0f GB): free some space (the storage of each project, in Projects) before a long run.", float64(d.FreeBytes)/1e9, float64(d.WarnBelowBytes)/1e9)
+	if d.Low {
+		return fmt.Sprintf("Only %.1f GB are free on the disk of the projects (%s; the warning starts below %.0f GB): free some space (the storage of each project, in Projects) before a long run.", float64(d.FreeBytes)/1e9, dir, float64(d.WarnBelowBytes)/1e9)
+	}
+	if need > 0 && d.FreeBytes < 2*need {
+		return fmt.Sprintf("This run may write about %.1f GB and %.1f GB are free on the disk of the projects (%s): it may not fit. Free some space (the storage of each project, in Projects) before it.", float64(need)/1e9, float64(d.FreeBytes)/1e9, dir)
+	}
+	return ""
 }
 
 // GET /api/storage: the size of every project and the free space of the disk that holds them.
@@ -342,12 +387,17 @@ func (h *Handler) handleStorage(w http.ResponseWriter, r *http.Request) {
 	}
 	if h.cfg.MediaDir != "" {
 		// Read on every request: a client that writes into the media directory sees what is left right now.
-		m := map[string]any{"dir": h.cfg.MediaDir, "projects": h.mediaProjects(filter)}
-		if d, ok := disk(h.cfg.MediaDir); ok {
+		m := map[string]any{"dir": h.cfg.MediaDir, "projects": h.mediaProjects(filter), "available": true}
+		err := media.Available(h.cfg.MediaDir)
+		if err != nil {
+			m["available"], m["reason"] = false, err.Error()
+		}
+		if d, ok := disk(h.cfg.MediaDir); ok && err == nil {
 			m["disk"] = d
 		} else {
 			m["disk"] = map[string]any{}
 		}
+		h.addFolderInfo(m, "media")
 		body["media"] = m
 	}
 	if m := h.modelsReport(); m != nil {
@@ -369,6 +419,22 @@ func (h *Handler) ModelsIssue() error {
 	return nil
 }
 
+// FoldersIssue is why no run may start: the media or the models directory is configured and not available. Nothing is written to the local disk in
+// their place.
+func (h *Handler) FoldersIssue() error {
+	if h.cfg.MediaDir != "" {
+		if err := media.Available(h.cfg.MediaDir); err != nil {
+			return fmt.Errorf("the media directory is not available, so nothing is written: %w", err)
+		}
+	}
+	if h.cfg.ModelsDir != "" {
+		if err := media.Available(h.cfg.ModelsDir); err != nil {
+			return fmt.Errorf("the models directory is not available, so nothing is run: %w", err)
+		}
+	}
+	return nil
+}
+
 // modelsReport is the models directory with the space of its disk, read now; nil without a models directory.
 func (h *Handler) modelsReport() map[string]any {
 	if h.cfg.ModelsDir == "" {
@@ -376,6 +442,7 @@ func (h *Handler) modelsReport() map[string]any {
 	}
 	st := media.CheckModels(".", h.cfg.ModelsDir)
 	m := map[string]any{"dir": h.cfg.ModelsDir, "available": st.Available, "linked": st.Linked}
+	h.addFolderInfo(m, "models")
 	if st.Reason != "" {
 		m["reason"] = st.Reason
 	}
@@ -438,4 +505,17 @@ func (h *Handler) versionDigests(id string) map[string]bool {
 func fileDigest(path string) string {
 	d, _ := fileSHA(path)
 	return d
+}
+
+// SetFolderInfo gives the reports of the media and models directories where each comes from and whether it is fixed from outside (spec folder-choice).
+func (h *Handler) SetFolderInfo(info func(role string) (source string, locked bool)) {
+	h.folderInfo = info
+}
+
+func (h *Handler) addFolderInfo(m map[string]any, role string) {
+	if h.folderInfo == nil {
+		return
+	}
+	src, locked := h.folderInfo(role)
+	m["source"], m["locked"] = src, locked
 }

@@ -266,19 +266,28 @@ func TestBuildWithTheSpeechByTheModelNeedsLTX(t *testing.T) {
 
 func TestSpeechPromptNamesTheSpeaker(t *testing.T) {
 	tr := Treatment{Genders: map[string]string{"Marta": GenderFemale, "Julián": GenderMale}}
-	got := SpeechPrompt(tr, Line{Who: "Julián", Text: `Dijo "no".`}, "He shakes the rain from his sweater.")
+	got := SpeechPrompt(tr, Line{Who: "Julián", Text: `Dijo "no".`}, "es", "He shakes the rain from his sweater.")
 	if got != `He shakes the rain from his sweater. The man Julián says clearly in Spanish, with feeling: "Dijo 'no'." `+SteadyActing {
 		t.Errorf("%q", got)
 	}
-	if got := SpeechPrompt(tr, Line{Who: "Marta", Text: "Hola"}, ""); got != `The woman Marta says clearly in Spanish, with feeling: "Hola" `+SteadyActing {
+	if got := SpeechPrompt(tr, Line{Who: "Marta", Text: "Hola"}, "es_ES", ""); got != `The woman Marta says clearly in Spanish, with feeling: "Hola" `+SteadyActing {
 		t.Errorf("%q", got)
+	}
+}
+
+// The line is asked for in the language of the story, and one with no name here is left to the model.
+func TestSpeechPromptSaysTheStorysLanguage(t *testing.T) {
+	for code, want := range map[string]string{"en_US": " says clearly in English, with feeling: ", "fr": " says clearly in French, with feeling: ", "eu": " says clearly, with feeling: "} {
+		if got := SpeechPrompt(Treatment{}, Line{Who: "Marta", Text: "Hi"}, code, ""); !strings.Contains(got, want) {
+			t.Errorf("%s: %q", code, got)
+		}
 	}
 }
 
 func TestAClipOfTheModelNeverPassesWhatTheCardStarts(t *testing.T) {
 	cfg := ltxConfig(t)
 	long := strings.Repeat("Cuarenta años parado, abuelo. ¿Por qué me dijiste que no lo tocara nunca? ", 2) // 26 words
-	clips, err := modelSpeechScenes(cfg.Defaults.Animate, config.Scene{ID: "b01", Prompt: "p"}, Shot{Lines: []Line{{"Marta", long}}}, Treatment{}, "")
+	clips, err := modelSpeechScenes(cfg.Defaults.Animate, config.Scene{ID: "b01", Prompt: "p"}, Shot{Lines: []Line{{"Marta", long}}}, Treatment{}, "es", "")
 	if err != nil {
 		t.Fatal(err)
 	}

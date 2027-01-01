@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/platform/runner"
 )
 
@@ -138,16 +139,19 @@ func PickGPU(spec Spec, gpus []GPUInfo, want string) (GPUInfo, error) {
 		return *best, nil
 	}
 	var each []string
+	most := 0
 	for _, g := range gpus {
 		if want != "" && strconv.Itoa(g.Index) != want {
 			continue
 		}
 		each = append(each, fmt.Sprintf("GPU %d (%s) has %.1f GB free", g.Index, g.Name, float64(g.FreeMB)/1024))
+		most = max(most, int(g.FreeMB))
 	}
 	if len(each) == 0 {
 		each = []string{"the GPU asked for is not there"}
 	}
-	return GPUInfo{}, fmt.Errorf("%w for %s: it needs about %.1f GB and %s", ErrNoRoom, spec.Name, float64(spec.MinFreeMB)/1024, strings.Join(each, ", "))
+	return GPUInfo{}, reason.NoMemory(int64(spec.MinFreeMB), int64(most),
+		fmt.Errorf("%w for %s: it needs about %.1f GB and %s", ErrNoRoom, spec.Name, float64(spec.MinFreeMB)/1024, strings.Join(each, ", ")))
 }
 
 // Running returns the port the service listens on (127.0.0.1) when it is running.
@@ -179,7 +183,7 @@ func (l Local) Start(ctx context.Context, gpu GPUInfo, port int) error {
 		return l.dockerStart(ctx, gpu)
 	}
 	if !l.UsesServices() {
-		return fmt.Errorf("the %s service is not installed: run %s", l.Spec.Name, l.Spec.BuildCommand())
+		return reason.Missing(l.Spec.Name, "service", l.Spec.BuildCommand(), fmt.Errorf("the %s service is not installed: run %s", l.Spec.Name, l.Spec.BuildCommand()))
 	}
 	_ = l.Stop(ctx)
 	return l.Services.start(ctx, l, gpu, port)

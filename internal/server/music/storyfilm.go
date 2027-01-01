@@ -491,7 +491,7 @@ func (h *Handler) handleStoryProject(w http.ResponseWriter, r *http.Request) {
 	}
 	filled, err := h.gen.FillEngineWith(cfg, c.id, req.ImageModel)
 	if err != nil {
-		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
+		api.WriteCoded(w, http.StatusUnprocessableEntity, api.CodeValidation, err)
 		return
 	}
 	retouch, err := h.retouchFor(req.RetouchEngine)
@@ -563,7 +563,7 @@ func (h *Handler) handleStoryProject(w http.ResponseWriter, r *http.Request) {
 	}
 	engine := ""
 	if a := cfg.Defaults.Animate; a != nil {
-		engine = a.Engine
+		engine = a.EngineName()
 	}
 	res := storyProjectResponse{AnimationEngine: engine, ID: c.id, Scenes: len(film.Config.Scenes), YAML: string(raw), Shots: film.Shots, Warnings: append(filled, film.Warnings...),
 		Subtitles: film.Subtitles != "", Score: scoreName, ScoreLeftOut: left, DryRun: req.DryRun}

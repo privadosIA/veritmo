@@ -128,7 +128,7 @@ func TestTheSummaryOfAMachineWithoutAGPU(t *testing.T) {
 func TestTheSummaryOfTheBestMachineLeavesNothingOut(t *testing.T) {
 	// a 24 GB card: pictures, retouch, video and music fit; 3D needs a .NET service on CUDA, which fits too
 	tr := tierOf(t, nv(24), "auto")
-	if tr.Cannot.EN != "Nothing is left out." || tr.Cannot.ES != "No se queda nada fuera." {
+	if !strings.HasPrefix(tr.Cannot.EN, "No area is left out") || !strings.HasPrefix(tr.Cannot.ES, "Ninguna de las áreas se queda fuera") {
 		t.Errorf("%+v", tr.Cannot)
 	}
 }

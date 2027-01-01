@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"veritmo/internal/platform/agegate/gatetest"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
 )
@@ -57,7 +58,7 @@ func TestRunVariant_AMemoryFailureIsRetriedSmallerAndSaysTheSizeUsed(t *testing.
 	fr := runner.NewFakeRunner()
 	fr.Script(runner.ScriptedResult{Err: fmt.Errorf("%s", oomError)}, runner.ScriptedResult{})
 	scene, defaults := sceneAndDefaults()
-	res, err := RunVariant(context.Background(), fr, scene, defaults, 0, 7, "out.png", nil)
+	res, err := RunVariant(context.Background(), fr, scene, defaults, 0, 7, "out.png", nil, gatetest.Everything())
 	if err != nil {
 		t.Fatalf("a retry should have worked: %v", err)
 	}
@@ -81,7 +82,7 @@ func TestRunVariant_ItGivesUpAfterTwoRetriesAndNeverRetriesOtherFailures(t *test
 	fr := runner.NewFakeRunner()
 	fr.Script(runner.ScriptedResult{Err: fmt.Errorf("%s", oomError)}, runner.ScriptedResult{Err: fmt.Errorf("%s", oomError)}, runner.ScriptedResult{Err: fmt.Errorf("%s", oomError)})
 	scene, defaults := sceneAndDefaults()
-	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 7, "out.png", nil); err == nil || !IsOutOfMemory(err) {
+	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 7, "out.png", nil, gatetest.Everything()); err == nil || !IsOutOfMemory(err) {
 		t.Fatalf("after %d retries the failure must come out: %v", MaxMemoryRetries, err)
 	}
 	if n := len(fr.Calls()); n != 1+MaxMemoryRetries {
@@ -89,7 +90,7 @@ func TestRunVariant_ItGivesUpAfterTwoRetriesAndNeverRetriesOtherFailures(t *test
 	}
 	other := runner.NewFakeRunner()
 	other.Script(runner.ScriptedResult{Err: fmt.Errorf("exit status 1 (stderr: unknown model format)")})
-	if _, err := RunVariant(context.Background(), other, scene, defaults, 0, 7, "out.png", nil); err == nil || len(other.Calls()) != 1 {
+	if _, err := RunVariant(context.Background(), other, scene, defaults, 0, 7, "out.png", nil, gatetest.Everything()); err == nil || len(other.Calls()) != 1 {
 		t.Errorf("another failure must not be retried: %v, %d calls", err, len(other.Calls()))
 	}
 }
@@ -99,7 +100,7 @@ func TestRunVariant_APictureFromAnImageKeepsItsSizeAndFailsAtOnce(t *testing.T) 
 	fr.Script(runner.ScriptedResult{Err: fmt.Errorf("%s", oomError)})
 	scene, defaults := sceneAndDefaults()
 	scene.InitImage = "me.png"
-	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 7, "out.png", nil); err == nil || len(fr.Calls()) != 1 {
+	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 7, "out.png", nil, gatetest.Everything()); err == nil || len(fr.Calls()) != 1 {
 		t.Errorf("an img2img picture was fitted to its size: %v, %d calls", err, len(fr.Calls()))
 	}
 }

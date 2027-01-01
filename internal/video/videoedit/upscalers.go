@@ -12,6 +12,7 @@ import (
 	"veritmo/internal/platform/bin"
 	"veritmo/internal/platform/disk"
 	"veritmo/internal/platform/fsutil"
+	"veritmo/internal/platform/runner"
 )
 
 // The two networks the better engines of `scale` and `interpolate` run, as programs of their own (ncnn on Vulkan: any
@@ -132,7 +133,7 @@ func vulkanDevice(ctx context.Context, gpu string) string {
 	if gpu == "" || strings.Contains(gpu, ",") {
 		return ""
 	}
-	smi, err := exec.CommandContext(ctx, "nvidia-smi", "--query-gpu=index,name", "--format=csv,noheader").Output()
+	smi, err := runner.NvidiaSMI(ctx, "--query-gpu=index,name", "--format=csv,noheader")
 	if err != nil {
 		return gpu
 	}

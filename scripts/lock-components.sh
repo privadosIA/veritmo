@@ -2,7 +2,7 @@
 # scripts/lock-components.sh
 #
 # Records which components release this version of Veritmo was tested with: one line in components.lock, the tag and the SHA-256 of
-# that release's components.json (docs/RELEASING.md). The installer of a later change reads it, downloads the components.json of that tag
+# that release's components.json. The installer of a later change reads it, downloads the components.json of that tag
 # and refuses it if its hash is not the one written here.
 #
 #   bash scripts/lock-components.sh components-2026.12.1            # fetches components.json from the public release
@@ -30,7 +30,7 @@ grep -q "\"release\": \"${TAG}\"" "$FILE" || { echo "lock-components: $FILE is n
 if command -v sha256sum >/dev/null 2>&1; then SUM="$(sha256sum "$FILE" | cut -d' ' -f1)"; else SUM="$(shasum -a 256 "$FILE" | cut -d' ' -f1)"; fi
 {
     echo "# The components release this version of Veritmo was tested with: its tag and the SHA-256 of its components.json."
-    echo "# Written by scripts/lock-components.sh (docs/RELEASING.md); read by the installer."
+    echo "# Written by scripts/lock-components.sh; read by the installer."
     echo "${TAG} ${SUM}"
 } > "$ROOT/components.lock"
 echo "lock-components: components.lock -> ${TAG} ${SUM}"

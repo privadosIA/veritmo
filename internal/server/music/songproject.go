@@ -21,6 +21,7 @@ import (
 	"veritmo/internal/music/director"
 	"veritmo/internal/music/videoclip"
 	"veritmo/internal/platform/probe"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/project/config"
 	"veritmo/internal/server/api"
 	"veritmo/internal/server/generation"
@@ -119,7 +120,7 @@ func (h *Handler) handleSongProject(w http.ResponseWriter, r *http.Request) {
 	// what the base leaves empty of its engine and its output is completed with what is installed; what it says stays
 	filled, err := h.gen.FillEngineWith(base, firstOf(req.ID, base.Project, "videoclip"), req.ImageModel)
 	if err != nil {
-		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
+		api.WriteCoded(w, http.StatusUnprocessableEntity, api.CodeValidation, err)
 		return
 	}
 	variant, _ := strconv.Atoi(r.PathValue("variant"))
@@ -154,7 +155,7 @@ func (h *Handler) handleSongProject(w http.ResponseWriter, r *http.Request) {
 		if _, done := seconds[p.Clip]; !done {
 			d, err := probe.Duration(r.Context(), h.host.Runner(), path)
 			if err != nil {
-				api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, fmt.Sprintf("piece %d: the clip %q cannot be read: %v", n, p.Clip, err))
+				api.WriteCoded(w, http.StatusUnprocessableEntity, api.CodeValidation, reason.Unreadable(p.Clip, fmt.Errorf("piece %d: the clip %q cannot be read: %v", n, p.Clip, err)))
 				return
 			}
 			seconds[p.Clip] = d.Seconds()
@@ -173,7 +174,7 @@ func (h *Handler) handleSongProject(w http.ResponseWriter, r *http.Request) {
 	}
 	castFiles, retouch, castPics, status, err := h.castForProject(req.Continuity, req.RetouchEngine, s, dir)
 	if err != nil {
-		api.WriteError(w, status, api.CodeValidation, err.Error())
+		api.WriteCoded(w, status, api.CodeValidation, err)
 		return
 	}
 	songName := "song" + filepath.Ext(entry.File)
@@ -315,7 +316,7 @@ func (h *Handler) castForProject(continuity, engine string, s directedSong, dir 
 	for _, m := range dir.Treatment.Cast {
 		data, err := os.ReadFile(filepath.Join(s.dir, director.CastDir, filepath.Base(m.Reference)))
 		if err != nil {
-			return nil, nil, nil, http.StatusUnprocessableEntity, fmt.Errorf("the reference picture of %s cannot be read: generate or upload it again", m.Name)
+			return nil, nil, nil, http.StatusUnprocessableEntity, reason.Unreadable(filepath.Base(m.Reference), fmt.Errorf("the reference picture of %s cannot be read: generate or upload it again", m.Name))
 		}
 		name := "cast-" + director.Slug(m.Name) + filepath.Ext(m.Reference)
 		files[m.Name], pics[name] = name, data

@@ -13,8 +13,8 @@ import (
 var (
 	// ErrUnknownProvider means the provider id does not exist.
 	ErrUnknownProvider = errors.New("unknown provider")
-	// ErrProviderBlocked means the public edition does not use that provider's address.
-	ErrProviderBlocked = errors.New("this edition does not use that provider")
+	// ErrProviderBlocked means the program does not use that provider's address.
+	ErrProviderBlocked = errors.New("Veritmo does not use that provider")
 	// ErrNoModel means the provider has no model for what the task needs.
 	ErrNoModel = errors.New("the provider has no model for this task")
 	// ErrConsentRequired means sending this task's data to a remote provider was not acknowledged.
@@ -108,7 +108,7 @@ func For(task, override string) (Resolved, error) {
 		return Resolved{}, fmt.Errorf("%w: %q", ErrUnknownProvider, id)
 	}
 	if !edition.ProviderHostAllowed(p.BaseURL) {
-		// A provider saved by another edition: it is not used, as if nothing answered there.
+		// A provider saved with an address that is not on the list: it is not used, as if nothing answered there.
 		return Resolved{}, fmt.Errorf("%w: %q", ErrProviderBlocked, p.Name)
 	}
 	r := Resolved{ID: p.ID, Name: p.Name, Type: p.Type, Remote: settings.Remote(p.BaseURL), Host: p.BaseURL, Model: settings.ModelFor(p, task)}

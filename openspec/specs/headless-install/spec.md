@@ -1,7 +1,7 @@
 # headless-install Specification
 
 ## Purpose
-TBD - created by archiving change add-proxmox-lxc. Update Purpose after archive.
+Installing and running Veritmo on a machine with no screen. It covers `veritmo setup --unattended`, including a models folder shared between installs, running the server as a systemd service, and the `/setup/` page for managing an install from another computer.
 
 ## Requirements
 
@@ -11,7 +11,7 @@ TBD - created by archiving change add-proxmox-lxc. Update Purpose after archive.
 
 #### Scenario: Server without a screen
 - **WHEN** `veritmo setup --unattended --dir /opt/veritmo` runs over SSH on a Linux machine with an NVIDIA card
-- **THEN** the essential package is installed and the output ends with the tier and the list of what was installed
+- **THEN** the essential package is installed and the output closes with the tier, the list of what was installed and how to start it
 
 #### Scenario: Licence not accepted
 - **WHEN** `--features` includes Stable Fast 3D without `--accept-licence stability-community`
@@ -51,8 +51,16 @@ TBD - created by archiving change add-proxmox-lxc. Update Purpose after archive.
 
 #### Scenario: Managing an unattended install remotely
 - **WHEN** the owner opens `http://<host>:4666/setup/` from another computer with the access token
-- **THEN** the manage screen shows the tier, what is installed and lets them add or remove features
+- **THEN** the manage screen shows the tier, what is installed and lets them add features or remove what is installed
 
 #### Scenario: Without the token
 - **WHEN** the same address is opened from another computer without the token
 - **THEN** it is refused
+
+### Requirement: The unattended install can choose the folder of the projects
+
+`veritmo setup --unattended` SHALL take `--media-dir DIR` (and `--share-models DIR` for the models, as it does) with the same checks as the page, SHALL measure the room on each disk, SHALL stop before downloading anything when a folder is refused, naming it and the reason, and SHALL write the choice file.
+
+#### Scenario: Refused folder
+- **WHEN** `--media-dir` names a folder inside the models folder
+- **THEN** nothing is downloaded and the message names both folders

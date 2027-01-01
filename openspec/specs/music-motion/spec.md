@@ -1002,3 +1002,14 @@ When a track item has no `scrim` of its own, the render, `GET .../frame` and `PO
 #### Scenario: The three agree
 - **WHEN** an item needs a local scrim
 - **THEN** the preview lists it, the `video_track` of the project written for the render carries it, and a pixel of the frame in the rows of the band is the clip mixed with the design's colour by it
+
+### Requirement: A line written by hand comes in word by word
+A script line with its own `text`, `start` and `end` SHALL come in word by word, its words sharing the time of the line by their length. Its `keyword` SHALL take the accent while the text says it; when it does not, no word SHALL, and the script SHALL NOT be refused for it.
+
+#### Scenario: a rewritten line
+- **WHEN** the text of a line is rewritten and keeps its keyword
+- **THEN** its words come in one by one and only the keyword has the accent
+
+#### Scenario: the keyword left the line
+- **WHEN** the text no longer says the keyword
+- **THEN** the script is saved and the line is drawn with no accent

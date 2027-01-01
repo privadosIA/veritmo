@@ -43,6 +43,9 @@ type Verdict struct {
 	// Both are for the code that plans an install, and are not part of the JSON the CLI and the API have always given.
 	Backend  string `json:"-"`
 	Fallback Text   `json:"-"`
+	// AdvisedRAM says the verdict is "tight" only because the RAM is less than the model advises (SoftenAdvisedRAM): it runs, maybe, and it is for the person to
+	// choose it, so a planner does not start with it chosen.
+	AdvisedRAM bool `json:"-"`
 }
 
 // NeedsLowMode says the row (by id) does not fit the card as it is but does in the low-VRAM mode on this machine: the planner then runs its engine in that mode.
@@ -111,6 +114,45 @@ func EvaluateFor(t Table, m machine.Machine, c Choice) []Verdict {
 		out = append(out, Verdict{ID: r.ID, Area: r.Area, Title: r.Title, Verdict: e.verdict, Reason: e.why, Backend: e.backend, Fallback: e.fallback})
 	}
 	return out
+}
+
+// SoftenAdvisedRAM says "tight" instead of "no" for a row that is a no only because of the RAM its table row asks for, when the model of the row advises that RAM
+// and does not measure it (catalog `min_ram_advised`): the same account the status of a model makes (capability.Assess), so the install page and the panel say one
+// thing. Whatever the row says with that RAM (a card that is too small, for example) stays; a verdict that is not a no, or a no for something else, comes back as it was.
+func SoftenAdvisedRAM(t Table, m machine.Machine, c Choice, v Verdict) Verdict {
+	if v.Verdict != No || m.RAMMB <= 0 {
+		return v
+	}
+	var r *Row
+	for i := range t {
+		if t[i].ID == v.ID {
+			r = &t[i]
+		}
+	}
+	if r == nil || r.RAMMB <= m.RAMMB {
+		return v
+	}
+	if c.Prefer == CPU {
+		c = Choice{}
+	}
+	if c.GPU != nil && c.Prefer == c.GPU.Backend {
+		c.Prefer = ""
+	}
+	more := m
+	more.RAMMB = r.RAMMB
+	again := evaluateRowFor(*r, more, c)
+	if again.verdict == No {
+		return v
+	}
+	v.Backend, v.Fallback, v.AdvisedRAM = again.backend, again.fallback, true
+	v.Verdict = again.verdict
+	if again.verdict == Yes {
+		v.Verdict = Tight
+	}
+	v.Reason = Text{
+		ES: fmt.Sprintf("puede que no vaya: se recomiendan %s de RAM (no es un mínimo medido) y la máquina tiene %s", gb(r.RAMMB), gb(m.RAMMB)),
+		EN: fmt.Sprintf("it may not run: %s of RAM are recommended (not a measured minimum) and the machine has %s", gb(r.RAMMB), gb(m.RAMMB))}
+	return v
 }
 
 // rowEval is what the evaluation of one row finds.
@@ -287,4 +329,14 @@ func cpuVerdict(r Row, prefix Text) (string, Text) {
 // gb writes a figure in MB as GB with one decimal, without a trailing ".0".
 func gb(mb int) string {
 	return strings.TrimSuffix(strconv.FormatFloat(float64(mb)/1024, 'f', 1, 64), ".0") + " GB"
+}
+
+// RowByID is the row of the table with that id, or nil.
+func RowByID(t Table, id string) *Row {
+	for i := range t {
+		if t[i].ID == id {
+			return &t[i]
+		}
+	}
+	return nil
 }

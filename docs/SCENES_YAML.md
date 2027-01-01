@@ -46,7 +46,7 @@ scenes:
     seed: 42                      # omit this field entirely for a random seed each run
     variants: 1                   # images mode: render N images (seed, seed+1, …); ignored in video mode
     tts_text: Welcome to the city of tomorrow.
-    speed: 1.0                    # 1.0 = Piper's natural pace; >1.0 speaks faster
+    speed: 1.0                    # 1.0 = Piper's natural pace (and the default when it is left out); >1.0 speaks faster
     # voice: voices/other.onnx    # optional: narrate this scene with another voice (default: defaults.voice)
     # speaker: 1                  # optional: which speaker of a voice that holds several (es_ES-sharvard: 0 man, 1 woman)
     motion:                       # optional camera movement (video mode only)

@@ -1,13 +1,13 @@
 # monitoring-settings Specification
 
 ## Purpose
-TBD - created by archiving change add-monitoring-settings. Update Purpose after archive.
+Keeping the address and credentials of Grafana, Prometheus, Loki and Redis in Settings. It covers saving them without ever returning the key, testing each connection, and the Monitoring card; the server does not depend on any of them.
 
 ## Requirements
 
 ### Requirement: The addresses of the monitoring tools are kept in Settings
 
-The server SHALL keep, for each of `grafana`, `prometheus`, `loki` and `redis`, an address, a user and a key. `GET /api/settings/monitoring` SHALL list the four, in that order, with the address and the user and `secret_set`, and SHALL never return a key. `PUT /api/settings/monitoring/{tool}` SHALL validate and save: the address is `host[:port]` or an http(s) URL (Redis: `host[:port]` only) with no user, query or fragment, the usual port of the tool is filled in (3000, 9090, 3100, 6379), and anything else is `400`; an empty address removes the tool and its key; a key left out keeps the saved one only when the address and the user are the same. Another `tool` is `404`. The key SHALL be kept in the settings file with mode 0600.
+The server SHALL keep, for each of `grafana`, `prometheus`, `loki` and `redis`, an address, a user and a key. `GET /api/settings/monitoring` SHALL list the four, in that order, with the address and the user and `secret_set`, and SHALL never return a key. `PUT /api/settings/monitoring/{tool}` SHALL validate and save: the address is `host[:port]` or an http(s) URL (Redis: `host[:port]` only) with no user, query or fragment, the usual port of the tool is filled in (3000, 9090, 3100, 6379), and anything else is `400`; an empty address removes the tool and its key; a key left out or empty keeps the saved one only when the address and the user are the same. Another `tool` is `404`. The key SHALL be kept apart from the database, in the private keys file (`keys.json`, mode 0600), or in the settings file with mode 0600 when there is no database. While nothing is saved for a tool, `MONITORING_<TOOL>_ADDRESS`, `_USER` and `_SECRET` of the environment SHALL be used, and `GET` SHALL say where each row comes from (`source`).
 
 #### Scenario: The port
 

@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"veritmo/internal/platform/runner"
@@ -18,6 +19,9 @@ import (
 // carrierFiles makes one small file of each kind that carries a recipe.
 func carrierFiles(t *testing.T) map[string]string {
 	t.Helper()
+	if enc, _ := exec.Command("ffmpeg", "-hide_banner", "-encoders").Output(); !strings.Contains(string(enc), "libwebp") {
+		t.Skip("this ffmpeg has no libwebp encoder (the one of Homebrew has none): the .webp carrier cannot be made with it")
+	}
 	dir := t.TempDir()
 	out := map[string]string{}
 	ff := func(name string, args ...string) {

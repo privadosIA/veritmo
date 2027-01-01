@@ -20,7 +20,7 @@ bin/veritmo strip <archivo.png|archivo.mp4>...                # quita la receta 
 bin/veritmo export scenes.yaml -o dataset.json    # escribe un proyecto como dataset (o --format zip para un paquete; ver IMPORT.md)
 bin/veritmo serve --no-web                         # arranca el servidor sin el panel de control que viaja con la versión (lo que usa una instalación de solo servidor; --web-dir sigue sirviendo la carpeta que nombra)
 bin/veritmo serve --strict                          # arranca el servidor ocultando todo proyecto que no esté marcado adult: false (por defecto solo se ocultan los adult: true)
-bin/veritmo --version                               # la edición de esta compilación (private o public)
+bin/veritmo --version                               # la versión de esta compilación
 bin/veritmo describe photo.png                       # lee una imagen o un clip con un modelo de visión local e imprime su prompt; --split da uno por plano (ver ASSISTANT.md)
 bin/veritmo check scenes.yaml                     # revisa los clips animados de un proyecto ya ejecutado: personas deformadas, deriva de color, desenfoque
 bin/veritmo --project <id>                        # ejecuta un proyecto de la base de datos por su id (también con check y export); ver más abajo
@@ -79,6 +79,21 @@ bin/veritmo cache clean --all --unused --dry-run  # decir qué quitaría de todo
 
 `--unused` quita los artefactos de escenas que la definición actual del proyecto ya no tiene y conserva todo lo que aún usa (el manifiesto, el almacén por hash, las bandas sonoras). Sin `--project` ni `--all` no hace nada, y no se pueden dar los dos a la vez. Nunca toca `out/`, `sources/` ni la definición. `--dry-run` solo dice qué se quitaría. Como una ejecución en curso perdería sus ficheros, el comando se niega mientras haya un servidor de esta máquina en marcha salvo con `--force`: el servidor responde lo mismo con `POST /api/projects/{id}/cache/clean` y `POST /api/cache/clean` (ver [http-api.md](http-api.md)), que dejan en paz a cualquier proyecto con una ejecución. El tamaño de la caché de cada proyecto es `cache_bytes` en `GET /api/projects`. Flags: `--projects-dir`, `--db`.
 
+## Dónde se guardan los modelos y lo que generas
+
+`veritmo folders` muestra y cambia la carpeta de los modelos (`models`) y la de lo que Veritmo genera (`media`, los proyectos). Habla con el servidor si contesta y, si no, hace el mismo trabajo por su cuenta.
+
+```bash
+veritmo folders show                                  # lo que se usa, de dónde viene, espacio libre, la carpeta vieja del último cambio
+veritmo folders check models /mnt/nas/models --copy   # la mira sin cambiar nada: sitio (lo que falta por copiar), montaje, ficheros ajenos…
+veritmo folders set models /mnt/nas/models --copy     # primero copia lo que se usa (--use toma la carpeta tal cual)
+veritmo folders job                                   # progreso; resume | cancel | revert la siguen, la cortan o la deshacen
+veritmo folders restart                               # la aplica (el servicio se reinicia solo)
+veritmo folders delete-old models --confirm /ruta/vieja # acto aparte, un trabajo en segundo plano que la consola sigue (Ctrl-C lo corta; repite la orden para seguir)
+```
+
+El subcomando va antes que las banderas. Estado de salida: `0` hecho (o esperando el reinicio), `1` parado o fallido, `2` rechazado. El cambio nunca borra la carpeta vieja, no se escribe nada mientras corre ni hasta el reinicio, y una copia cortada sigue por donde iba. `VERITMO_FOLDERS_LOCK=1` (o `--lock-folders` en `serve`) fija las carpetas desde fuera. La parte HTTP está en [http-api.md](http-api.md).
+
 ## Rellenar los presets de prompts
 
 `veritmo prompts fetch [--source id] [--max n] [--seed n] [--media-dir DIR] [--db file] [--sources file] [--out file] [--dry-run]` descarga datasets públicos de prompts cuya licencia lee de sus fichas y los escribe en la base de datos del servidor (`--db` es el fichero SQLite cuando no hay otra base de datos guardada en Ajustes; tiene que estar migrada), de modo que un servidor en marcha los lista al instante; las descargas y el informe se quedan en `<prompts>/.cache` (o en un paquete con `--out`). Se describe en [PROMPT_PRESETS.md](PROMPT_PRESETS.md).
@@ -128,7 +143,7 @@ veritmo setup                        # la página que te dice tu nivel e instala
 veritmo setup --status|--cancel      # las instalaciones que se ejecutan ahora (--dir para una carpeta), y detenerlas desde la terminal (la página sigue abierta; su diálogo de cancelar sí termina el asistente)
 veritmo setup --unattended --server-only   # instala el servidor y sus motores sin el panel de control (necesita --unattended)
 veritmo setup --unattended          # instala sin la página (por SSH, en un contenedor): el paquete esencial, o --features essential|all|<ids>, --backend auto|cuda|vulkan|metal|cpu, --build, --accept-licence <id>, --share-models <carpeta> (los modelos viven en una carpeta fuera de la instalación, compartida con otras); salida 0 hecho, 1 se detuvo (vuelve a ejecutarlo y sigue), 2 no se puede hacer como se pidió
-veritmo service install|remove|status  # Linux, systemd: arranca el servidor de una instalación con la máquina (--dir, --addr, --token o --generate-token, --media-dir, --user, --no-start, --no-linger); como root es una unidad de la máquina, si no una de tu usuario. Fuera de loopback exige token
+veritmo service install|remove|status|token  # Linux, systemd: arranca el servidor de una instalación con la máquina (--dir, --addr, --token o --generate-token, --media-dir, --user, --no-start, --no-linger); como root es una unidad de la máquina, si no una de tu usuario. Fuera de loopback exige token `service token` dice dónde está la clave de acceso y la enseña solo en una terminal; `service token --new` hace otra, reinicia el servicio y la enseña una vez. `veritmo serve`, `veritmo setup` y el resto escriben la clave en una dirección solo en una terminal (nunca en el registro de un servicio ni en un archivo); `veritmo setup --show-key` lo fuerza.
 veritmo setup --dir <folder>          # en una carpeta que ya tiene una instalación abre la pantalla de gestión: abrir Veritmo, añadir funciones, quitar un elemento, desinstalar
 veritmo setup --uninstall --dir <folder>  # abre la página en la eliminación de esa instalación; no se quita nada hasta que lo confirmes (lo que ejecuta el botón Desinstalar de Windows)
 veritmo open --dir <folder>           # arranca el servidor de esa instalación si no está en marcha y lo abre en el navegador (lo que ejecuta el icono; --no-browser imprime la dirección)

@@ -31,21 +31,27 @@ type fakeEnv struct {
 	mach   machine.Machine
 	// dashboard says the release the fake program belongs to carries a dashboard
 	dashboard bool
+	// detected counts the readings of the machine; slow makes the manifest (what the plan waits for) take that long
+	detected atomic.Int32
+	slow     time.Duration
 }
 
 func (f *fakeEnv) deps(t *testing.T) Deps {
 	tb := table(t)
 	man := manifest(t, 50<<20)
 	return Deps{
-		Detect: func(context.Context) machine.Machine { return f.mach },
+		Detect: func(context.Context) machine.Machine { f.detected.Add(1); return f.mach },
 		FreeDisk: func(p string) (uint64, uint64, error) {
-			if v, ok := f.freeAt[p]; ok {
-				return v, v * 2, nil
+			for k, v := range f.freeAt { // the folder as the check names it: a temp folder on a Mac is also /private/var/...
+				if k == p || sameFile(k, p) {
+					return v, v * 2, nil
+				}
 			}
 			return f.free, f.free * 2, nil
 		},
 		Table: tb, Catalog: catalogModels(),
 		Manifest: func(context.Context) (components.Manifest, string, error) {
+			time.Sleep(f.slow)
 			if f.manErr != nil {
 				return components.Manifest{}, "", f.manErr
 			}
@@ -609,4 +615,47 @@ func TestTheChosenFolderOfModelsReachesTheInstall(t *testing.T) {
 	if got.ModelsDir != "" {
 		t.Errorf("a folder inside the install is not used: %q", got.ModelsDir)
 	}
+}
+
+func TestThePlanChoosesWhatFitsInTheSameAnswerAndTheMachineIsReadOnceForAClick(t *testing.T) {
+	f := &fakeEnv{mach: nvidia8GB}
+	s, h := newTestServer(t, f)
+	w := call(h, s, "POST", "/setup/api/plan", Choices{Mode: ModeNative, Dir: f.dir, Seed: true})
+	if w.Code != 200 {
+		t.Fatalf("%d %s", w.Code, w.Body)
+	}
+	var p Plan
+	decode(t, w, &p)
+	if len(p.Seeded) == 0 {
+		t.Fatal("the answer says what it chose")
+	}
+	chosen := 0
+	for _, ft := range p.Features {
+		if ft.Selected {
+			chosen++
+			if !ft.Essential {
+				t.Errorf("only the essentials are chosen at first: %s", ft.ID)
+			}
+		}
+	}
+	if chosen != len(p.Seeded) {
+		t.Errorf("the plan comes with what was chosen: %d selected, %d seeded", chosen, len(p.Seeded))
+	}
+	if got := f.detected.Load(); got != 1 {
+		t.Errorf("one click, one reading of the machine: %d", got)
+	}
+	if w.Header().Get("Server-Timing") == "" {
+		t.Error("the answer says how long each part took")
+	}
+	// asking for the machine again reads it again (the person may have installed a driver)
+	call(h, s, "GET", "/setup/api/machine", nil)
+	if got := f.detected.Load(); got != 2 {
+		t.Errorf("the machine screen always reads: %d", got)
+	}
+}
+
+func sameFile(a, b string) bool {
+	x, err1 := filepath.EvalSymlinks(a)
+	y, err2 := filepath.EvalSymlinks(b)
+	return err1 == nil && err2 == nil && x == y
 }

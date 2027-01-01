@@ -114,3 +114,23 @@ func TestTheVerseIsDrawnWhereTheLayoutSays(t *testing.T) {
 		}
 	}
 }
+
+// With Chrome: the line of the copy of a vertical film is where nothing of an app covers it, wherever the design puts it.
+func TestTheVerseOfAVerticalCopyKeepsToTheStrip(t *testing.T) {
+	browserOrSkip(t)
+	for _, l := range []*VerseLayout{nil, {Position: "top", Scale: 1.3}, {Position: "center"}, {Scale: 0.8}, {Scale: 1.3, Align: "left"}} {
+		sc := testScene()
+		sc.Width, sc.Height, sc.Strip = 1080, 1920, true
+		sc.Design.VerseLayout = l
+		sc.Lines = []Line{{Start: 0.2, End: 3, Keyword: -1, Words: spread("cuando la ciudad se queda sin luces yo vuelvo caminando a casa", 0.2, 3)}}
+		s, _ := openPage(t, sc)
+		var r struct{ T, B, L, R float64 }
+		evalAt(t, s, 2.9, `(function(){var T=1e9,B=0,L=1e9,R=0;document.querySelectorAll('#verse .w').forEach(function(w){var b=w.getBoundingClientRect();if(!b.width)return;T=Math.min(T,b.top);B=Math.max(B,b.bottom);L=Math.min(L,b.left);R=Math.max(R,b.right)});return {T:T,B:B,L:L,R:R}})()`, &r)
+		if r.L < 0.12*1080-1 || r.R > 0.88*1080+1 || r.T < 0.15*1920-1 || r.B > 0.8*1920+1 {
+			t.Errorf("%+v: the line is at %.0f-%.0f across and %.0f-%.0f down", l, r.L, r.R, r.T, r.B)
+		}
+		if (l == nil || l.Position == "") && r.T < 0.62*1920-1 {
+			t.Errorf("%+v: below, the line starts at %.0f, over the figure", l, r.T)
+		}
+	}
+}

@@ -101,6 +101,13 @@ func (h *Handler) ProjectAdult(id string) (adult *bool, exists bool) {
 	return row.Adult, true
 }
 
+// NamedAdult says whether a project labelled for adults has this id or declared name: what it made carries the name.
+func (h *Handler) NamedAdult(name string) bool {
+	var n int64
+	err := h.projects.db.DB.Model(&ProjectRow{}).Where("(id = ? OR name = ?) AND adult = ?", name, name, true).Count(&n).Error
+	return err != nil || n > 0 // a label that cannot be read hides
+}
+
 // keepStorage keeps a size just measured with the project, and what its cache takes.
 func (h *Handler) keepStorage(id string, parts []storagePart, total int64) {
 	_ = h.projects.SetStorage(id, total, cacheOf(parts))

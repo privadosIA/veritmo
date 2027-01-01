@@ -6,6 +6,7 @@ package generation
 import (
 	"fmt"
 
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/project/config"
 )
 
@@ -134,7 +135,7 @@ func (h *Handler) fillAnimateFiles(cfg *config.Config) ([]string, error) {
 		return notes, nil
 	}
 	if entry == nil || !entry.Installed {
-		return notes, fmt.Errorf("the animation engine %s has files the project does not name and it is not installed on this machine: install it, or name its files in defaults.animate", a.Engine)
+		return notes, reason.Missing(a.Engine, "model", "", fmt.Errorf("the animation engine %s has files the project does not name and it is not installed on this machine: install it, or name its files in defaults.animate", a.Engine))
 	}
 	for _, r := range roles {
 		if *r.field != "" {

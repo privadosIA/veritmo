@@ -2,8 +2,10 @@ package videoedit
 
 import (
 	"context"
+	"errors"
 	"os/exec"
 	"sync"
+	"time"
 )
 
 // Catalog is the code behind the tools and everything that code needs from the machine: the programs it runs, where
@@ -19,12 +21,16 @@ type Catalog struct {
 	RunProgram func(ctx context.Context, name string, args []string) ([]byte, error)
 	// FreeBytes is the room there is on the disk of a folder.
 	FreeBytes func(dir string) uint64
-	// RunSD runs stable-diffusion.cpp in a folder with extra environment.
-	RunSD func(ctx context.Context, dir string, env, args []string) ([]byte, error)
+	// RunSD runs a program of stable-diffusion.cpp in a folder with extra environment.
+	RunSD func(ctx context.Context, program, dir string, env, args []string) ([]byte, error)
 	// LookPath finds a program.
 	LookPath func(name string) (string, error)
-	// GPUMemoryMB is the memory of the biggest graphics card.
-	GPUMemoryMB func() (int, error)
+	// Cards are the graphics cards, with the memory free by now.
+	Cards func() ([]Card, error)
+	// Age checks the age before anybody is animated; nil animates nobody.
+	Age AgeGate
+	// Settle is how long a run waits for the memory of a card to be freed.
+	Settle time.Duration
 
 	mu        sync.RWMutex
 	impls     map[string]Impl
@@ -37,7 +43,7 @@ type Catalog struct {
 func NewBareCatalog() *Catalog {
 	return &Catalog{
 		Probe: ffprobe, ToolsDir: defaultToolsDir, RunProgram: runProgram, FreeBytes: freeBytes,
-		RunSD: runSD, LookPath: exec.LookPath, GPUMemoryMB: gpuMemoryMB,
+		RunSD: runSD, LookPath: exec.LookPath, Cards: nvidiaCards, Age: judgeGate{}, Settle: 30 * time.Second,
 		impls: map[string]Impl{},
 	}
 }
@@ -51,7 +57,7 @@ func NewCatalog() *Catalog {
 		c.Register(id, Impl{Run: run, Available: ffmpegAvailable})
 	}
 	c.Register(Extend, Impl{Run: c.runExtend, Available: c.extendAvailable})
-	c.Register(MotionControl, Impl{Run: c.runMotionControl, Available: c.motionAvailable})
+	c.Register(MotionControl, Impl{Run: c.runMotionControl, Why: c.motionUnavailable})
 	c.Register(RemoveBackground, Impl{Run: c.runRemoveBackground, Available: c.availableWithVisionAndFFmpeg})
 	c.Register(Depth, Impl{Run: c.runDepth, Available: c.availableWithVisionAndFFmpeg})
 	c.withRecipes()
@@ -88,14 +94,26 @@ func (c *Catalog) IDsWithCode() []string {
 	return out
 }
 
+// Unavailable is why a tool cannot run now, nil when it can. A tool that says its codes gives a *Refusal.
+func (c *Catalog) Unavailable(id string) error {
+	i, ok := c.ImplOf(id)
+	switch {
+	case !ok:
+		return errors.New("this build does not have the tool yet")
+	case i.Why != nil:
+		return i.Why()
+	case i.Available != nil:
+		if ok, why := i.Available(); !ok {
+			return errors.New(why)
+		}
+	}
+	return nil
+}
+
 // AvailabilityOf says whether a tool can run now, with the reason when it cannot.
 func (c *Catalog) AvailabilityOf(id string) (bool, string) {
-	i, ok := c.ImplOf(id)
-	if !ok {
-		return false, "this build does not have the tool yet"
-	}
-	if i.Available != nil {
-		return i.Available()
+	if err := c.Unavailable(id); err != nil {
+		return false, err.Error()
 	}
 	return true, ""
 }

@@ -83,7 +83,7 @@ func IDs() []string {
 }
 
 // Hosts returns the host of every preset's address, lowercase: the only hosts
-// the public edition accepts for a saved provider.
+// the program accepts for a saved provider.
 func Hosts() []string {
 	out := make([]string, 0, len(presets))
 	for _, p := range presets {

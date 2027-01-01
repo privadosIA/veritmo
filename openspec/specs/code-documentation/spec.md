@@ -1,7 +1,7 @@
 # code-documentation Specification
 
 ## Purpose
-Defines how the Go code is documented so that `go doc`, `pkgsite` and an editor show a reader what every package and exported name is for, in the form the Go tools expect, and defines the check that keeps every package and exported name documented in both editions.
+Defines how the Go code is documented so that `go doc`, `pkgsite` and an editor show a reader what every package and exported name is for, in the form the Go tools expect, and defines the check that keeps every package and exported name documented in every build.
 
 ## Requirements
 
@@ -41,9 +41,9 @@ Every exported top-level declaration (function, method, type, variable, constant
 - **WHEN** `func (e *NotAllowedError) Error() string` has no comment
 - **THEN** the test accepts it
 
-#### Scenario: both editions
-- **WHEN** the test runs with and without the `private` build tag
-- **THEN** it passes in both, so the twins of a tagged file are documented too
+#### Scenario: every build
+- **WHEN** the test runs with and without the build tags of the tree
+- **THEN** it passes in all of them, so the twins of a tagged file are documented too
 
 ### Requirement: Doc comments use the Go doc-comment syntax and the rules of content
 
@@ -75,19 +75,19 @@ A package whose public behaviour is easy to misuse (an input format, an ordering
 
 ### Requirement: The documentation can be read as a site and the rule is written down
 
-`docs/DEVELOPMENT.md` SHALL have a section *Documenting the code* that states the rules of this capability in plain words with one good and one bad example, names the test that checks them, and gives the two commands to read the documentation: `go doc <package or name>` for one name, and a local `pkgsite` server for the whole module (the module has no host in its name, so no public site indexes it). The section SHALL be in the public part of the document.
+`docs/DEVELOPMENT.md` SHALL have a section *Documenting the code* that states the rules of this capability in plain words with one good and one bad example, names the test that checks them, and gives the two commands to read the documentation: `go doc <package or name>` for one name, and a local `pkgsite` server for the whole module (the module has no host in its name, so no public site indexes it). The section SHALL be in the published text of the document.
 
 #### Scenario: the local site
 - **WHEN** the documented `pkgsite` command is run in the repository and the browser opens the address it prints
 - **THEN** every package under `cmd/` and `internal/` is listed with its package comment and the comments of its exported names
 
-#### Scenario: the section is public
-- **WHEN** the public branch is produced
+#### Scenario: the section is published
+- **WHEN** the published copy is made
 - **THEN** the section *Documenting the code* is in its `docs/DEVELOPMENT.md`
 
 ### Requirement: The CI reports the same as the test
 
-The lint configuration of the private CI SHALL enable the style checks for package comments and for the form of doc comments (missing package comment, comment not starting with the name of the function, type or variable), so that the CI names the same problems the test names.
+The lint configuration of the CI SHALL enable the style checks for package comments and for the form of doc comments (missing package comment, comment not starting with the name of the function, type or variable), so that the CI names the same problems the test names.
 
 #### Scenario: a malformed comment in CI
 - **WHEN** a file with a doc comment that does not start with the exported name is pushed

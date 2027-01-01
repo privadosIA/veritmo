@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 
+	"veritmo/internal/capability"
 	"veritmo/internal/platform/licence"
 )
 
@@ -42,6 +43,9 @@ type Entry struct {
 	NameEN        string `json:"name_en,omitempty"`
 	DescriptionEN string `json:"description_en,omitempty"`
 	PromptHintEN  string `json:"prompt_hint_en,omitempty"`
+	// Purpose says in one line what the engine of a music entry is for, to choose between engines: every entry of an engine says the same.
+	Purpose   string `json:"purpose,omitempty"`
+	PurposeEN string `json:"purpose_en,omitempty"`
 	// Commercial says whether the model's license allows commercial use: "yes", "conditions" (read the
 	// note), "no" or "unknown" (could not be confirmed). License names the license and CommercialNote
 	// (and its English twin) spells out the conditions; the note is omitted when there are none.
@@ -65,6 +69,12 @@ type Entry struct {
 	// MinRAMGB is the system RAM (GB) the bundle needs to run: sd copies the
 	// whole model into RAM as well as VRAM. Omitted when it is no constraint.
 	MinRAMGB int `json:"min_ram_gb,omitempty"`
+	// MinRAMAdvised says MinRAMGB is advice, not a measured minimum (the model was run with less, or the figure is "what is prudent"): the status of the model
+	// on a machine with less RAM is tight ("it may not run"), not "does not fit". The planner of Crear reads MinRAMGB as it always did.
+	MinRAMAdvised bool `json:"min_ram_advised,omitempty"`
+	// BaseModel is, for a LoRA or an adapter, the entry it is applied to: it carries that entry's requirements (video memory and RAM) when it declares none of its
+	// own (see ResolveBases).
+	BaseModel string `json:"base_model,omitempty"`
 	// LowVRAM is how the bundle runs on a smaller card: at that resolution it peaks at VRAMMB (measured).
 	LowVRAM *LowVRAM `json:"low_vram,omitempty"`
 	// RequiresToken names the service whose account key the files need
@@ -101,6 +111,26 @@ type Entry struct {
 	Quality   string  `json:"quality,omitempty"`
 	Files     []File  `json:"files"`
 	Installed bool    `json:"installed"`
+	// Incomplete says some of the files of the entry are on disk and it is not installed: one is missing, empty or of another size than the catalog gives
+	// (a copy cut half-way). MissingFiles are those files. Both are set by the server from the directory entries only (no file is read); omitted otherwise.
+	// Fit is what the model does on THIS machine (ready, tight or slow, does not fit, unknown) with the reasons in both languages: set by GET /api/assets/catalog.
+	Fit          *capability.Fit `json:"fit,omitempty"`
+	Incomplete   bool            `json:"incomplete,omitempty"`
+	MissingFiles []string        `json:"missing_files,omitempty"`
+}
+
+// WantedSize is the size the file of an entry must have, 0 when the catalog does not say: the one of the file, or the size of the entry when it is a single
+// file that is not converted after the download.
+func (e Entry) WantedSize(f File) int64 {
+	switch {
+	case f.Convert != "":
+		return 0
+	case f.Size > 0:
+		return f.Size
+	case len(e.Files) == 1:
+		return e.SizeBytes
+	}
+	return 0
 }
 
 // LowVRAM is a measured way to run a video bundle on a card with less memory than its preset needs.
@@ -147,7 +177,7 @@ func (e *Entry) FillLicence() {
 	if len(e.Files) > 0 {
 		page = ModelPage(e.Files[0].URL)
 	}
-	e.Licence = &licence.Terms{ID: e.LicenceID, Name: e.License, URL: page, Summary: summary, Commercial: e.Commercial}
+	e.Licence = &licence.Terms{ID: e.LicenceID, Name: e.License, URL: page, Summary: summary, SummaryES: strings.TrimSpace(e.CommercialNote), Commercial: e.Commercial}
 	if known, ok := licence.Known(e.LicenceID); ok { // a licence that limits where it applies or has a policy of its own: described with all of it
 		e.Licence = &known
 	}
@@ -168,4 +198,21 @@ func ModelPage(fileURL string) string {
 		}
 	}
 	return ""
+}
+
+// ResolveBases gives each entry that names a base model (a LoRA, an adapter) the requirements of that base when it has none of its own: a LoRA runs wherever
+// its model runs and needs what it needs. A base that is not in the list, or that has no requirements, changes nothing.
+func ResolveBases(entries []Entry) {
+	byID := make(map[string]Entry, len(entries))
+	for _, e := range entries {
+		byID[e.ID] = e
+	}
+	for i := range entries {
+		e := &entries[i]
+		base, ok := byID[e.BaseModel]
+		if !ok || e.VRAMMB > 0 || e.MinRAMGB > 0 {
+			continue
+		}
+		e.VRAMMB, e.MinRAMGB, e.MinRAMAdvised = base.VRAMMB, base.MinRAMGB, base.MinRAMAdvised
+	}
 }

@@ -8,12 +8,14 @@ import (
 	"veritmo/internal/music/hyperframes"
 	"veritmo/internal/music/motionref"
 	"veritmo/internal/music/musicmotion"
+	"veritmo/internal/music/musicmotion/gestures"
 	"veritmo/internal/platform/settings"
 	"veritmo/internal/platform/settingsdb"
 	"veritmo/internal/platform/store"
 	"veritmo/internal/prompts"
 	"veritmo/internal/server/music"
 	"veritmo/internal/server/workspace"
+	"veritmo/internal/video/agecheck"
 	"veritmo/internal/video/motionlib"
 )
 
@@ -28,10 +30,12 @@ func DataRegistry(projectsDir string, opts ...DataOption) *store.Registry {
 	r := store.NewRegistry()
 	workspace.RegisterStore(r)
 	settingsdb.RegisterStore(r)
+	agecheck.RegisterStore(r, projectsDir)
 	usage.RegisterStore(r)
 	workspace.RegisterProjectsImporter(r, projectsDir)
 	workspace.RegisterLibraryImporter(r, projectsDir)
 	musicmotion.RegisterStore(r, musicmotion.UserFolders(settings.Dir()))
+	gestures.RegisterStore(r)
 	motionref.RegisterStore(r, motionref.UserFolders(settings.Dir()))
 	music.RegisterStore(r, projectsDir)
 	prompts.RegisterStore(r, prompts.StoreDir(d.media, projectsDir))

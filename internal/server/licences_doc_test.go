@@ -14,7 +14,7 @@ func TestEveryCatalogEntryHasARowInTheLicencesPage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Only catalog.json: the private edition's own entries are not described in the public docs.
+	// Only catalog.json: it is the catalog these documents describe.
 	var public []catalogEntry
 	if err := json.Unmarshal(catalogJSON, &public); err != nil {
 		t.Fatal(err)

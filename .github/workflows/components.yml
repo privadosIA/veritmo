@@ -13,7 +13,7 @@ name: Components
 # Run by hand ("Run workflow") with dry_run on, it builds and checks everything and publishes nothing: that is how it is tried before a
 # tag. When the tag then lands on the same commit as a green full dry run, nothing is built again: the release job takes the archives of that run
 # (they live 7 days) and only writes components.json with the name of the tag, checks and publishes. With no such run, or with its archives gone, the tag builds
-# everything as before. The Windows jobs can also be tried on the owner's own runner, .gitea/workflows/components-windows.yml.
+# everything as before. The Windows jobs can also be tried on a self-hosted runner.
 #
 # The Linux programs are built on ubuntu-24.04 and need its glibc (2.39) or newer.
 
@@ -115,7 +115,7 @@ jobs:
 
   engines:
     needs: plan
-    # Runs only in the public repository on GitHub; in the Gitea of the house this file does nothing (the trial there is .gitea/workflows/components-*.yml).
+    # Runs only in the public repository on GitHub.
     if: github.repository == 'privadosIA/veritmo' && needs.plan.outputs.reuse == '' && needs.plan.outputs.engines != '{"include":[]}'
     name: ${{ matrix.id }} ${{ matrix.system }} ${{ matrix.variant }}
     runs-on: ${{ matrix.os }}
@@ -143,6 +143,9 @@ jobs:
             whisper-cli) echo "build=bash scripts/get-whisper.sh --build-only"  >> "$GITHUB_OUTPUT"
                          echo "script=scripts/get-whisper.sh"                   >> "$GITHUB_OUTPUT"
                          echo "cache=third_party/whisper.cpp/build"             >> "$GITHUB_OUTPUT" ;;
+            kimodo)      echo "build=bash scripts/build-kimodo.sh"          >> "$GITHUB_OUTPUT"
+                         echo "script=scripts/build-kimodo.sh"                  >> "$GITHUB_OUTPUT"
+                         echo "cache=third_party/kimodo.cpp/build"              >> "$GITHUB_OUTPUT" ;;
             demucs)      echo "build=bash scripts/get-demucs.sh --build-only"   >> "$GITHUB_OUTPUT"
                          echo "script=scripts/get-demucs.sh"                    >> "$GITHUB_OUTPUT"
                          echo "cache=third_party/demucs.cpp/build"              >> "$GITHUB_OUTPUT" ;;
@@ -178,10 +181,10 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      # dotnet/ is not exported to the public repository (scripts/sync-public.sh), so the ports are taken from their own repositories, each at
+      # A tree without dotnet/ (this repository carries none) takes the ports from their own repositories, each at
       # a commit of that repository's main branch, the one that carries the managed backend of its Directory.Build.props (the folder names are the ones
       # scripts/get-services.sh looks for). Stable Fast 3D is not among them:
-      # it is never built here. video-vision is not published either, until its repository is: it comes back to the manifest and to this job then.
+      # it is never built here.
       - name: Sources of the services
         shell: bash
         run: |
@@ -190,11 +193,12 @@ jobs:
             git clone --quiet "https://github.com/privadosIA/${repo}.git" "services-src/${dir}"
             git -C "services-src/${dir}" checkout --quiet "${sha}"
           done <<'REVISIONS'
-          heartmula       heartmula       f87eebc4c281c85cb82792d4055cf951100991a7
-          diffrhythm2     DiffRhythm2     ad6c81483c332b08fb4127f6835dea32af8f5d5b
-          lion-clap       lion-clap       9ceb1c8866537b543cfff4d9e47cab333484c0c8
+          heartmula       heartmula       eed1c487fa592ed3fa2932faadf296e8cc69a48e
+          diffrhythm2     DiffRhythm2     4598e307f7d44b10c4a43aa6fcf3c7b1e7634d09
+          lion-clap       lion-clap       b04d9bce9fe6a909b00770d5c231adc18acfb2ef
           musicgen-core   musicgen-core   c9379847549d4282dcebba862201d0771a78cbf1
-          triposr         triposr         058d06d9c7e880a6bc20eb282bfae03c9dad820e
+          video-vision    video-vision    2c52dddf35a0f2c8df7ab5653025142593fe1bf0
+          triposr         triposr         812891f67e45497a70ba232c892f4f43fb4bb1fb
           REVISIONS
 
       # self-contained and without libtorch: about 50 MB each as an archive (scripts/get-services.sh --publish-dir)
@@ -202,14 +206,14 @@ jobs:
         shell: bash
         env:
           VERITMO_SERVICES_SRC: services-src
-        run: bash scripts/get-services.sh --publish-dir services --only heartmula,diffrhythm2,lionclap,triposr
+        run: bash scripts/get-services.sh --publish-dir services --only heartmula,diffrhythm2,lionclap,videovision,triposr
 
       - name: Package
         shell: bash
         env:
           VERITMO_SERVICES_SRC: services-src
         run: |
-          for id in heartmula diffrhythm2 lionclap triposr; do
+          for id in heartmula diffrhythm2 lionclap videovision triposr; do
             bash scripts/package-component.sh "$id" --system "${{ matrix.system }}" --arch "${{ matrix.arch }}" --variant managed --out out
           done
 

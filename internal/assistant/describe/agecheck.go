@@ -23,12 +23,17 @@ import (
 // AgeModels are the models the project verified. What passed is the exact file of projectVerified, not whatever has its name.
 var AgeModels = []string{"gemma4:26b"}
 
-// projectVerified is the file of each model of AgeModels that passed, as its Ollama digest, and what it got right in the test.
+// projectVerified is the file of each model of AgeModels that passed, as its Ollama digest, and what it got right when it was last measured, with which server
+// and when: the same file can answer otherwise with another version.
 var projectVerified = map[string]struct {
 	digest    string
 	right, of int
+	with      string
+	at        time.Time
 }{
-	"gemma4:26b": {"5571076f3d70050487b26b341705799e0ab29b808164f90d20d4cf84f699d251", 75, 78},
+	// It passed on 2026-12-22 with Ollama 0.40.16 (75 of 78). With 0.40.25 the five misses are clear adults answered «minor», over the margin of the test (3),
+	// and no minor passed: the owner keeps the judge and the margin (2026-12-30).
+	"gemma4:26b": {"5571076f3d70050487b26b341705799e0ab29b808164f90d20d4cf84f699d251", 73, 78, "Ollama 0.40.25", time.Date(2026, time.December, 30, 0, 0, 0, 0, time.UTC)},
 }
 
 // verificationLasts is how long a test holds for a provider that does not say which file a model is.
@@ -48,7 +53,26 @@ func mayBeJudge(model string) error {
 	return edition.DenyModel(model)
 }
 
-// AgeModel is a model that can judge the age, or could once verified.
+// Reason is a sentence for the person in the two languages of the program.
+type Reason struct {
+	ES string `json:"es"`
+	EN string `json:"en"`
+}
+
+// never says why a model may never judge an age, in the two languages, and whether it may not. The rule is mayBeJudge and only that: no test could
+// change its answer for such a model.
+func never(model string) (Reason, bool) {
+	err := mayBeJudge(model)
+	switch {
+	case err == nil:
+		return Reason{}, false
+	case errors.Is(err, edition.ErrModelNotAllowed):
+		return Reason{ES: "Veritmo no usa este modelo.", EN: "Veritmo does not use this model."}, true
+	}
+	return Reason{ES: "Se le ha quitado el juicio: nunca comprueba una edad.", EN: "It had its judgement removed: it never checks an age."}, true
+}
+
+// AgeModel is a vision model and what it is to the age check.
 type AgeModel struct {
 	Provider     string `json:"provider"`
 	ProviderName string `json:"provider_name"`
@@ -62,9 +86,15 @@ type AgeModel struct {
 	// VerifiedBy is "project", "here" or empty (not verified: it cannot be chosen).
 	VerifiedBy string     `json:"verified_by,omitempty"`
 	VerifiedAt *time.Time `json:"verified_at,omitempty"`
-	Right      int        `json:"right,omitempty"`
-	Of         int        `json:"of,omitempty"`
-	Chosen     bool       `json:"chosen"`
+	// VerifiedWith is the server the project's figure was measured with ("Ollama 0.40.25"); empty for a test run here.
+	VerifiedWith string `json:"verified_with,omitempty"`
+	Right        int    `json:"right,omitempty"`
+	Of           int    `json:"of,omitempty"`
+	Chosen       bool   `json:"chosen"`
+	// Eligible is false for a model that may never judge an age, whatever a test would say of it, and IneligibleReason says why. It is a notice, for a
+	// screen to show it off and ask nothing about it: what protects is the refusal of mayBeJudge where a model is tested or chosen.
+	Eligible         bool    `json:"eligible"`
+	IneligibleReason *Reason `json:"ineligible_reason,omitempty"`
 
 	digest, address string
 }
@@ -78,7 +108,8 @@ func (m *AgeModel) verify(now time.Time) {
 		return
 	}
 	if p, ok := projectVerified[m.Model]; ok && m.digest == p.digest {
-		m.VerifiedBy, m.Right, m.Of = "project", p.right, p.of
+		at := p.at
+		m.VerifiedBy, m.VerifiedAt, m.VerifiedWith, m.Right, m.Of = "project", &at, p.with, p.right, p.of
 		return
 	}
 	for _, v := range settings.AgeVerifications() {
@@ -141,6 +172,10 @@ func (d *Describer) providerModels(ctx context.Context, p settings.Provider) ([]
 		}
 	}
 	for i := range out {
+		why, barred := never(out[i].Model)
+		if out[i].Eligible = !barred; barred {
+			out[i].IneligibleReason = &why
+		}
 		out[i].verify(time.Now())
 	}
 	return out, nil
@@ -315,27 +350,33 @@ func (d *Describer) pickJudge(ctx context.Context) (string, error) {
 	if d.judgeModel != "" {
 		return d.judgeModel, nil
 	}
-	var m AgeModel
-	if ref, chosen := settings.ChosenAgeModel(); chosen {
-		got, err := d.chosenJudge(ctx, ref)
-		if err != nil {
-			return "", &AgeCheckError{err}
-		}
-		m = got
-	} else {
-		usable, all, err := d.usableJudges(ctx)
-		if err != nil {
-			return "", &AgeCheckError{err}
-		}
-		if len(usable) == 0 {
-			return "", &AgeCheckError{d.noUsableJudge(all)}
-		}
-		m = usable[0]
+	m, err := d.judgeOf(ctx)
+	if err != nil {
+		return "", err
 	}
 	if err := d.useJudge(m.Provider, m.Model); err != nil {
 		return "", &AgeCheckError{err}
 	}
 	return m.Model, nil
+}
+
+// judgeOf is the verified model that would judge now: the one the person chose, else the best that can run.
+func (d *Describer) judgeOf(ctx context.Context) (AgeModel, error) {
+	if ref, chosen := settings.ChosenAgeModel(); chosen {
+		got, err := d.chosenJudge(ctx, ref)
+		if err != nil {
+			return AgeModel{}, &AgeCheckError{err}
+		}
+		return got, nil
+	}
+	usable, all, err := d.usableJudges(ctx)
+	if err != nil {
+		return AgeModel{}, &AgeCheckError{err}
+	}
+	if len(usable) == 0 {
+		return AgeModel{}, &AgeCheckError{d.noUsableJudge(all)}
+	}
+	return usable[0], nil
 }
 
 // useJudge makes a model of a provider the one the age is asked to.

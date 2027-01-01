@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -289,11 +290,15 @@ func TestInstallCancelAndTheStatesOfAPack(t *testing.T) {
 	}
 }
 
-type fakeHost struct{ adult bool }
+type fakeHost struct {
+	adult         bool
+	adultProjects []string
+}
 
 func (f fakeHost) ShowsAdult() bool                                  { return f.adult }
 func (f fakeHost) RefuseAdultConfig(http.ResponseWriter, *bool) bool { return false }
 func (f fakeHost) ProjectVisible(string) bool                        { return true }
+func (f fakeHost) AdultProject(name string) bool                     { return slices.Contains(f.adultProjects, name) }
 func (f fakeHost) PictureDefaults() (config.Defaults, error)         { return config.Defaults{}, nil }
 
 func TestCatalogFiltersByOriginAndSearchesPrompts(t *testing.T) {
@@ -372,5 +377,33 @@ func TestCatalogFiltersByOriginAndSearchesPrompts(t *testing.T) {
 		if rec := s.do(http.MethodGet, "/api/models3d/models?"+bad, nil); rec.Code != http.StatusBadRequest {
 			t.Errorf("%s: %d", bad, rec.Code)
 		}
+	}
+}
+
+// A project labelled for adults after its models were made hides them too: from the list, the detail, the picture and the file.
+func TestModelsOfAProjectLabelledAdultLaterAreHidden(t *testing.T) {
+	s := newServer(t, nil)
+	_, err := s.h.Library().AddGenerated(glb(`{"accessors":[{"count":30}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"indices":0}]}]}`),
+		assets3d.GenMeta{Name: "patin", Prompt: "a skate", Engine: "triposr", Licence: "MIT", Project: "objetos", Entry: "patin"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	get := func(path string) int { return s.do(http.MethodGet, path, nil).Code }
+	s.h.SetHost(fakeHost{})
+	if got := get("/api/models3d/models/generated/patin"); got != http.StatusOK {
+		t.Fatalf("before the label: %d", got)
+	}
+	s.h.SetHost(fakeHost{adultProjects: []string{"objetos"}})
+	for _, path := range []string{"/api/models3d/models/generated/patin", "/api/models3d/models/generated/patin/thumbnail", "/api/models3d/models/generated/patin/file"} {
+		if got := get(path); got != http.StatusNotFound {
+			t.Errorf("%s of a project now for adults: %d", path, got)
+		}
+	}
+	if rec := s.do(http.MethodGet, "/api/models3d/models?source=generated", nil); strings.Contains(rec.Body.String(), "patin") {
+		t.Errorf("listed: %s", rec.Body)
+	}
+	s.h.SetHost(fakeHost{adult: true, adultProjects: []string{"objetos"}})
+	if got := get("/api/models3d/models/generated/patin/file"); got != http.StatusOK {
+		t.Errorf("a server that shows content for adults: %d", got)
 	}
 }

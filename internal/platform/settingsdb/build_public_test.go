@@ -4,7 +4,7 @@ package settingsdb
 
 import "veritmo/internal/platform/settings"
 
-// What the public build has of its own to import and to round-trip: nothing.
+// What this build has of its own to import and to round-trip: nothing.
 const (
 	legacyExtra      = ""
 	buildSettingRows = 0

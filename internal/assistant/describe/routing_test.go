@@ -209,9 +209,9 @@ func TestRefusalOffersTheOtherProvidersAndNeverRetriesByItself(t *testing.T) {
 	}
 	_, err := d.Describe(context.Background(), file(t, "a.png"), Options{})
 	var re *RefusedError
-	if !privateEdition {
+	if !noDenyList {
 		if !errors.As(err, &re) || len(re.Choices) != 0 || strings.Contains(err.Error(), "another provider") {
-			t.Fatalf("the public edition suggests no other provider: %v", err)
+			t.Fatalf("no other provider must be suggested: %v", err)
 		}
 	} else {
 		if !errors.As(err, &re) || len(re.Choices) != 2 || re.Choices[0].Provider != "ollama" || re.Choices[0].Model != "gemma4:26b" {
@@ -236,9 +236,9 @@ func TestRefusalByOllamaListsItsOtherModelsAsChoicesOfTheSameProvider(t *testing
 	if !errors.As(err, &re) {
 		t.Fatalf("%v", err)
 	}
-	if !privateEdition {
+	if !noDenyList {
 		if len(re.Choices) != 0 {
-			t.Fatalf("the public edition suggests nothing: %+v", re)
+			t.Fatalf("nothing must be suggested: %+v", re)
 		}
 		return
 	}

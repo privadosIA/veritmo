@@ -7,6 +7,7 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -71,19 +72,48 @@ type motionModelView struct {
 	Default string `json:"default"`
 }
 
+// modelWait is how long the settings wait for an Ollama to say which models it has: one that is there answers at once, on this machine or on the
+// network, and saving an address that does not answer should not keep the person waiting.
+const modelWait = 2 * time.Second
+
+// modelAsks are the questions of one answer of the settings to the Ollama servers: one that does not answer in time is not waited for again.
+type modelAsks struct {
+	wait   time.Duration
+	silent map[string]bool
+}
+
+func (s *Server) modelAsks() *modelAsks {
+	wait := s.motionModelTimeout
+	if wait == 0 {
+		wait = modelWait
+	}
+	return &modelAsks{wait: wait, silent: map[string]bool{}}
+}
+
+// lookup runs ask with the time the server of res still has: none when it already let it run out.
+func (a *modelAsks) lookup(res llm.Resolved, ask func(context.Context)) {
+	host := ""
+	if res.Ollama != nil {
+		host = res.Ollama.Host
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), a.wait)
+	defer cancel()
+	if a.silent[host] {
+		cancel()
+	}
+	ask(ctx)
+	if errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		a.silent[host] = true
+	}
+}
+
 // currentMotionModel says the model that writes the pages and the one that would with none saved. Working out the second
-// asks the provider which models it has, for at most s.motionModelTimeout (4 s when it is zero).
-func (s *Server) currentMotionModel() motionModelView {
+// asks the provider which models it has.
+func (s *Server) currentMotionModel(asks *modelAsks) motionModelView {
 	def := assist.ModelFromEnv("", os.Getenv)
 	if res, err := llm.For(settings.TaskMotionGraphics, ""); err == nil {
 		// What would write the pages with none saved: a preferred installed model, the provider's, the assistant's.
-		timeout := s.motionModelTimeout
-		if timeout == 0 {
-			timeout = 4 * time.Second
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
-		defer cancel()
-		def = motion.DefaultModel(ctx, res)
+		asks.lookup(res, func(ctx context.Context) { def = motion.DefaultModel(ctx, res) })
 	}
 	return motionModelView{Saved: settings.MotionModel(), Default: def}
 }
@@ -99,17 +129,11 @@ type shotPromptModelView struct {
 }
 
 // currentShotPromptModel says the model that writes shot prompts and the one that would with none saved. Working out the second asks the provider which
-// models it has, for at most s.motionModelTimeout (4 s when it is zero).
-func (s *Server) currentShotPromptModel() shotPromptModelView {
+// models it has.
+func (s *Server) currentShotPromptModel(asks *modelAsks) shotPromptModelView {
 	v := shotPromptModelView{Saved: settings.ShotPromptModel(), Default: assist.ModelFromEnv("", os.Getenv)}
 	if res, err := llm.For(settings.TaskShotPrompt, ""); err == nil {
-		timeout := s.motionModelTimeout
-		if timeout == 0 {
-			timeout = 4 * time.Second
-		}
-		ctx, cancel := context.WithTimeout(context.Background(), timeout)
-		defer cancel()
-		v.Default, v.Preferred = assistant.DefaultShotPromptModel(ctx, res)
+		asks.lookup(res, func(ctx context.Context) { v.Default, v.Preferred = assistant.DefaultShotPromptModel(ctx, res) })
 	}
 	return v
 }
@@ -128,7 +152,8 @@ func (s *Server) handleSettingsGet(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) settingsBody() map[string]any {
-	return map[string]any{"ollama": currentOllamaSettings(), "remote": map[string]int{"max_calls": settings.MaxCalls()}, "browser": currentBrowserSettings(), "motion_model": s.currentMotionModel(), "shot_prompt_model": s.currentShotPromptModel(), "heartmula": music.CurrentHeartMulaSettings(), "diffrhythm2": music.CurrentDiffRhythm2Settings(), "music_motion": map[string]bool{"review_drafts": settings.ReviewDrafts()}, "model3d": map[string]string{"backend": settings.Model3DBackend(), "backend_source": settings.Model3DBackendSource()}, "metadata": map[string]string{"level": settings.MetadataLevel(), "source": settings.MetadataLevelSource()}, "age_check_model": chosenAgeModel(), "import_hosts": settings.SavedImportHosts(), "import_search": settings.ImportSearch()}
+	asks := s.modelAsks()
+	return map[string]any{"ollama": currentOllamaSettings(), "remote": map[string]int{"max_calls": settings.MaxCalls()}, "browser": currentBrowserSettings(), "motion_model": s.currentMotionModel(asks), "shot_prompt_model": s.currentShotPromptModel(asks), "heartmula": music.CurrentHeartMulaSettings(), "diffrhythm2": music.CurrentDiffRhythm2Settings(), "music_motion": map[string]bool{"review_drafts": settings.ReviewDrafts()}, "model3d": map[string]string{"backend": settings.Model3DBackend(), "backend_source": settings.Model3DBackendSource()}, "metadata": map[string]string{"level": settings.MetadataLevel(), "source": settings.MetadataLevelSource()}, "age_check_model": chosenAgeModel(), "import_hosts": settings.SavedImportHosts(), "import_hosts_builtin": settings.DefaultImportHosts, "import_search": settings.ImportSearch()}
 }
 
 // PUT /api/settings {"ollama_host"?: "192.168.1.50:11434", "browser"?: "/usr/bin/chromium"}
@@ -145,7 +170,7 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 		ShotPromptModel *string `json:"shot_prompt_model"`
 		// Metadata is how much of its recipe each picture and clip carries: full, dataset, basic or none ('' removes the setting: full).
 		Metadata *string `json:"metadata"`
-		// ImportHosts are the hosts, besides huggingface.co, civitai.com and github.com, that the models of an opened file may be downloaded from (replaces the list; [] removes it).
+		// ImportHosts are the hosts, besides the built-in ones (import_hosts_builtin), that the models of an opened file may be downloaded from (replaces the list; [] removes it).
 		ImportHosts *[]string `json:"import_hosts"`
 		// ImportSearch says whether POST /api/import/find may ask Hugging Face where a file that an import needs is (on by default).
 		ImportSearch *bool `json:"import_search"`
@@ -315,6 +340,10 @@ func (s *Server) handleSettingsPut(w http.ResponseWriter, r *http.Request) {
 			h = strings.ToLower(strings.TrimSpace(h))
 			if h == "" || strings.ContainsAny(h, "/:@ ") || !strings.Contains(h, ".") {
 				api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, fmt.Sprintf("import_hosts must be host names such as models.example.org, got %q", h))
+				return
+			}
+			if !settings.UsableImportHost(h) {
+				api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, "Veritmo does not download from Civitai")
 				return
 			}
 			hosts = append(hosts, h)

@@ -1,6 +1,6 @@
 # Pipeline events (JSON-lines contract)
 
-When `veritmo` is run with `--json`, it writes exactly one JSON object per line on stdout for every pipeline event — this is the JSON-lines contract defined by the `events` capability spec (`openspec/changes/add-script-to-video-pipeline/specs/events/spec.md`). Without `--json`, the same events are rendered as human-readable text instead; the two modes carry the same information.
+When `veritmo` is run with `--json`, it writes exactly one JSON object per line on stdout for every pipeline event — this is the JSON-lines contract defined by the `events` capability spec (`openspec/specs/events/spec.md`). Without `--json`, the same events are rendered as human-readable text instead; the two modes carry the same information.
 
 A front-end may rely on the following verbatim:
 
@@ -23,6 +23,7 @@ A front-end may rely on the following verbatim:
 | `gpu` | string | `phase_start`, `phase_end` of `render` and `animate` | The index of the card the phase ran on (the `CUDA_VISIBLE_DEVICES` of its `sd` process), when the run pinned it to one: with several cards each phase says which one it used, so the speed of every card can be measured from one run. **Omitted** when the run did not pin a card, and on every other phase. |
 | `artifact` | string | `phase_end` (when the phase produced a file), `pipeline_end` | Path to the file the phase/pipeline produced (e.g. a scene's `.wav`/`.png`/`.mp4`, or the final output video). Omitted when not applicable. |
 | `message` | string | `warn`, `error` | Human-readable detail. Omitted on all other event types. |
+| `code`, `values` | string, object | `warn`, `error` | Which of the known reasons it is, and its figures, for a screen to say in its own language. Omitted when it is none of them: `message` is then all there is. |
 
 ## Event types, with one example object each
 
@@ -94,12 +95,26 @@ Emitted instead of `phase_start`/`phase_end` when a phase was a cache hit and wa
 Emitted for a non-fatal condition. The pipeline continues.
 
 ```json
-{"timestamp":"2026-10-06T10:00:00.080000000Z","type":"warn","scene_id":"_global","message":"free VRAM on GPU 1 is 1024 MB (threshold: 2048 MB)"}
+{"timestamp":"2026-10-06T10:00:00.080000000Z","type":"warn","scene_id":"_global","message":"free VRAM on GPU 1 is 1024 MB (threshold: 2048 MB)","code":"low_memory","values":{"gpu":"1","free_mb":1024,"threshold_mb":2048}}
 ```
+
+| `code` | `values` |
+|---|---|
+| `low_memory` | `gpu`, `free_mb`, `threshold_mb` |
+| `gpu_plan` | `mode`; `reason` (`cards_unreadable`, `one_card`, `asked_single`, `asked_scene`, `work_not_split`, `no_video`, `all_take_video`, `video_fits_no_card`, `split_by_phase` (with `ram_for_all_gb` when the RAM decided it: the RAM that would let every card able to make videos do it at once), `no_card_known`, `only_card`) or `detail` (a remark about a card) |
+| `lipsync_skipped` | `detail` |
+| `lipsync_frames_without_face` | `frames`, `of`, `followed` |
+| `cover_skipped` | `detail` |
+| `loudness_not_evened` | `detail` |
+| `fixed_tempo` | `start_seconds` and `song_seconds`, or `detail` when the song cannot be read |
+| `clip_without_sound` | `clip` |
+| `overlay_outside_scene` | `start_seconds`, `scene_seconds` |
+
+`detail` is English, as the tool that failed said it. Other warnings have no code.
 
 ### `error`
 
-Emitted for a fatal condition. The process exits non-zero immediately after this event; no further events follow it.
+Emitted for a fatal condition. The process exits non-zero immediately after this event; no further events follow it. `code` says why when it is known: among others `memory` (a card or the machine ran out of it) and `disk_full`.
 
 ```json
 {"timestamp":"2026-10-06T10:01:15.500000000Z","type":"error","scene_id":"scene_middle","message":"render failed: runner: sd -m model.safetensors ...: exit status 1 (stderr: CUDA out of memory)"}

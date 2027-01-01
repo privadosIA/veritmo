@@ -94,8 +94,8 @@ func FontFaceCSS(names ...string) string {
 			if err != nil {
 				continue // the pack is embedded at build time; a test checks every file is there
 			}
-			fmt.Fprintf(&b, "@font-face{font-family:%q;font-style:normal;font-weight:%d;font-display:block;src:url(data:font/woff2;base64,%s) format(\"woff2\")}",
-				p.Family, w, base64.StdEncoding.EncodeToString(raw))
+			fmt.Fprintf(&b, "@font-face{font-family:%q;font-style:normal;font-weight:%d;font-display:block;%ssrc:url(data:font/woff2;base64,%s) format(\"woff2\")}",
+				p.Family, w, p.FaceSize(), base64.StdEncoding.EncodeToString(raw))
 		}
 	}
 	return b.String()

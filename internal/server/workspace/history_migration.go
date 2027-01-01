@@ -171,3 +171,37 @@ func runMemoryMigration() *store.Migration {
 		},
 	}
 }
+
+// runErrorCodeMigration adds the columns that keep the error of a run as a code with its figures.
+func runErrorCodeMigration() *store.Migration {
+	type run struct {
+		ErrorCode   string `gorm:"size:40"`
+		ErrorValues string `gorm:"type:text"`
+	}
+	columns := map[string]string{"ErrorCode": "error_code", "ErrorValues": "error_values"}
+	return &store.Migration{
+		ID: "202612281500_runs_error_code",
+		Migrate: func(tx *gorm.DB) error {
+			for field, column := range columns {
+				if tx.Migrator().HasColumn("runs", column) {
+					continue
+				}
+				if err := tx.Table("runs").Migrator().AddColumn(&run{}, field); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+		Rollback: func(tx *gorm.DB) error {
+			for _, column := range columns {
+				if !tx.Migrator().HasColumn("runs", column) {
+					continue
+				}
+				if err := tx.Table("runs").Migrator().DropColumn(&run{}, column); err != nil {
+					return err
+				}
+			}
+			return nil
+		},
+	}
+}

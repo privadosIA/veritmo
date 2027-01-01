@@ -19,6 +19,7 @@ import (
 	"time"
 	"veritmo/internal/platform/httpclient"
 	"veritmo/internal/platform/legacyname"
+	"veritmo/internal/platform/reason"
 
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/assistant/llm"
@@ -31,7 +32,7 @@ import (
 
 // DefaultModel is the descriptor used when none is asked for (about 12 s per
 // picture on a 12 GB card). The "more detail" descriptor exists only in the
-// private edition: see edition.DetailModel.
+// build that has one: see edition.DetailModel.
 const DefaultModel = "gemma4:26b"
 
 // Limits on what is accepted.
@@ -61,6 +62,8 @@ var (
 	ErrMinor = errors.New("a person in the file is, or looks, under 18 (people who appear in photos, paintings or screens count too)")
 	// ErrAgeUnclear marks a file in which the age of a person could not be judged. It is also an ErrMinor: nothing that needs a confirmed adult goes on.
 	ErrAgeUnclear error = ageUnclearError{}
+	// ErrInVideo goes with the error of CheckAdults that is about the video and not about the picture.
+	ErrInVideo = errors.New("the video")
 )
 
 type ageUnclearError struct{}
@@ -146,6 +149,8 @@ type Options struct {
 	// Split describes a clip as one scene per shot (Result.Shots) instead of
 	// one merged prompt. A picture ignores it.
 	Split bool
+	// For says what the prompt of a picture is for: empty for an image generator, ForMotionControl for the video in which the person of the picture moves.
+	For string
 }
 
 // Result is what describe returns. Motion is set for a clip only.
@@ -223,8 +228,8 @@ func FromEnv() *Describer {
 	}
 }
 
-// describeSystem and mergeSystem carry the literal-description sentence only in
-// the private edition (see internal/platform/edition).
+// describeSystem and mergeSystem take from the edition what it adds to them
+// (see internal/platform/edition).
 var describeSystem = "You write prompts for an image generator from a reference picture. " +
 	edition.DescribeLiteral() +
 	"Reply with ONE paragraph in English, 70 to 120 words, covering every person (state an adult age range, " +
@@ -343,6 +348,9 @@ func (d *Describer) Describe(ctx context.Context, path string, opts Options) (Re
 	}
 	d.releaseJudge(model)
 	system := describeSystem
+	if opts.For == ForMotionControl {
+		system = movingPersonSystem
+	}
 	if unknown {
 		system = describeNeutralSystem
 	}
@@ -355,6 +363,9 @@ func (d *Describer) Describe(ctx context.Context, path string, opts Options) (Re
 		text := assist.Clean(out, false)
 		if isNotADescription(text) {
 			return Result{}, d.refusal(ctx, model, models)
+		}
+		if opts.For == ForMotionControl {
+			text = calm(text)
 		}
 		texts = append(texts, text)
 	}
@@ -548,7 +559,7 @@ func isNotADescription(text string) bool {
 func (d *Describer) refusal(ctx context.Context, model string, models []Model) error {
 	e := &RefusedError{Provider: d.providerID(), ProviderName: d.providerName(), Model: model}
 	if !edition.RefusalAdvice() {
-		return e // the public edition only says which model declined
+		return e // only which model declined is said
 	}
 	for _, m := range models {
 		if m.Name != model {
@@ -615,14 +626,16 @@ func choose(models []Model, opts Options) (string, int64, error) {
 		}
 	}
 	if want == "" {
-		return "", 0, fmt.Errorf("%w: no vision model is installed in Ollama; install one with: ollama pull %s", ErrNotInstalled, DefaultModel)
+		return "", 0, reason.Missing(DefaultModel, "model", "ollama pull "+DefaultModel,
+			fmt.Errorf("%w: no vision model is installed in Ollama; install one with: ollama pull %s", ErrNotInstalled, DefaultModel))
 	}
 	for _, m := range models {
 		if m.Name == want || (!strings.Contains(want, ":") && m.Name == want+":latest") {
 			return m.Name, m.SizeBytes, nil
 		}
 	}
-	return "", 0, fmt.Errorf("%w: %q is not installed in Ollama (or cannot read pictures); install it with: ollama pull %s", ErrNotInstalled, want, want)
+	return "", 0, reason.Missing(want, "model", "ollama pull "+want,
+		fmt.Errorf("%w: %q is not installed in Ollama (or cannot read pictures); install it with: ollama pull %s", ErrNotInstalled, want, want))
 }
 
 // memNeeded is the free memory a model needs. On the CPU the whole model lives
@@ -638,7 +651,7 @@ func (d *Describer) memNeeded(size int64) int64 {
 func (d *Describer) checkMemory(model string, size int64) error {
 	avail := d.MemAvailable
 	if avail == nil {
-		avail = sched.MemAvailable
+		avail = assist.HostMemAvailable
 	}
 	have, err := avail()
 	if err != nil {
@@ -646,8 +659,8 @@ func (d *Describer) checkMemory(model string, size int64) error {
 	}
 	need := d.memNeeded(size)
 	if have < need {
-		return fmt.Errorf("%w: %s needs about %.1f GiB free and only %.1f GiB are available; free memory (for example stop a running render) and try again",
-			ErrNoMemory, model, float64(need)/float64(sched.GiB), float64(have)/float64(sched.GiB))
+		return reason.NoMemory(need/(sched.GiB>>10), have/(sched.GiB>>10), fmt.Errorf("%w: %s needs about %.1f GiB free and only %.1f GiB are available; free memory (for example stop a running render) and try again",
+			ErrNoMemory, model, float64(need)/float64(sched.GiB), float64(have)/float64(sched.GiB)))
 	}
 	return nil
 }
@@ -689,7 +702,7 @@ func (d *Describer) mem() (int64, error) {
 	if d.MemAvailable != nil {
 		return d.MemAvailable()
 	}
-	return sched.MemAvailable()
+	return assist.HostMemAvailable()
 }
 
 // chat sends one request, with a picture when img is not nil, and returns the

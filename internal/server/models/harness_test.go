@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"veritmo/internal/platform/machine"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/server/modelcat"
@@ -45,6 +46,7 @@ func loadCatalog() []catalogEntry {
 	for i := range all {
 		all[i].FillLicence() // as the server does when it loads its catalog
 	}
+	modelcat.ResolveBases(all)
 	return all
 }
 
@@ -73,6 +75,9 @@ type testServer struct {
 	issue       error
 	hfKey       string
 	services    *musicsvc.ServiceHost
+	machine     machine.Machine
+	serviceGone map[string]bool
+	noJudge     bool
 }
 
 type testHost struct{ s *testServer }
@@ -95,7 +100,10 @@ func (h testHost) DiffRhythm2CLI() (string, string) {
 	}
 	return exe, ""
 }
-func (h testHost) VisionEngine() *musicsvc.Engine { return nil }
+func (h testHost) Machine() machine.Machine        { return h.s.machine }
+func (h testHost) ServiceMissing(kind string) bool { return h.s.serviceGone[kind] }
+func (h testHost) AgeJudgeMissing() bool           { return h.s.noJudge }
+func (h testHost) VisionEngine() *musicsvc.Engine  { return nil }
 func (h testHost) OverlayVision(*musicsvc.Availability) {
 }
 func (h testHost) LipsyncEngine() *musicsvc.Engine       { return nil }

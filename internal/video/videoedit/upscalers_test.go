@@ -204,6 +204,8 @@ func TestScale_Quality_FallsBackToLanczosAndSaysWhy(t *testing.T) {
 		}, "frames of the"},
 		"no disk": {func(t *testing.T) *programStandIn {
 			fakeInstall(t, c, "realesrgan")
+			free := c.FreeBytes
+			t.Cleanup(func() { c.FreeBytes = free }) // the cases run in any order: the full disk is this one's alone
 			c.FreeBytes = func(string) uint64 { return 1000 }
 			return &programStandIn{}
 		}, "GB free"},

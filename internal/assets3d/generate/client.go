@@ -11,6 +11,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"veritmo/internal/platform/agegate"
 )
 
 // Client is a client of the 3D service.
@@ -107,7 +109,11 @@ func (c *Client) EngineVersion(ctx context.Context, engine string) (string, erro
 }
 
 // Generate sends a picture, waits for the job and returns the model. onState, when given, is called with each state the job passes through.
-func (c *Client) Generate(ctx context.Context, image []byte, engine, detail string, onState func(string)) (Result, error) {
+func (c *Client) Generate(ctx context.Context, image []byte, engine, detail string, cleared agegate.Cleared, onState func(string)) (Result, error) {
+	// Nothing is made from a picture that did not go through the age check.
+	if err := cleared.CoversBytes(image); err != nil {
+		return Result{}, err
+	}
 	q := url.Values{"engine": {engine}, "detail": {detail}}
 	resp, err := c.do(ctx, http.MethodPost, "/generate?"+q.Encode(), image)
 	if err != nil {

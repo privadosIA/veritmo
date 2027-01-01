@@ -38,6 +38,15 @@ func writeAsset(t *testing.T, s *testServer, kind, name string, size int) string
 	return p
 }
 
+// writeSparse puts a file of size bytes that holds nothing (a sparse file): what counts for a catalog model is the size the catalog gives.
+func writeSparse(t *testing.T, s *testServer, kind, name string, size int64) {
+	t.Helper()
+	p := writeAsset(t, s, kind, name, 0)
+	if err := os.Truncate(p, size); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func call(h http.Handler, method, path, body string) *httptest.ResponseRecorder {
 	req := httptest.NewRequest(method, path, strings.NewReader(body))
 	rec := httptest.NewRecorder()
@@ -126,7 +135,7 @@ func TestAssetsList(t *testing.T) {
 
 func TestAssetsCatalog_InstalledState(t *testing.T) {
 	s := newAssetServer(t)
-	writeAsset(t, s, "model", "v1-5-pruned-emaonly.safetensors", 1)
+	writeSparse(t, s, "model", "v1-5-pruned-emaonly.safetensors", catalogEntryByID(t, "sd-1-5").SizeBytes)
 	writeAsset(t, s, "voice", "en_US-lessac-medium.onnx", 1) // companion json missing
 
 	rec := call(s.Handler(), "GET", "/api/assets/catalog", "")
@@ -216,8 +225,9 @@ func TestCatalog_PurposeAndVRAM(t *testing.T) {
 			if e.VRAMMB <= 0 {
 				t.Errorf("%s: models need an approximate vram_mb", e.ID)
 			}
-		case "video", "ace-music", "yue2", "stable-audio":
-			// optional: only when it was measured (the music engines of audio.cpp carry the peak measured on the cards)
+		case "video", "ace-music", "yue2", "stable-audio", "heartmula", "diffrhythm2", "lora", "adapter":
+			// optional: only when it was measured (the music engines of audio.cpp carry the peak measured on the cards; HeartMuLa and DiffRhythm 2 the memory
+			// their description gives, and a LoRA or an adapter the one of its base model)
 		case "music":
 			if e.VRAMMB <= 0 {
 				t.Errorf("%s: music bundles need an approximate vram_mb", e.ID)

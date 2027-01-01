@@ -53,7 +53,7 @@ func (h *Handler) handleKitsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	for i := range kits {
-		kits[i].Sounds = kits[i].Sorted()
+		kits[i].Sounds = licensedSounds(kits[i].Sorted())
 	}
 	api.WriteJSON(w, http.StatusOK, KitList{Kits: kits})
 }
@@ -84,7 +84,7 @@ func (h *Handler) handleKitGet(w http.ResponseWriter, r *http.Request) {
 		kitError(w, err)
 		return
 	}
-	k.Sounds = k.Sorted()
+	k.Sounds = licensedSounds(k.Sorted())
 	api.WriteJSON(w, http.StatusOK, k)
 }
 
@@ -171,7 +171,7 @@ func (h *Handler) handleKitSoundUpload(w http.ResponseWriter, r *http.Request) {
 	if existed {
 		status = http.StatusOK
 	}
-	api.WriteJSON(w, status, s)
+	api.WriteJSON(w, status, licensedSound(s))
 }
 
 // GET /api/music/kits/{kit}/sounds/{sound}/audio

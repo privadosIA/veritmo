@@ -521,3 +521,29 @@ func TestModels3D_PhasesBinariesAndTheOnlyCheck(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// `adult: true` of the project is the mark of all its models, said or not by each entry.
+func TestModels3D_TheAdultMarkOfTheProjectReachesItsModels(t *testing.T) {
+	r := newModels3DRun(t, []config.ModelEntry{{ID: "a", Prompt: "first"}, {ID: "b", Prompt: "second"}})
+	yes, no := true, false
+	r.cfg.Adult = &yes
+	if _, ev, err := r.run(context.Background()); err != nil {
+		t.Fatalf("%v\n%s", err, ev)
+	}
+	for i, id := range []string{"a", "b"} {
+		if v, _ := r.lib.Model("generated", id); !v.Adult || !r.manifest().Models[i].Adult {
+			t.Errorf("%s of a project for adults is not marked: library %v, manifest %+v", id, v.Adult, r.manifest().Models[i])
+		}
+	}
+	// the label is changed: the marks follow without making anything again
+	r.cfg.Adult = &no
+	if _, ev, err := r.run(context.Background()); err != nil {
+		t.Fatalf("%v\n%s", err, ev)
+	}
+	if r.svc.count() != 2 {
+		t.Errorf("a new label made a model again: %d", r.svc.count())
+	}
+	if v, _ := r.lib.Model("generated", "a"); v.Adult || r.manifest().Models[0].Adult {
+		t.Errorf("the mark was not changed: %+v", v)
+	}
+}

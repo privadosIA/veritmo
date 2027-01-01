@@ -17,6 +17,7 @@ import (
 
 	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/probe"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/server/api"
 	"veritmo/internal/server/models"
@@ -162,7 +163,7 @@ func (h *Handler) voiceFile(voice string) (string, bool) {
 func (h *Handler) sayLine(ctx context.Context, c storyCtx, v story.Voice, text string) (float64, error) {
 	file, ok := h.voiceFile(v.Voice)
 	if !ok {
-		return 0, fmt.Errorf("the voice %s is not installed", v.Voice)
+		return 0, reason.Missing(v.Voice, "voice", "", fmt.Errorf("the voice %s is not installed", v.Voice))
 	}
 	if err := os.MkdirAll(filepath.Join(c.dir, storyLinesDir), 0o755); err != nil {
 		return 0, err

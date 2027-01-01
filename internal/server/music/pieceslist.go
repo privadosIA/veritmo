@@ -15,6 +15,7 @@ import (
 
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/music/musicmotion"
+	"veritmo/internal/music/musicmotion/looks"
 	"veritmo/internal/platform/store"
 	"veritmo/internal/server/api"
 )
@@ -34,6 +35,8 @@ type pieceFilter struct {
 	Project string
 	TrackID string
 	Variant *int
+	// Look keeps the pieces made in that look, in any with "any" or in none with "none"; empty keeps all.
+	Look string
 	// States keeps the pieces in any of these states; empty keeps all (the counts leave it out).
 	States []string
 }
@@ -51,6 +54,16 @@ func (f pieceFilter) scopes(showAdult, withState bool) []func(*gorm.DB) *gorm.DB
 			scopes = append(scopes, func(db *gorm.DB) *gorm.DB { return db.Where(column+" = ?", want) })
 		}
 	}
+	// the look is in the document of the piece, where a text of the person's cannot read as this: its quotes are escaped
+	switch f.Look {
+	case "":
+	case anyLook:
+		scopes = append(scopes, func(db *gorm.DB) *gorm.DB { return db.Where("doc LIKE ?", `%"look":"%`) })
+	case noLook:
+		scopes = append(scopes, func(db *gorm.DB) *gorm.DB { return db.Where("doc NOT LIKE ?", `%"look":"%`) })
+	default:
+		scopes = append(scopes, func(db *gorm.DB) *gorm.DB { return db.Where("doc LIKE ?", `%"look":"`+f.Look+`"%`) })
+	}
 	if f.Variant != nil {
 		scopes = append(scopes, func(db *gorm.DB) *gorm.DB { return db.Where("variant = ?", *f.Variant) })
 	}
@@ -59,6 +72,12 @@ func (f pieceFilter) scopes(showAdult, withState bool) []func(*gorm.DB) *gorm.DB
 	}
 	return scopes
 }
+
+// anyLook asks for the pieces made in a look, whichever; noLook for those made in none, which are edited by parts.
+const (
+	anyLook = "any"
+	noLook  = "none"
+)
 
 // list reads a page of pieces, newest first unless the parameters say another order, and how many match in all.
 func (p pieceStore) list(params store.ListParams, f pieceFilter, showAdult bool) ([]pieceInfo, int64, error) {
@@ -118,7 +137,7 @@ func (p pieceStore) counts(q string, f pieceFilter, showAdult bool) (PieceCounts
 	return c, nil
 }
 
-// GET /api/music-motion/pieces/counts?client=&project=&track_id=&variant=&q=
+// GET /api/music-motion/pieces/counts?client=&project=&track_id=&variant=&look=&q=
 //
 // How many pieces there are in each state, under the filters of the list except `state`, `sort`, `limit` and `offset` (they are not read), for the
 // chips of a screen that pages the list.
@@ -159,10 +178,16 @@ func pieceFilterOf(r *http.Request) (pieceFilter, error) {
 			}
 		}
 	}
+	if raw := q.Get("look"); raw != "" {
+		if _, ok := looks.InfoOf(raw); raw != anyLook && raw != noLook && !ok {
+			return f, fmt.Errorf("look %q is not one of %s, %q for every look or %q for the pieces with no look", raw, lookNames(), anyLook, noLook)
+		}
+		f.Look = raw
+	}
 	return f, nil
 }
 
-// GET /api/music-motion/pieces?client=&project=&track_id=&variant=&state=&q=&sort=&limit=&offset=
+// GET /api/music-motion/pieces?client=&project=&track_id=&variant=&look=&state=&q=&sort=&limit=&offset=
 //
 // The pieces, newest first. project, track_id and variant keep only the pieces made from that song (the videoclips of a song). With limit, offset, sort or q it is a page (X-Total-Count and Link say where the others are); without them it
 // answers every piece as it always did.

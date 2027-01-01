@@ -4,7 +4,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
 
 PIN="0123456789abcdef0123456789abcdef01234567"
 mk() { # dir [version] -> a bundle with dashboard-full
-    mkdir -p "$1/web/dashboard-full"; echo "<html></html>" >"$1/web/dashboard-full/index.html"; echo "${2:-$PIN}" >"$1/web/dashboard-full/VERSION"
+    mkdir -p "$1/web/dashboard-full"; echo "<html></html>" >"$1/web/dashboard-full/index.html"; echo "${2:-$PIN}" >"$1/web/dashboard-full/VERSION"; echo MIT >"$1/web/dashboard-full/3rdpartylicenses.txt"
 }
 check() { DASHBOARD_COMMIT_FILE="$T_DIR/pin" bash "$TEST_REPO/scripts/check-bundle.sh" "$@" 2>&1; }
 
@@ -88,6 +88,23 @@ assert_status "a list that is missing" 2 "$st"
 printf '# only a comment\n\n' >"$T_DIR/nomarks"
 out="$(CHECK_BUNDLE_MARKS="$T_DIR/nomarks" check "$T_DIR/clean")"; st=$?
 assert_status "a list with no mark" 2 "$st"
+
+# --- the licences travel with the site and with the archive ------------------------------------------------------------------
+sandbox; echo "$PIN" >"$T_DIR/pin"
+mk "$T_DIR/nolic"; rm "$T_DIR/nolic/web/dashboard-full/3rdpartylicenses.txt"
+out="$(check "$T_DIR/nolic")"; st=$?
+assert_status "a site with no licence file" 1 "$st"
+assert_contains "says which" "$out" "3rdpartylicenses.txt"
+mk "$T_DIR/arch"; echo x >"$T_DIR/arch/components.lock"
+out="$(check "$T_DIR/arch")"; st=$?
+assert_status "a release archive with no licences" 1 "$st"
+assert_contains "says so" "$out" "no licences/ folder"
+mkdir -p "$T_DIR/arch/licences/go" "$T_DIR/arch/licences/fonts"; echo BSD >"$T_DIR/arch/licences/go/go.txt"
+out="$(check "$T_DIR/arch")"; st=$?
+assert_status "without those of the fonts" 1 "$st"
+echo OFL >"$T_DIR/arch/licences/fonts/inter.txt"
+out="$(check "$T_DIR/arch")"; st=$?
+assert_status "with both it is fine" 0 "$st"
 
 cleanup_sandbox
 

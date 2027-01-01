@@ -140,8 +140,8 @@ func TestThePackedFontsAreEmbeddedAndTheOldNamesStillWork(t *testing.T) {
 			t.Errorf("%s: %q", name, Fonts[name])
 		}
 	}
-	if len(packed) != 6 {
-		t.Fatal("the pack has six fonts")
+	if len(packed) != 12 {
+		t.Fatal("the pack has twelve fonts")
 	}
 	for _, old := range []string{"grotesk", "heavy", "mono", "serif", "rounded", "condensed"} {
 		if Fonts[old] == "" || !slices.Contains(FontNames(), old) {
@@ -156,7 +156,8 @@ func TestThePackedFontsAreEmbeddedAndTheOldNamesStillWork(t *testing.T) {
 	if !strings.HasPrefix(Fonts["grotesk"], `"Inter", "Helvetica Neue"`) || !strings.Contains(Fonts["mono"], `"JetBrains Mono", "DejaVu Sans Mono"`) || strings.Contains(Fonts["rounded"], "Inter") {
 		t.Fatalf("an old name names the font of the pack first, then its former stack: %q %q", Fonts["grotesk"], Fonts["mono"])
 	}
-	for _, n := range []string{"inter", "space-grotesk", "jetbrains-mono", "playfair-display", "bebas-neue", "fraunces"} {
+	for _, n := range []string{"inter", "space-grotesk", "jetbrains-mono", "playfair-display", "bebas-neue", "fraunces", "caveat", "pacifico", "anton", "fredoka", "cinzel",
+		"press-start-2p"} {
 		d := checkDesign()
 		d.Display = n
 		if err := d.Validate(); err != nil {

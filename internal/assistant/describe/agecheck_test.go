@@ -26,9 +26,9 @@ func asked(f *fakeOllama) (age, other []string) {
 }
 
 func TestTheAgeIsJudgedByTheVerifiedModelWhateverDescribes(t *testing.T) {
-	// The public edition does not describe with such a model at all; another one stands in for it there.
+	// Where such a model is not used to describe at all, another one stands in for it.
 	heretic := "llava:13b"
-	if privateEdition {
+	if noDenyList {
 		heretic = "hf.co/x/gemma-4-12b-heretic-abliterated-GGUF:Q4_K_M"
 	}
 	f := newFake()
@@ -220,5 +220,14 @@ func TestTheSecondLookForTeenagers(t *testing.T) {
 		if err != nil || a.minor != c.minor || a.unclear != c.unclear || len(f.chats) != c.asked {
 			t.Errorf("%s: %+v %v, %d questions", name, a, err, len(f.chats))
 		}
+	}
+}
+
+// The figure of the project's model is read with what it was measured: the same file can answer otherwise with another version of the server.
+func TestTheProjectsFigureSaysHowItWasMeasured(t *testing.T) {
+	m := AgeModel{Model: "gemma4:26b", digest: projectVerified["gemma4:26b"].digest}
+	m.verify(time.Now())
+	if m.VerifiedBy != "project" || m.Right != 73 || m.Of != 78 || m.VerifiedWith != "Ollama 0.40.25" || m.VerifiedAt == nil || m.VerifiedAt.Format(time.DateOnly) != "2026-12-30" {
+		t.Fatalf("%+v", m)
 	}
 }
