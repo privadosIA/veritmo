@@ -8,13 +8,29 @@ Todos los cambios relevantes de Veritmo se escriben aquí, agrupados por lo que 
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
+### En pocas palabras
+
+**Si usas los servicios de música, sonido, vídeo o 3D, actualiza: hasta la 0.7.0 contestaban a cualquier equipo de tu red, sin contraseña** (el primer bloque de *Seguridad*, más abajo). Y lo demás que trae para quien lo usa:
+
+- **Elige dónde se guardan tus modelos y lo que haces**, al instalar y después, y cada modelo dice lo que hace en esta máquina (listo, justo, lento, no cabe).
+- **Una película para una canción**, en tres estilos, con una figura que se mueve con movimientos que escribes tú (Kimodo, opcional); películas verticales y recortes para redes sociales.
+- **`veritmo setup` y `/setup/` hacen y dicen más**: instalan GSAP y los bloques gráficos, el detector de personas del control de edad y el modelo de Whisper, y avisan de un programa que está en el disco pero no arranca y de qué paquete le falta.
+- **En un Mac, una línea lo instala** (Apple Silicon, macOS 14 o posterior).
+- **Proxmox**: el script comparte la tarjeta NVIDIA con una máquina virtual, espera a otro `apt` y se puede reanudar.
+- **Control de edad de lo que subes**: una foto en la que salga alguien no se puede usar si no hay un modelo de edad que haya pasado la prueba y confirme que es adulta; una en la que no sale nadie no necesita modelo.
+
 **Al actualizar, ejecuta `veritmo data migrate` antes de arrancar el servidor**: esta versión añade tablas y columnas, y sin ellas el servidor no arranca.
 
-### Seguridad
+### Seguridad: los servicios de música, sonido, vídeo y 3D ya no escuchan en tu red
+
+- **Los servicios de música, sonido, vídeo y 3D escuchaban en toda la red, sin contraseña.** HeartMuLa, DiffRhythm2, LionCLAP (el clasificador de sonidos) y el de máscara de personas y profundidad contestaban a cualquier equipo de tu red, también cuando los arrancaba Veritmo; este último lee y escribe las carpetas que diga la petición. TripoSR y Stable Fast 3D hacían lo mismo arrancados a mano. Afecta a todas las versiones hasta la 0.7.0. Ahora escuchan solo en tu equipo, y el servidor obliga a ello a los que ya tienes instalados: actualiza Veritmo y reinicia el equipo (al arrancar, el servidor para además los que arrancó una versión anterior y siguen en marcha, nunca uno que hayas arrancado tú). Si arrancas alguno a mano, necesita además la versión nueva del servicio. Para usar uno desde otro ordenador, arráncalo allí con `<NOMBRE>_HOST` y una clave (`<NOMBRE>_TOKEN`); sin clave no arranca en una dirección así.
+
+### Seguridad: el control de edad
 
 - **El juez de edad rechaza más adultos con Ollama 0.40.25.** Medido el 2026-12-30, `gemma4:26b` acierta 73 de 78 respuestas en la prueba de edad (75 antes, con 0.40.16): las otras cinco son adultos contestados como menores, y ningún menor pasó. `veritmo age-model list` y `GET /api/assist/age-models` dicen la cifra, la fecha y la versión de Ollama con la que se midió (`verified_at`, `verified_with`).
 - **No se crea ni se cambia una persona a partir de algo subido si no se puede confirmar que es adulta.** Dibujar desde una foto, animar, retocar, sincronizar labios, el 3D desde una fotografía, `motion-control` y alargar un vídeo comprueban antes los ficheros, y un vídeo entero (un fotograma por segundo; de más de 20 minutos, repartidos por él); lo que Veritmo dibujó desde texto no se comprueba. **Sin un modelo de edad que haya pasado la prueba, ya no se puede usar una foto subida en la que salga alguien.** La negativa dice qué fichero es con el nombre que le diste al subirlo y no borra nada. Ver [el control de edad](docs/SERVER.md#the-age-check-of-what-is-uploaded).
-- **Los servicios de música, sonido, vídeo y 3D escuchaban en toda la red, sin contraseña.** HeartMuLa, DiffRhythm2, LionCLAP (el clasificador de sonidos) y el de máscara de personas y profundidad contestaban a cualquier equipo de tu red, también cuando los arrancaba Veritmo; este último lee y escribe las carpetas que diga la petición. TripoSR y Stable Fast 3D hacían lo mismo arrancados a mano. Afecta a todas las versiones hasta la 0.7.0. Ahora escuchan solo en tu equipo, y el servidor obliga a ello a los que ya tienes instalados: actualiza Veritmo y reinicia el equipo (al arrancar, el servidor para además los que arrancó una versión anterior y siguen en marcha, nunca uno que hayas arrancado tú). Si arrancas alguno a mano, necesita además la versión nueva del servicio. Para usar uno desde otro ordenador, arráncalo allí con `<NOMBRE>_HOST` y una clave (`<NOMBRE>_TOKEN`); sin clave no arranca en una dirección así.
 
 ### Añadido
 - **La clave de acceso ya no acaba en un registro.** `veritmo serve` (y `veritmo setup`) escriben la dirección de la página con `?t=<clave>` solo si su salida es una terminal; como servicio, en un contenedor o con la salida a un archivo la escriben sin ella y dicen dónde está. `veritmo service token` dice dónde está y la enseña en una terminal; `veritmo service token --new` hace otra, reinicia el servicio y la enseña una vez. Los docs dicen qué registro pegar al pedir ayuda.

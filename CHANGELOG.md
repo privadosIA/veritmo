@@ -6,13 +6,29 @@ All notable changes to Veritmo are written here, grouped by what a person can do
 
 ## [Unreleased]
 
+## [0.8.0] - 2027-01-01
+
+### In short
+
+**If you use the music, sound, video or 3D services, update: until 0.7.0 they answered any computer of your network, with no password** (the first block of *Security*, below). What else is new for the person who uses Veritmo:
+
+- **Choose where your models and what you make are kept**, when you install and afterwards, and each model says what it does on this machine (ready, tight, slow, does not fit).
+- **A film for a song**, in three looks, with a figure that moves with movements you write (Kimodo, optional); vertical films and cuts for social networks.
+- **`veritmo setup` and `/setup/` do more and say more**: they install GSAP and the graphics blocks, the people detector of the age check and Whisper's model, and tell you when a program is on the disk but does not start, and which package it lacks.
+- **On a Mac, one line installs it** (Apple Silicon, macOS 14 or later).
+- **Proxmox**: the script shares the NVIDIA card with a virtual machine, waits for another `apt` and can be resumed.
+- **Age check of what you upload**: a picture with somebody in it cannot be used unless an age model that passed the test confirms an adult; one with nobody in it needs no model.
+
 **When you update, run `veritmo data migrate` before starting the server**: this version adds tables and columns, and the server does not start without them.
 
-### Security
+### Security: the music, sound, video and 3D services no longer listen on your network
+
+- **The music, sound, video and 3D services listened on the whole network, with no password.** HeartMuLa, DiffRhythm2, LionCLAP (the sound classifier) and the person mask and depth service answered any machine of your network, also when Veritmo started them; the last one reads and writes the folders a request names. TripoSR and Stable Fast 3D did the same when started by hand. Every version up to 0.7.0 is affected. They now listen on your computer only, and the server holds to it the ones you already have installed: update Veritmo and restart your computer (when it starts, the server also stops the ones an earlier version started and left running, never one you started yourself). One you start by hand needs the new build of the service too. To use one from another computer, start it there with `<NAME>_HOST` and a key (`<NAME>_TOKEN`); without a key it does not start on such an address.
+
+### Security: the age check
 
 - **The age judge refuses more adults with Ollama 0.40.25.** Measured on 2026-12-30, `gemma4:26b` gives 73 right answers of 78 in the age test (75 before, with 0.40.16): the five others are adults answered as minors, and no minor passed. `veritmo age-model list` and `GET /api/assist/age-models` say the figure, the date and the Ollama version it was measured with (`verified_at`, `verified_with`).
 - **Nothing that makes or changes a person is made from an upload whose person cannot be confirmed to be an adult.** Drawing from a picture, animating, retouching, lip sync, 3D from a photograph, `motion-control` and `extend` check the files first, a video whole (a frame a second; beyond 20 minutes the frames are spread over it); what Veritmo drew from text is not checked. **Without an age model that passed the age test, an uploaded picture with somebody in it can no longer be used.** A refusal names the file as you do (the name you uploaded it with) and deletes nothing. See [the age check](docs/SERVER.md#the-age-check-of-what-is-uploaded).
-- **The music, sound, video and 3D services listened on the whole network, with no password.** HeartMuLa, DiffRhythm2, LionCLAP (the sound classifier) and the person mask and depth service answered any machine of your network, also when Veritmo started them; the last one reads and writes the folders a request names. TripoSR and Stable Fast 3D did the same when started by hand. Every version up to 0.7.0 is affected. They now listen on your computer only, and the server holds to it the ones you already have installed: update Veritmo and restart your computer (when it starts, the server also stops the ones an earlier version started and left running, never one you started yourself). One you start by hand needs the new build of the service too. To use one from another computer, start it there with `<NAME>_HOST` and a key (`<NAME>_TOKEN`); without a key it does not start on such an address.
 
 ### Added
 - **The access key no longer ends up in a log.** `veritmo serve` (and `veritmo setup`) write the address of the page with `?t=<key>` only when their output is a terminal; as a service, in a container or with the output in a file they write the address without it and say where the key is. `veritmo service token` says where it is and shows it in a terminal; `veritmo service token --new` makes a new one, restarts the service and shows it once. The docs say which log to paste when asking for help.
