@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -41,10 +43,38 @@ type page struct {
 
 var devtools = regexp.MustCompile(`DevTools listening on ws://127\.0\.0\.1:(\d+)/`)
 
-func launch(t *testing.T) *page {
+// One browser serves every test of the package: the first test that needs it starts it, each test works in a tab of its own, and TestMain ends it. A Chrome per
+// test took the memory and the processor of whoever ran the tests. SETUP_TEST_BROWSER_URL names a browser that is already open with remote debugging on (for
+// example http://127.0.0.1:9222): the tests then open their tabs in it and neither start nor close it.
+var shared struct {
+	mu   sync.Mutex
+	port string
+	cmd  *exec.Cmd
+	prof string
+	done chan struct{}
+}
+
+// sharedBrowserPort is where the DevTools of the browser of the tests listen, starting it the first time.
+func sharedBrowserPort(t *testing.T) string {
 	t.Helper()
+	if u := os.Getenv("SETUP_TEST_BROWSER_URL"); u != "" {
+		parsed, err := url.Parse(u)
+		if err != nil || parsed.Port() == "" {
+			t.Fatalf("SETUP_TEST_BROWSER_URL must look like http://127.0.0.1:9222: %q", u)
+		}
+		return parsed.Port()
+	}
 	bin := findBrowser(t)
-	prof := t.TempDir()
+	shared.mu.Lock()
+	defer shared.mu.Unlock()
+	if shared.port != "" {
+		return shared.port
+	}
+	// not a t.TempDir: a process the browser started may still write in its profile after it, and a test must not fail for that
+	prof, err := os.MkdirTemp("", "setup-browser-")
+	if err != nil {
+		t.Fatal(err)
+	}
 	args := []string{"--headless=new", "--disable-gpu", "--no-first-run", "--no-default-browser-check", "--use-mock-keychain", "--password-store=basic", "--remote-debugging-port=0", "--user-data-dir=" + prof, "about:blank"}
 	if os.Geteuid() == 0 {
 		args = append([]string{"--no-sandbox"}, args...)
@@ -57,18 +87,8 @@ func launch(t *testing.T) *page {
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("starting the browser: %v", err)
 	}
-	t.Cleanup(func() {
-		_ = cmd.Process.Kill()
-		_ = cmd.Wait()
-		// the processes the browser started (the network service, the renderers) end a moment after it and may still write in its profile: take it out
-		// again until it goes, so that the removal of the temporary folder does not find it busy
-		for i := 0; i < 50; i++ {
-			if os.RemoveAll(prof) == nil {
-				return
-			}
-			time.Sleep(100 * time.Millisecond)
-		}
-	})
+	shared.cmd, shared.prof, shared.done = cmd, prof, make(chan struct{})
+	go func() { _ = cmd.Wait(); close(shared.done) }()
 	port := make(chan string, 1)
 	go func() {
 		sc := bufio.NewScanner(stderr)
@@ -81,59 +101,83 @@ func launch(t *testing.T) *page {
 		for sc.Scan() {
 		}
 	}()
-	var p string
 	select {
-	case p = <-port:
+	case shared.port = <-port:
 	case <-time.After(20 * time.Second):
 		t.Fatal("the browser did not say where DevTools listens")
 	}
-	// DevTools is announced before the first page is ready (more so in recent versions): wait for it, and ask for one if it never comes
-	var targets []struct {
-		Type string `json:"type"`
-		WS   string `json:"webSocketDebuggerUrl"`
+	return shared.port
+}
+
+// stopSharedBrowser ends the browser the tests started (TestMain calls it): asked to end first, so that it closes its own processes and takes out its temporary
+// folders; killed only if it does not (a kill alone left the folders com.google.Chrome.* of the temporary directory behind, one set per run).
+func stopSharedBrowser() {
+	shared.mu.Lock()
+	defer shared.mu.Unlock()
+	if shared.cmd == nil {
+		return
 	}
-	for i := 0; i < 50 && len(targets) == 0; i++ {
-		resp, err := http.Get("http://127.0.0.1:" + p + "/json/list")
-		if err != nil {
-			t.Fatal(err)
-		}
-		var all []struct {
-			Type string `json:"type"`
-			WS   string `json:"webSocketDebuggerUrl"`
-		}
-		_ = json.NewDecoder(resp.Body).Decode(&all)
-		resp.Body.Close()
-		for _, tg := range all {
-			if tg.Type == "page" && tg.WS != "" {
-				targets = append(targets, tg)
-			}
-		}
-		if len(targets) == 0 {
-			if i == 25 {
-				req, _ := http.NewRequest(http.MethodPut, "http://127.0.0.1:"+p+"/json/new?about:blank", nil)
-				if r, err := http.DefaultClient.Do(req); err == nil {
-					r.Body.Close()
-				}
-			}
-			time.Sleep(200 * time.Millisecond)
-		}
+	if shared.cmd.Process.Signal(os.Interrupt) != nil {
+		_ = shared.cmd.Process.Kill()
 	}
-	for _, tg := range targets {
-		if tg.Type == "page" && tg.WS != "" {
-			// the context of Dial bounds the handshake only in some versions of the library and the life of the connection in others: it is not cancelled here
-			ctx, cancel := context.WithCancel(context.Background())
-			t.Cleanup(cancel)
-			conn, _, err := websocket.Dial(ctx, tg.WS, nil)
-			if err != nil {
-				t.Fatal(err)
-			}
-			conn.SetReadLimit(8 << 20)
-			t.Cleanup(func() { _ = conn.CloseNow() })
-			return &page{t: t, conn: conn}
-		}
+	select {
+	case <-shared.done:
+	case <-time.After(5 * time.Second):
+		_ = shared.cmd.Process.Kill()
+		<-shared.done
 	}
-	t.Fatal("the browser has no page")
-	return nil
+	// the processes the browser started (the network service, the renderers) end a moment after it and may still write in its profile: take it out again until
+	// it goes, so that the removal of the temporary folder does not find it busy
+	for i := 0; i < 50; i++ {
+		if os.RemoveAll(shared.prof) == nil {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	shared.cmd, shared.port = nil, ""
+}
+
+// launch gives the test a tab of its own in the browser of the tests, and closes it when the test ends.
+func launch(t *testing.T) *page {
+	t.Helper()
+	p := sharedBrowserPort(t)
+	// a new tab; PUT, which is what the browsers accept since version 111
+	req, _ := http.NewRequest(http.MethodPut, "http://127.0.0.1:"+p+"/json/new?about:blank", nil)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("opening a tab: %v", err)
+	}
+	var tab struct {
+		ID string `json:"id"`
+		WS string `json:"webSocketDebuggerUrl"`
+	}
+	err = json.NewDecoder(resp.Body).Decode(&tab)
+	resp.Body.Close()
+	if err != nil || tab.WS == "" {
+		t.Fatalf("the browser did not open a tab: %v", err)
+	}
+	t.Cleanup(func() {
+		if r, err := http.Get("http://127.0.0.1:" + p + "/json/close/" + tab.ID); err == nil {
+			r.Body.Close()
+		}
+	})
+	// the context of Dial bounds the handshake only in some versions of the library and the life of the connection in others: it is not cancelled here
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	conn, _, err := websocket.Dial(ctx, tab.WS, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	conn.SetReadLimit(8 << 20)
+	t.Cleanup(func() { _ = conn.CloseNow() })
+	pg := &page{t: t, conn: conn}
+	// the browser is shared: what an earlier test left in it (cookies of 127.0.0.1, which do not tell ports apart) is not this test's
+	pg.call("Network.enable", map[string]any{}, nil)
+	pg.call("Network.clearBrowserCookies", map[string]any{}, nil)
+	// the setup closes its tab when it ends, and a browser may let it: the page has to stay for the test to read what it says
+	pg.call("Page.enable", map[string]any{}, nil)
+	pg.call("Page.addScriptToEvaluateOnNewDocument", map[string]any{"source": "window.close = () => {}"}, nil)
+	return pg
 }
 
 func (p *page) call(method string, params any, out any) {
@@ -167,6 +211,14 @@ func (p *page) call(method string, params any, out any) {
 		}
 		return
 	}
+}
+
+// closable leaves the tab with one entry in its history, which is when a browser lets a page close itself. It was so only now and then (when the address
+// replaced the blank page the browser started with), and the tab went before the test read it: the tests of the leaving buttons ask for that case every
+// time, so that the stub of window.close in launch cannot be lost unnoticed.
+func (p *page) closable() {
+	p.t.Helper()
+	p.call("Page.resetNavigationHistory", map[string]any{}, nil)
 }
 
 func (p *page) navigate(url string) { p.call("Page.navigate", map[string]any{"url": url}, nil) }
@@ -280,12 +332,17 @@ func TestThePageWalksTheFourScreensAndWritesNothingBeforeTheInstall(t *testing.T
 		t.Errorf("the optional part says it can wait and how long it takes: %q", txt)
 	}
 	pg.click("#btn-everything")
-	pg.waitFor("everything chosen", `document.querySelectorAll('[data-feature]:checked').length > 4 ? 'yes' : ''`)
+	pg.waitFor("everything chosen", `document.querySelectorAll('[data-feature]:checked').length > 5 ? 'yes' : ''`)
 	pg.click("#btn-essential-only")
-	pg.waitFor("only the essentials", `document.querySelectorAll('[data-feature]:checked').length <= 4 ? 'yes' : ''`)
-	if pg.eval(`document.querySelector('[data-feature="3d.stable-fast-3d"]').disabled`) != "true" {
-		t.Error("Stable Fast 3D is selectable only after its acceptance")
+	pg.waitFor("only the essentials", `document.querySelectorAll('[data-feature]:checked').length <= 5 ? 'yes' : ''`)
+	// Stable Fast 3D can be ticked (the plan does not install it without its licence), and ticking it brings the box of that licence
+	if pg.eval(`document.querySelector('[data-feature="3d.stable-fast-3d"]').disabled`) != "false" {
+		t.Error("Stable Fast 3D is not locked: the plan already refuses to install it without its licence")
 	}
+	pg.click(`[data-feature="3d.stable-fast-3d"]`)
+	pg.waitFor("the licence of Stable Fast 3D", `document.querySelector('#licences .accept-input[data-licence="stability-community"]') ? 'yes' : ''`)
+	pg.click(`[data-feature="3d.stable-fast-3d"]`)
+	pg.waitFor("Stable Fast 3D unticked", `document.querySelector('[data-feature="3d.stable-fast-3d"]').checked ? '' : 'yes'`)
 	pg.waitFor("the total", `document.querySelector('#needed') ? document.querySelector('#needed').textContent : ''`)
 	if got := pg.eval(`document.querySelectorAll('#time-estimate dt').length`); got != "4" {
 		t.Errorf("the plan says how long it takes at four example speeds: %s rows", got)
@@ -309,6 +366,52 @@ func TestThePageWalksTheFourScreensAndWritesNothingBeforeTheInstall(t *testing.T
 	if f.finished.Load() != 1 {
 		t.Errorf("finish ran %d times", f.finished.Load())
 	}
+	// the language of this page goes with the address when the panel is opened
+	if got := pg.eval(`withLang('http://127.0.0.1:4666/')`); got != "http://127.0.0.1:4666/?lang=en" {
+		t.Errorf("the panel opens in the language of the page: %q", got)
+	}
+	if got := pg.eval(`withLang('http://127.0.0.1:4666/?lang=es')`); got != "http://127.0.0.1:4666/?lang=es" {
+		t.Errorf("a language already in the address stays: %q", got)
+	}
+}
+
+// In a container there is nothing to choose about how to install, so the page goes from the machine to the features; a server with no desktop does not promise an
+// icon; and the notices about unsigned programs are only of the system they are about.
+func TestInAContainerWithNoDesktopThePageSkipsHowAndPromisesNoIcon(t *testing.T) {
+	oldC, oldD := containerKind, hasDesktop
+	containerKind, hasDesktop = func() string { return "lxc" }, func(string) bool { return false }
+	defer func() { containerKind, hasDesktop = oldC, oldD }()
+	f := &fakeEnv{mach: nvidia8GB}
+	f.dir = filepath.Join(t.TempDir(), "veritmo")
+	s, _ := newTestServer(t, f)
+	url, serve, shutdown, err := s.Listen(0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	go serve()
+	defer shutdown(context.Background())
+	pg := launch(t)
+	pg.navigate(url + "&lang=en")
+	pg.waitFor("the machine", `document.querySelector('#tier-name') ? 'yes' : ''`)
+	pg.click("#btn-continue")
+	pg.waitFor("the features straight away", `document.querySelectorAll('[data-feature]').length > 5 ? 'yes' : ''`)
+	if pg.eval(`document.querySelector('#screen-how') ? 'yes' : 'no'`) != "no" {
+		t.Error("the how screen is skipped in a container")
+	}
+	pg.click("#btn-back")
+	pg.waitFor("back to the machine", `document.querySelector('#screen-machine') ? 'yes' : ''`)
+	pg.click("#btn-continue")
+	pg.waitFor("the features", `document.querySelectorAll('[data-feature]').length > 5 ? 'yes' : ''`)
+	pg.click("#btn-install")
+	pg.waitFor("the finished install", `document.querySelector('#finish-hint') ? document.querySelector('#finish-hint').textContent : ''`)
+	if got := pg.eval(`document.querySelector('#finish-hint').textContent`); strings.Contains(got, "icon") {
+		t.Errorf("no desktop, no icon: %q", got)
+	}
+	// with the server already running (the page is served by it) there is nothing left to start: it only says to open it
+	pg.eval(`S.machine.embedded = true; installScreen(); 'ok'`)
+	if got := pg.eval(`document.querySelector('#finish-hint').textContent`); !strings.Contains(got, "already running") || strings.Contains(got, "One step is left") {
+		t.Errorf("a server that is running is not started by Open Veritmo: %q", got)
+	}
 }
 
 func TestClosingAtTheFirstScreenInTheBrowserWritesNothing(t *testing.T) {
@@ -330,6 +433,7 @@ func TestClosingAtTheFirstScreenInTheBrowserWritesNothing(t *testing.T) {
 	if pg.eval(`document.querySelector('#no-release') ? 'yes' : ''`) != "" {
 		t.Error("with a manifest there is no warning about the release")
 	}
+	pg.closable()
 	pg.click("#btn-close")
 	pg.waitFor("the closing message", `document.querySelector('#closed') ? 'yes' : ''`)
 	select {
@@ -448,6 +552,7 @@ func TestExitAtTheTopEndsTheProgramInTheBrowser(t *testing.T) {
 	pg.navigate(url)
 	pg.waitFor("the tier", `document.querySelector('#tier-name') ? 'yes' : ''`)
 	pg.eval(`S.step = 2; render(); 'ok'`) // not the first screen: Exit is on all of them
+	pg.closable()
 	pg.click("#btn-exit")
 	pg.waitFor("the closed page", `document.querySelector('#closed') && document.body.innerText.includes(S.lang === 'es' ? 'cerrar esta pestaña' : 'close this tab') ? 'yes' : ''`)
 	if !waitDone(s, 3*time.Second) {
@@ -564,12 +669,16 @@ func TestThePageUsesAFolderOfModelsThePersonHas(t *testing.T) {
 	pg.waitFor("the refusal", `document.querySelector('#local-error') ? 'yes' : ''`)
 }
 
-// Inside the desktop app the page asks the app for the system's dialogs and sends links to the system browser. Here the app is a stand-in that answers the
-// messages the page posts (the real one is veritmo-desktop; its side is tested in desktop/internal/bridge).
-func TestThePageInsideTheDesktopAppUsesTheAppForFoldersLinksAndFiles(t *testing.T) {
-	dir := installFolder(t, twoFiles, twoItems)
-	f := &fakeEnv{mach: nvidia8GB, dir: dir}
+// In the container of the Proxmox script the install folder is small and the models are on a NAS: the page must not call it "does not fit" for the sum of
+// both, and must say where the models go and how much room they have.
+func TestThePageMeasuresTheInstallFolderOnlyWithTheProgramsWhenTheModelsAreOutside(t *testing.T) {
+	shared := mustEval(t, t.TempDir())
+	f := &fakeEnv{mach: nvidia8GB, free: 1 * gb, freeAt: map[string]uint64{shared: 800 * gb}}
+	f.dir = filepath.Join(t.TempDir(), "veritmo")
 	s, _ := newTestServer(t, f)
+	if err := LinkSharedModels(f.dir, shared); err != nil {
+		t.Fatal(err)
+	}
 	url, serve, shutdown, err := s.Listen(0)
 	if err != nil {
 		t.Fatal(err)
@@ -577,44 +686,41 @@ func TestThePageInsideTheDesktopAppUsesTheAppForFoldersLinksAndFiles(t *testing.
 	go serve()
 	defer shutdown(context.Background())
 	pg := launch(t)
-	pg.navigate(url + "&desktop=1&lang=en")
-	pg.waitFor("the page", `typeof pickFolder === 'function' && document.querySelector('#app') ? 'yes' : ''`)
-	if pg.eval(`inApp() ? 'yes' : 'no'`) != "no" {
-		t.Fatal("without the host of the app the page is not inside the app, whatever the address says")
+	pg.navigate(url + "&lang=en")
+	pg.waitFor("the tier", `document.querySelector('#tier-name') ? 'yes' : ''`)
+	pg.click("#btn-continue")
+	pg.waitFor("how", `document.querySelector('#screen-how') ? 'yes' : ''`)
+	pg.click("#btn-continue")
+	pg.waitFor("the features", `document.querySelectorAll('[data-feature]').length > 5 ? 'yes' : ''`)
+	pg.waitFor("the folder checked", `document.querySelector('#location-status .msg') ? 'yes' : ''`)
+	if got := pg.eval(`document.querySelector('.loc-no-space') ? 'yes' : ''`); got != "" {
+		t.Errorf("the page says it does not fit with the models on another disk: %s", pg.eval(`document.querySelector('#location-status').innerText`))
 	}
-	// the stand-in for the app's window host
-	pg.eval(`window.__sent = [];
-	  window.webkit = { messageHandlers: { external: { postMessage(raw) {
-	    const m = JSON.parse(raw); window.__sent.push(m);
-	    const answer = m.cmd === 'pickFolder' ? { path: '/picked/by/the/app' } : m.cmd === 'saveFile' ? { path: '/saved/r.json' } : { opened: true };
-	    setTimeout(() => window.veritmoDesktopReply(m.id, answer), 5);
-	  } } } }; 'ok'`)
-	if pg.eval(`inApp() ? 'yes' : ''`) != "yes" {
-		t.Fatal("with ?desktop=1 and the host of the app the page knows it is inside the app")
+	if pg.eval(`document.querySelector('#models-needed') ? 'yes' : ''`) != "yes" || !strings.Contains(pg.eval(`document.querySelector('#models-needed').textContent`), shared) {
+		t.Errorf("it does not say where the models go: %q", pg.eval(`document.querySelector('#screen-what').innerText`))
 	}
-	// the folder: the app's dialog, then the same treatment as a folder picked on the server
-	pg.eval(`window.__r = null; pickFolder('/start', false).then((r) => { window.__r = r; }, (e) => { window.__r = { error: e.message }; }); 'ok'`)
-	got := pg.waitFor("the folder", `window.__r ? JSON.stringify(window.__r) : ''`)
-	if !strings.Contains(got, "/picked/by/the/app") {
-		t.Errorf("the page goes on with the folder the app picked: %s", got)
+	if !strings.Contains(pg.eval(`document.querySelector('#location p.meta').textContent`), "Only the programs go here") {
+		t.Errorf("the introduction of the folder: %q", pg.eval(`document.querySelector('#location p.meta').textContent`))
 	}
-	if pg.eval(`JSON.stringify(window.__sent[0])`) != `{"v":1,"id":1,"cmd":"pickFolder","start":"/start"}` {
-		t.Errorf("the page asked the app: %s", pg.eval(`JSON.stringify(window.__sent[0])`))
+	if pg.eval(`document.querySelector('#btn-install').disabled ? 'off' : 'on'`) != "on" {
+		t.Errorf("the install button is off: %q", pg.eval(`document.querySelector('#screen-what').innerText`))
 	}
-	// links to other sites, and window.open, go to the system browser
-	pg.eval(`const a = document.createElement('a'); a.id = 'ext'; a.href = 'https://github.com/x/issues/new'; a.target = '_blank'; a.textContent = 'x'; document.body.appendChild(a); a.click(); window.open('https://example.org/docs'); 'ok'`)
-	pg.waitFor("the links", `window.__sent.filter((m) => m.cmd === 'openExternal').length === 2 ? 'yes' : ''`)
-	if urls := pg.eval(`window.__sent.filter((m) => m.cmd === 'openExternal').map((m) => m.url).join(' ')`); urls != "https://github.com/x/issues/new https://example.org/docs" {
-		t.Errorf("%s", urls)
+	// the time of the download counts the models too, not only the programs that stay in the install folder
+	want := pg.eval(`(() => { const p = S.plan; return gb(Math.max(0, p.needed_bytes - (p.local_bytes || 0))); })()`)
+	onlyPrograms := pg.eval(`gb(S.plan.install_bytes)`)
+	if want == onlyPrograms {
+		t.Fatalf("the test does not tell the programs from the whole: both are %s", want)
 	}
-	if pg.eval(`location.href.startsWith('http://127.0.0.1') ? 'yes' : ''`) != "yes" {
-		t.Error("the window never leaves the program's own page")
+	if got := pg.eval(`document.querySelector('#time-estimate') ? document.querySelector('#time-estimate').textContent : ''`); !strings.Contains(got, want) {
+		t.Errorf("the time estimate is not of the whole download (%s): %q", want, got)
 	}
 }
 
-// Outside the app, with no host, the page does what it always did.
-func TestThePageOutsideTheDesktopAppDoesNotAskForAnything(t *testing.T) {
-	f := &fakeEnv{}
+// The step after the machine never looks frozen: while the plan is made the page draws the blocks of what is coming and says what it is doing, and the plan is
+// already being made from the first page (so the wait is only what is left of it).
+func TestThePageShowsWhatItIsDoingWhileThePlanIsMade(t *testing.T) {
+	f := &fakeEnv{mach: nvidia8GB, slow: 2 * time.Second}
+	f.dir = filepath.Join(t.TempDir(), "veritmo")
 	s, _ := newTestServer(t, f)
 	url, serve, shutdown, err := s.Listen(0)
 	if err != nil {
@@ -623,9 +729,24 @@ func TestThePageOutsideTheDesktopAppDoesNotAskForAnything(t *testing.T) {
 	go serve()
 	defer shutdown(context.Background())
 	pg := launch(t)
-	pg.navigate(url + "&desktop=1") // the address says it, but there is no host of an app behind it
-	pg.waitFor("the page", `typeof pickFolder === 'function' ? 'yes' : ''`)
-	if pg.eval(`inApp() ? 'yes' : 'no'`) != "no" {
-		t.Error("no host, no app")
+	pg.navigate(url + "&lang=en")
+	pg.waitFor("the machine", `document.querySelector('#tier-name') ? 'yes' : ''`)
+	pg.click("#btn-continue")
+	pg.waitFor("the how screen", `document.querySelector('#screen-how') ? 'yes' : ''`)
+	pg.click("#btn-continue")
+	// at once: the blocks and the line, not an empty page
+	pg.waitFor("the stand-in", `document.querySelector('#screen-what[aria-busy=true] .bone') ? 'yes' : ''`)
+	if got := pg.eval(`document.querySelector('#loading-status').textContent`); !strings.Contains(got, "card") {
+		t.Errorf("it says what it is doing: %q", got)
+	}
+	if pg.eval(`document.querySelector('#btn-back') ? 'yes' : 'no'`) == "yes" && pg.eval(`document.querySelector('#screen-what [data-feature]') ? 'yes' : 'no'`) == "yes" {
+		t.Error("the features are not there yet")
+	}
+	pg.waitFor("the features", `document.querySelectorAll('[data-feature]').length > 5 ? 'yes' : ''`)
+	if pg.eval(`document.querySelector('.bone') ? 'yes' : 'no'`) != "no" {
+		t.Error("the stand-in is gone when the plan arrives")
+	}
+	if n := f.detected.Load(); n > 3 {
+		t.Errorf("the machine is read a few times, not once per question: %d", n)
 	}
 }

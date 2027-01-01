@@ -12,6 +12,7 @@ import (
 
 	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/events"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
 	"veritmo/internal/project/export"
@@ -440,5 +441,13 @@ func TestRunImages_ModelSetInManifestAndArgs(t *testing.T) {
 	cfg.Defaults.ModelSet.VAE = "other.safetensors"
 	if after := cache.ImageHash(SceneImageParams(cfg, cfg.Scenes[0], 100, 0)); after == before {
 		t.Error("changing the vae must change the image hash")
+	}
+}
+
+// A program that is not there says which it is, for a screen to say it.
+func TestPreflight_TheMissingProgramHasItsCode(t *testing.T) {
+	code, values := reason.Of(Preflight(config.ModeImages, false, lookFrom("ffmpeg")))
+	if code != reason.NotInstalled || values["name"] != "sd" || values["kind"] != "program" {
+		t.Errorf("%q %v", code, values)
 	}
 }

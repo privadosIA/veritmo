@@ -115,7 +115,11 @@ func TestDatabase_TestsAndCopiesToMySQL(t *testing.T) {
 	now := time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
 	seedStat(t, s, statRun{id: "a", project: "demo", state: StateSucceeded, created: now, durS: 5, events: []string{ev("phase_end", "render", 100)}})
 	seedStat(t, s, statRun{id: "b", project: "mobile-x", state: StateFailed, created: now.Add(time.Minute), durS: 5})
-	_ = s.rm.hist.addCalibration([]CalibrationSample{{RunID: "a", GPU: "RTX", Kind: "render", Expected: 1, Actual: 2, Ratio: 2, At: now}})
+	// a time finer than what MySQL keeps: the second copy still knows the row
+	_ = s.rm.hist.addCalibration([]CalibrationSample{{RunID: "a", GPU: "RTX", Kind: "render", Expected: 1, Actual: 2, Ratio: 2, At: now.Add(123456789 * time.Nanosecond)}})
+	if err := s.rm.hist.db.Create(&RunSample{RunID: "a", TS: now.Add(987654321 * time.Nanosecond), GPU: 0, VRAMUsedMB: 1}).Error; err != nil {
+		t.Fatal(err)
+	}
 
 	if rec := doJSON(t, h, http.MethodPost, "/api/settings/database/copy", nil); rec.Code != http.StatusConflict {
 		t.Fatalf("copy before saving: %d", rec.Code)
@@ -123,13 +127,13 @@ func TestDatabase_TestsAndCopiesToMySQL(t *testing.T) {
 	doJSON(t, h, http.MethodPut, "/api/settings/database", form)
 	rec = doJSON(t, h, http.MethodPost, "/api/settings/database/copy", nil)
 	var cp databaseCopyResult
-	if err := json.Unmarshal(rec.Body.Bytes(), &cp); err != nil || rec.Code != http.StatusOK || cp.Copied["runs"] != 2 || cp.Copied["run_events"] != 1 || cp.Copied["calibration_samples"] != 1 {
+	if err := json.Unmarshal(rec.Body.Bytes(), &cp); err != nil || rec.Code != http.StatusOK || cp.Copied["runs"] != 2 || cp.Copied["run_events"] != 1 || cp.Copied["calibration_samples"] != 1 || cp.Copied["run_samples"] != 1 {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
 	}
 	// Twice changes nothing.
 	rec = doJSON(t, h, http.MethodPost, "/api/settings/database/copy", nil)
 	_ = json.Unmarshal(rec.Body.Bytes(), &cp)
-	if cp.Copied["runs"] != 0 || cp.Copied["run_events"] != 0 {
+	if cp.Copied["runs"] != 0 || cp.Copied["run_events"] != 0 || cp.Copied["calibration_samples"] != 0 || cp.Copied["run_samples"] != 0 {
 		t.Errorf("a second copy adds nothing: %+v", cp)
 	}
 

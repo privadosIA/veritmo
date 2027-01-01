@@ -28,6 +28,7 @@ import (
 	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/licence"
 	"veritmo/internal/platform/media"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/platform/settings"
 	"veritmo/internal/platform/store"
 	"veritmo/internal/server/api"
@@ -94,6 +95,9 @@ type runManager struct {
 	counter int
 	// idSuffix ends the ids of the runs (see newInstanceSuffix).
 	idSuffix string
+
+	// folders says why no run may start: a folder of models or results that is not there. Nil, or a nil answer: go on.
+	folders func() error
 
 	sampler *resourceSampler
 
@@ -215,8 +219,9 @@ type LaunchError struct {
 	Status int
 	Code   string
 	Msg    string
-	// Reason is the availability reason behind the error, when there is one (not_running).
+	// Reason is the availability reason behind the error, when there is one (not_running), and Values its figures.
 	Reason string
+	Values map[string]any
 }
 
 func (e *LaunchError) Error() string { return e.Msg }
@@ -225,6 +230,11 @@ func (e *LaunchError) Error() string { return e.Msg }
 // schedules its lane. It returns the run snapshot and its queue position
 // (0 = running next / already dispatched).
 func (m *runManager) launch(projectID string, req RunRequest) (Run, int, *LaunchError) {
+	if m.folders != nil {
+		if err := m.folders(); err != nil {
+			return Run{}, 0, &LaunchError{Status: http.StatusServiceUnavailable, Code: api.CodeInternal, Msg: err.Error()}
+		}
+	}
 	// A song that asks for parts (song_parts) gets the tracks and the mix of them before anything is checked; a launch that is then refused puts the definition back.
 	if row, err := m.projects.Get(projectID); err == nil {
 		withParts, changed, perr := config.MaterializeSongParts([]byte(row.Definition))
@@ -287,7 +297,8 @@ func (m *runManager) launchProject(projectID string, req RunRequest) (Run, int, 
 		previewSeed = &seed
 	}
 	if err := pipeline.PreflightFor(cfg, req.Only, m.lookPath); err != nil {
-		return Run{}, 0, &LaunchError{Status: http.StatusUnprocessableEntity, Code: api.CodeValidation, Msg: err.Error()}
+		why, values := reason.Of(err)
+		return Run{}, 0, &LaunchError{Status: http.StatusUnprocessableEntity, Code: api.CodeValidation, Msg: err.Error(), Reason: why, Values: values}
 	}
 	if _, err := pipeline.ParseGPUs(req.GPU); err != nil {
 		return Run{}, 0, &LaunchError{Status: http.StatusUnprocessableEntity, Code: api.CodeValidation, Msg: fmt.Sprintf("gpu: %v", err)}
@@ -505,9 +516,11 @@ func (m *runManager) work(ctx context.Context, rn *run) {
 	case m.shuttingDown || m.rootCtx.Err() != nil:
 		rn.rec.State = StateInterrupted
 		rn.rec.Error = "server shut down during the run"
+		rn.rec.ErrorCode = EndServerStopped
 	default:
 		rn.rec.State = StateFailed
 		rn.rec.Error = err.Error()
+		rn.rec.ErrorCode, rn.rec.ErrorValues = reason.Of(err)
 	}
 	if err := m.hist.saveRun(&rn.rec); err != nil {
 		slog.Warn("cannot persist a run", "run", rn.rec.ID, "err", err)
@@ -580,6 +593,9 @@ func (m *runManager) recordCalibration(rn *run) {
 	samples := CalibrationSamplesOn(m.catalog(), rn.rec.ID, gpu, names, rn.cfg, lines, rn.rec.State == StateSucceeded)
 	if rn.cfg.Output.Mode == config.ModeMusic { // the calls the parts of a song made, to say how long the next ones take
 		samples = append(samples, partSamples(rn.rec.ID, gpu, names, rn.cfg, lines, songSecondsOf(rn.cfg, rn.dir), rn.rec.State == StateSucceeded)...)
+	}
+	if rn.cfg.Output.Mode == config.ModeVideoEdit && rn.rec.State == StateSucceeded {
+		samples = append(samples, motionSamples(rn.rec.ID, gpu, rn.cfg, rn.dir, lines)...)
 	}
 	if err := m.hist.addCalibration(samples); err != nil {
 		slog.Warn("cannot store the timings of a run", "run", rn.rec.ID, "err", err)
@@ -922,7 +938,7 @@ func (h *Handler) handleRunLaunch(w http.ResponseWriter, r *http.Request) {
 	rec, pos, lerr := h.rm.launch(id, req)
 	if lerr != nil {
 		if lerr.Reason != "" {
-			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason}})
+			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason, Values: lerr.Values}})
 			return
 		}
 		api.WriteError(w, lerr.Status, lerr.Code, lerr.Msg)
@@ -930,7 +946,11 @@ func (h *Handler) handleRunLaunch(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := map[string]any{"run": rec, "queue_position": pos}
 	// A low disk is a warning, never a reason not to start.
-	if msg := lowDiskWarning(h.resultsDisk()); msg != "" {
+	var need int64
+	if cfg, err := h.ProjectConfig(id); err == nil {
+		need = estimateRunBytes(cfg)
+	}
+	if msg := lowDiskWarning(h.resultsDisk(), need); msg != "" {
 		resp["warnings"] = []string{msg}
 	}
 	api.WriteJSON(w, http.StatusAccepted, resp)

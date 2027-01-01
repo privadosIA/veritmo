@@ -26,7 +26,7 @@ import (
 
 // Workspace is what the generations ask of the workspace family: the managed projects and their runs (a *workspace.Handler is one).
 type Workspace interface {
-	CreateManaged(info *workspace.ManagedInfo, scenes []byte, picture []byte, pictureName string) (workspace.Run, *workspace.LaunchError)
+	CreateManaged(info *workspace.ManagedInfo, scenes []byte, picture []byte, pictureName, originalName string) (workspace.Run, *workspace.LaunchError)
 	ReadManaged(id string) (*workspace.ManagedInfo, bool)
 	ManagedPage(prefix string, clients []string, params store.ListParams) ([]*workspace.ManagedInfo, int64, error)
 	RunRecord(id string) (*workspace.Run, error)
@@ -57,6 +57,8 @@ const maxGenerationBody = generate.MaxImageBytes + 1<<20
 
 // generationRequest is what a call asks for, and what the record of the generation keeps of it.
 type generationRequest struct {
+	original string // what the person called the picture they sent
+
 	Prompt string  `json:"prompt,omitempty"`
 	Engine string  `json:"engine,omitempty"`
 	Detail string  `json:"detail,omitempty"`
@@ -91,11 +93,14 @@ type generationView struct {
 	Detail string `json:"detail"`
 	Name   string `json:"name"`
 	// Model is the <pack>/<name> in the library, once it is made.
-	Model      string     `json:"model,omitempty"`
-	Error      string     `json:"error,omitempty"`
-	CreatedAt  time.Time  `json:"created_at"`
-	FinishedAt *time.Time `json:"finished_at,omitempty"`
-	Run        string     `json:"run"`
+	Model string `json:"model,omitempty"`
+	Error string `json:"error,omitempty"`
+	// ErrorCode and ErrorValues are Error for a screen to say in its language.
+	ErrorCode   string         `json:"error_code,omitempty"`
+	ErrorValues map[string]any `json:"error_values,omitempty"`
+	CreatedAt   time.Time      `json:"created_at"`
+	FinishedAt  *time.Time     `json:"finished_at,omitempty"`
+	Run         string         `json:"run"`
 }
 
 func (h *Handler) needWorkspace(w http.ResponseWriter) bool {
@@ -138,6 +143,7 @@ func readGenerationRequest(w http.ResponseWriter, r *http.Request) (req generati
 		f, hdr, err := r.FormFile("image")
 		if err == nil {
 			defer f.Close()
+			req.original = hdr.Filename
 			if hdr.Size > generate.MaxImageBytes {
 				api.WriteError(w, http.StatusRequestEntityTooLarge, api.CodeInvalid, fmt.Sprintf("the image part is larger than %d MB", generate.MaxImageBytes>>20))
 				return req, nil, false
@@ -239,10 +245,10 @@ func (h *Handler) handleGenerationCreate(w http.ResponseWriter, r *http.Request)
 	stored.Client = &client
 	body, _ := json.Marshal(stored)
 	info := &workspace.ManagedInfo{ID: id, Kind: workspace.KindModelGeneration, CreatedAt: time.Now().UTC(), Request: body}
-	rec, lerr := h.ws.CreateManaged(info, yml, image, picture)
+	rec, lerr := h.ws.CreateManaged(info, yml, image, picture, req.original)
 	if lerr != nil {
 		if lerr.Reason != "" {
-			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason}})
+			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason, Values: lerr.Values}})
 			return
 		}
 		api.WriteError(w, lerr.Status, lerr.Code, lerr.Msg)
@@ -301,17 +307,18 @@ func (h *Handler) generationViewOf(info *workspace.ManagedInfo, run *workspace.R
 	case workspace.StateSucceeded:
 		v.State = genDone
 	case workspace.StateCancelled:
-		v.State, v.Error = genCancelled, "cancelled"
+		v.State, v.Error, v.ErrorCode = genCancelled, "cancelled", workspace.EndCancelled
 	case workspace.StateInterrupted:
-		v.State, v.Error = genFailed, "interrupted: the server stopped before it ended"
+		v.State, v.Error, v.ErrorCode = genFailed, "interrupted: the server stopped before it ended", workspace.EndServerStopped
 	default:
 		v.State, v.Error = genFailed, firstText(run.Error, "the run failed")
+		v.ErrorCode, v.ErrorValues = run.ErrorCode, run.ErrorValues
 	}
 	if v.State == genDone {
 		if models, _ := h.lib.Models(assets3d.Query{Pack: assets3d.GeneratedPackID, Project: info.ID, Limit: 1}); len(models) > 0 {
 			v.Model = models[0].ID
 		} else {
-			v.State, v.Error = genFailed, "the model is not in the library any more"
+			v.State, v.Error, v.ErrorCode = genFailed, "the model is not in the library any more", workspace.EndResultGone
 		}
 	}
 	return v

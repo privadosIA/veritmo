@@ -303,7 +303,7 @@ func reportOf(r *Result, o Options) string {
 	case o.Out != "":
 		w("- Bundle: `%s`", o.Out)
 	default:
-		w("- Store: `%s`", o.Dir)
+		w("- Written to: the database the server uses (the downloads and this report are in `%s`)", CacheDir(o.Dir))
 	}
 	w("- Allow-list of licences: %s\n", strings.Join(AllowedLicences, ", "))
 	w("## Sources used\n")

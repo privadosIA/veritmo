@@ -38,6 +38,12 @@ Four ways, from the easiest to the most hands-on. All of them look at your machi
 | **Docker Compose** | Linux with Docker and an NVIDIA card; everything in one file | `bash scripts/compose-init.sh`, then `docker compose --profile install run --rm installer` (once) and `docker compose up -d`: the server, its database, Prometheus and Grafana. | [COMPOSE.md](docs/COMPOSE.md) |
 | **From the source, by hand** | Linux, or whoever wants to see every piece | `bash scripts/install.sh --check`, then `bash scripts/install.sh`: it installs what is missing, asking about each piece. It is also how to build the engines yourself. | [INSTALL.md](docs/INSTALL.md#the-installer) |
 
+**On a Mac with Apple Silicon** (macOS 14 or later), one line in Terminal takes the last release and opens its setup ([more](docs/INSTALL.md#on-a-mac-in-one-line)):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/privadosIA/veritmo/main/scripts/install-macos.sh | sh
+```
+
 The Compose stack uses the published images (`ghcr.io/privadosia/veritmo-server` and `veritmo-tools`; nothing in them is a model, and [docs/IMAGES.md](docs/IMAGES.md) lists what they hold, with each licence). It leaves out the dashboard, a separate project ([dashboards-labs](https://github.com/privadosIA/dashboards-labs)) that connects from outside ([how](docs/COMPOSE.md#the-dashboard-connects-from-outside)), and a container for the .NET services (the song recognition and the vision of the video-edit tools): the server runs those itself from the installation folder, and where it has none the tasks that need them are reported unavailable, with their reason.
 
 New here? **[docs/TUTORIAL.md](docs/TUTORIAL.md)** explains the concepts, the same things from the terminal and a complete worked example ([also in Spanish](docs/TUTORIAL.es.md)).
@@ -68,7 +74,7 @@ Veritmo gives your machine a tier before it installs anything, so you know what 
 | Run it in a Proxmox container, light, with the models and what is generated in folders of the host | [docs/PROXMOX.md](docs/PROXMOX.md) ([español](docs/PROXMOX.es.md)) |
 | Concepts, the terminal and a complete worked example | [docs/TUTORIAL.md](docs/TUTORIAL.md) ([español](docs/TUTORIAL.es.md)) |
 | The command line: usage, flags, using both GPUs | [docs/CLI.md](docs/CLI.md) ([español](docs/CLI.es.md)) |
-| The published images (what is in them, with each licence), the Compose stack and how a release is made | [docs/IMAGES.md](docs/IMAGES.md), [docs/COMPOSE.md](docs/COMPOSE.md), [docs/RELEASING.md](docs/RELEASING.md) |
+| The published images (what is in them, with each licence), the Compose stack | [docs/IMAGES.md](docs/IMAGES.md), [docs/COMPOSE.md](docs/COMPOSE.md) |
 | The ten repositories of the family and their licences; what changed in each version | [docs/REPOSITORIES.md](docs/REPOSITORIES.md), [CHANGELOG.md](CHANGELOG.md) ([español](CHANGELOG.es.md)) |
 | The `scenes.yaml` reference: scenes, animation, own pictures and clips, motion graphics and overlays, model sets, images and music modes | [docs/SCENES_YAML.md](docs/SCENES_YAML.md) |
 | The management server and dashboard: API, models, voices, LoRAs, remote use, Settings (the Ollama address, providers and API keys, which provider runs each task) | [docs/SERVER.md](docs/SERVER.md) |

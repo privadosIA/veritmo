@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -60,16 +61,18 @@ func (s *stubVision) Control(_ context.Context, frames, out string, _ int) (vide
 
 // sdStandIn records what sd was asked and writes the .avi it would: frames frames at 16 per second.
 type sdStandIn struct {
+	calls   [][]string
 	frames  int
 	nothing bool
 	err     error
+	program string
 	dir     string
 	env     []string
 	args    []string
 }
 
-func (s *sdStandIn) run(_ context.Context, dir string, env, args []string) ([]byte, error) {
-	s.dir, s.env, s.args = dir, env, args
+func (s *sdStandIn) run(_ context.Context, program, dir string, env, args []string) ([]byte, error) {
+	s.program, s.dir, s.env, s.args = program, dir, env, args
 	if s.err != nil {
 		return nil, s.err
 	}
@@ -77,7 +80,12 @@ func (s *sdStandIn) run(_ context.Context, dir string, env, args []string) ([]by
 		return nil, nil
 	}
 	out := args[len(args)-1]
-	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=16", "-frames:v", fmt.Sprint(s.frames), "-c:v", "mjpeg", out+".avi")
+	s.calls = append(s.calls, args)
+	frames := s.frames
+	if frames == 0 { // as many as it is asked for
+		frames, _ = strconv.Atoi(arg(args, "--video-frames"))
+	}
+	cmd := exec.Command("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=64x48:rate=16", "-frames:v", fmt.Sprint(frames), "-c:v", "mjpeg", out+".avi")
 	if b, err := cmd.CombinedOutput(); err != nil {
 		return nil, fmt.Errorf("%w: %s", err, b)
 	}
@@ -117,7 +125,7 @@ func withStubs(c *Catalog, v *stubVision, sd *sdStandIn) {
 }
 
 func TestSdArgs_TheMeasuredRecipe(t *testing.T) {
-	a := sdArgs(832, 480, "/p/ref.png", "/c", "two dancers", 0.6, 6, "/o/m.mp4")
+	a := sdArgs(832, 480, 33, "/p/ref.png", "/c", "two dancers", 0.6, 6, "/o/m.mp4")
 	joined := strings.Join(a, " ")
 	for _, want := range []string{"-M vid_gen", "--diffusion-model models/video/wan2.1_vace_1.3B_fp16.safetensors", "--vae models/video/wan_2.1_vae.safetensors",
 		"--t5xxl models/video/umt5-xxl-encoder-Q8_0.gguf", "-W 832", "-H 480", "--steps 20", "--cfg-scale 6", "--sampling-method euler",
@@ -129,17 +137,18 @@ func TestSdArgs_TheMeasuredRecipe(t *testing.T) {
 	if a[len(a)-1] != "/o/m.mp4" {
 		t.Errorf("the output is the last argument: %v", a[len(a)-2:])
 	}
-	if blank := sdArgs(832, 480, "r", "c", "  ", 1, 6, "o"); arg(blank, "-p") == "" {
+	if blank := sdArgs(832, 480, 33, "r", "c", "  ", 1, 6, "o"); arg(blank, "-p") == "" {
 		t.Error("a blank prompt must still give sd one")
 	}
 	// the guidance is the cfg scale: 6 is the measured recipe and a lower one is a choice
-	if g := sdArgs(832, 480, "r", "c", "p", 0.6, 4.5, "o"); arg(g, "--cfg-scale") != "4.5" {
+	if g := sdArgs(832, 480, 33, "r", "c", "p", 0.6, 4.5, "o"); arg(g, "--cfg-scale") != "4.5" {
 		t.Errorf("cfg scale = %q", arg(g, "--cfg-scale"))
 	}
 }
 
 func TestMotionControl_TheGuidanceReachesSdAndDefaultsToTheMeasuredOne(t *testing.T) {
-	c := NewCatalog()
+	c := motionCatalog()
+	withModels(t)
 	v, sd := &stubVision{ready: true, people: true}, &sdStandIn{frames: 33}
 	withStubs(c, v, sd)
 	if _, err := c.runMotionControl(context.Background(), motionJob(t, nil, 480, 866)); err != nil {
@@ -157,7 +166,8 @@ func TestMotionControl_TheGuidanceReachesSdAndDefaultsToTheMeasuredOne(t *testin
 }
 
 func TestMotionControl_RunsSdOnTheControlAndGivesTheConvertedClip(t *testing.T) {
-	c := NewCatalog()
+	c := motionCatalog()
+	withModels(t)
 	v, sd := &stubVision{ready: true, people: true}, &sdStandIn{frames: 33}
 	withStubs(c, v, sd)
 	job := motionJob(t, map[string]any{"prompt": "she dances", "strength": 0.8, "start": 0.5}, 480, 866)
@@ -169,16 +179,16 @@ func TestMotionControl_RunsSdOnTheControlAndGivesTheConvertedClip(t *testing.T) 
 	if arg(sd.args, "-W") != "480" || arg(sd.args, "-H") != "832" || arg(sd.args, "--vace-strength") != "0.8" || arg(sd.args, "-p") != "she dances" {
 		t.Errorf("args = %v", sd.args)
 	}
-	if v.called != 1 || arg(sd.args, "--control-video") != v.lastDir {
+	if v.called != 1 || v.lastDir != arg(sd.args, "--control-video") {
 		t.Errorf("control called %d times, sd read %s, made at %s", v.called, arg(sd.args, "--control-video"), v.lastDir)
 	}
-	if sd.dir != job.Dir || len(sd.env) != 1 || sd.env[0] != "CUDA_VISIBLE_DEVICES=1" {
+	if sd.dir != job.Dir || sd.program != "sd" || len(sd.env) != 2 || sd.env[1] != "CUDA_VISIBLE_DEVICES=1" {
 		t.Errorf("sd ran in %s with %v: it runs in the project's folder, on the card of the run", sd.dir, sd.env)
 	}
 	if res.File != "result.mp4" || res.Format != "mp4" || res.HasAudio || res.Engine != "wan2.1-vace-1.3b" || res.FPS != 16 {
 		t.Errorf("res = %+v", res)
 	}
-	if len(res.Notes) != 1 || !strings.Contains(res.Notes[0], "0.5 to 2.6 s") {
+	if len(res.Notes) != 2 || !strings.Contains(res.Notes[0], "0.5 to 2.5 s") || !strings.Contains(res.Notes[1], "comes out worse") {
 		t.Errorf("notes = %v: the result says which part was used", res.Notes)
 	}
 	if n, _ := countFrames(context.Background(), filepath.Join(job.OutDir, res.File)); n != 33 {
@@ -187,25 +197,26 @@ func TestMotionControl_RunsSdOnTheControlAndGivesTheConvertedClip(t *testing.T) 
 }
 
 func TestMotionControl_UsesTheControlTheRequestKeptWhenItFits(t *testing.T) {
-	c := NewCatalog()
+	c := motionCatalog()
+	withModels(t)
 	v, sd := &stubVision{ready: true, people: true}, &sdStandIn{frames: 33}
 	withStubs(c, v, sd)
 	job := motionJob(t, nil, 1920, 1080) // landscape picture: 832x480
 	kept := filepath.Join(job.Dir, ControlDir)
 	work := t.TempDir()
-	if _, err := PrepareControl(context.Background(), v, job.Video, 0, 832, 480, filepath.Join(work, "f"), kept); err != nil {
+	if _, err := PrepareControl(context.Background(), v, job.Video, 0, 832, 480, MotionFrames, filepath.Join(work, "f"), kept); err != nil {
 		t.Fatal(err)
 	}
 	v.called = 0
 	if _, err := c.runMotionControl(context.Background(), job); err != nil {
 		t.Fatal(err)
 	}
-	if v.called != 0 || arg(sd.args, "--control-video") != kept {
+	if v.called != 0 || CheckControlDir(arg(sd.args, "--control-video")) != nil {
 		t.Errorf("the kept control was not used: %d calls, sd read %s", v.called, arg(sd.args, "--control-video"))
 	}
 	// a kept control of another shape is made again (the picture changed between the request and the run)
 	jobPortrait := motionJob(t, nil, 480, 866)
-	if _, err := PrepareControl(context.Background(), v, jobPortrait.Video, 0, 832, 480, filepath.Join(work, "f2"), filepath.Join(jobPortrait.Dir, ControlDir)); err != nil {
+	if _, err := PrepareControl(context.Background(), v, jobPortrait.Video, 0, 832, 480, MotionFrames, filepath.Join(work, "f2"), filepath.Join(jobPortrait.Dir, ControlDir)); err != nil {
 		t.Fatal(err)
 	}
 	v.called = 0
@@ -218,7 +229,8 @@ func TestMotionControl_UsesTheControlTheRequestKeptWhenItFits(t *testing.T) {
 }
 
 func TestMotionControl_AClipThatIsNotOfTheRightLengthIsNotOffered(t *testing.T) {
-	c := NewCatalog()
+	c := motionCatalog()
+	withModels(t)
 	for name, tc := range map[string]struct {
 		sd   *sdStandIn
 		v    *stubVision
@@ -250,7 +262,8 @@ func TestMotionControl_AClipThatIsNotOfTheRightLengthIsNotOffered(t *testing.T) 
 }
 
 func TestMotionControl_ALibraryMotionNeedsTheLibrary(t *testing.T) {
-	c := NewCatalog()
+	c := motionCatalog()
+	withModels(t)
 	withStubs(c, &stubVision{ready: true, people: true}, &sdStandIn{frames: 33})
 	job := motionJob(t, nil, 480, 866)
 	job.Video, job.Motion = "", "baile"
@@ -259,50 +272,78 @@ func TestMotionControl_ALibraryMotionNeedsTheLibrary(t *testing.T) {
 	}
 }
 
+// withModels puts a stand-in of every model file where the tool looks for them.
+func withModels(t *testing.T) {
+	t.Helper()
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "models", "video"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range append(append([]string(nil), vaceFiles...), vace14Files...) {
+		if err := os.WriteFile(filepath.Join(root, "models", "video", f), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Chdir(root)
+}
+
 func TestMotionAvailable_SaysWhichPartIsMissing(t *testing.T) {
-	c := NewCatalog()
 	if ok, _ := ffmpegAvailable(); !ok {
 		t.Skip("ffmpeg is not installed")
 	}
+	c := motionCatalog()
 	root := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(root, "models", "video"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(root)
-	c.LookPath = func(string) (string, error) { return "/bin/sd", nil }
-	c.GPUMemoryMB = func() (int, error) { return 12288, nil }
-	c.SetVision(&stubVision{ready: true})
+	put := func(files ...string) {
+		for _, f := range files {
+			_ = os.WriteFile(filepath.Join(root, "models", "video", f), []byte("x"), 0o644)
+		}
+	}
 
 	ok, why := c.motionAvailable()
 	if ok || !strings.Contains(why, VaceModel) || !strings.Contains(why, VaceVAE) || !strings.Contains(why, VaceEncoder) {
 		t.Errorf("no model files: %v %q", ok, why)
 	}
-	for _, f := range vaceFiles[1:] {
-		_ = os.WriteFile(filepath.Join(root, "models", "video", f), []byte("x"), 0o644)
-	}
+	put(vaceFiles[1:]...)
 	if ok, why := c.motionAvailable(); ok || !strings.Contains(why, VaceModel) || strings.Contains(why, VaceVAE) {
 		t.Errorf("only the video model is missing: %v %q", ok, why)
 	}
-	_ = os.WriteFile(filepath.Join(root, "models", "video", VaceModel), []byte("x"), 0o644)
+	put(VaceModel)
+	// the vision service is only needed to take a movement from a video
 	if ok, why := c.motionAvailable(); !ok {
 		t.Errorf("everything is there: %q", why)
 	}
-	c.SetVision(&stubVision{ready: false})
-	if ok, why := c.motionAvailable(); ok || !strings.Contains(why, "vision service") {
-		t.Errorf("vision stopped: %v %q", ok, why)
+	c.Age = &fakeGate{notReady: fmt.Errorf("no model that passed the age test")}
+	if ok, why := c.motionAvailable(); ok || !strings.Contains(why, "age test") {
+		t.Errorf("nobody to check the age: %v %q", ok, why)
 	}
-	c.SetVision(&stubVision{ready: true})
-	c.GPUMemoryMB = func() (int, error) { return 4096, nil }
+	c.Age = nil
+	if ok, _ := c.motionAvailable(); ok {
+		t.Error("without a judge the tool is not available")
+	}
+	c.Age = &fakeGate{}
+	c.Cards = cardsOf(4096)
 	if ok, why := c.motionAvailable(); ok || !strings.Contains(why, "6.0 GB") || !strings.Contains(why, "4.0 GB") {
 		t.Errorf("a small card: %v %q: it must say what it needs and what there is", ok, why)
 	}
-	c.GPUMemoryMB = func() (int, error) { return 0, fmt.Errorf("no NVIDIA card can be read") }
+	c.Cards = func() ([]Card, error) { return nil, fmt.Errorf("no NVIDIA card can be read") }
 	if ok, why := c.motionAvailable(); ok || !strings.Contains(why, "NVIDIA") {
 		t.Errorf("no card: %v %q", ok, why)
 	}
-	c.GPUMemoryMB = func() (int, error) { return 12288, nil }
+	// a card that takes the 14B asks for the 14B and its program, even with the small one installed
+	c.Cards = cardsOf(8192, 16311)
+	if ok, why := c.motionAvailable(); ok || !strings.Contains(why, Vace14BLow) || strings.Contains(why, VaceModel) {
+		t.Errorf("the 14B is missing: %v %q", ok, why)
+	}
+	put(vace14Files...)
+	if ok, why := c.motionAvailable(); !ok {
+		t.Errorf("everything of the 14B is there: %q", why)
+	}
 	c.LookPath = func(string) (string, error) { return "", fmt.Errorf("not found") }
-	if ok, why := c.motionAvailable(); ok || !strings.Contains(why, "sd") {
-		t.Errorf("no sd: %v %q", ok, why)
+	if ok, why := c.motionAvailable(); ok || !strings.Contains(why, "sd-ideogram") {
+		t.Errorf("no sd-ideogram: %v %q", ok, why)
 	}
 }

@@ -56,6 +56,8 @@ type Options struct {
 	// Version and SizeBytes are what the entry of Windows' list of apps says (Version is the release, SizeBytes what the install takes; either may be empty/0).
 	Version   string
 	SizeBytes int64
+	// Keep are paths Sweep must not take: the ones Remove has just left because the person changed them.
+	Keep []string
 	// Run runs a program and gives what it wrote; nil runs the real one. The tests replace it.
 	Run func(name string, args ...string) ([]byte, error)
 }

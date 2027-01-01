@@ -2,6 +2,8 @@
 # Tests of the BACKEND of scripts/build-sd.sh and scripts/build-acestep.sh with a fake git, cmake and nvcc: the flags each backend
 # passes to CMake (cuda is what it always was), what each needs, and the names of the files on Windows. Nothing is built.
 source "$(dirname "${BASH_SOURCE[0]}")/lib.sh"
+# the flags compared are those of a build with no host compiler named: whoever runs the tests may have one in their environment
+unset NVCC_CCBIN
 
 setup() { # script
     sandbox
@@ -9,7 +11,7 @@ setup() { # script
     cp "$TEST_REPO/scripts/$1" "$IL_ROOT/scripts/$1"
     mkdir -p "$IL_ROOT/scripts/lib"; cp "$TEST_REPO/scripts/lib/portable-cpu.sh" "$IL_ROOT/scripts/lib/"
     CALLS="$T_DIR/calls"; : >"$CALLS"; export CALLS
-    stub git 'if [[ "$1" == clone ]]; then mkdir -p "${@: -1}/.git"; fi; exit 0'
+    stub git 'if [[ " $* " == *" clone "* ]]; then mkdir -p "${@: -1}/.git"; fi; exit 0'
     stub cmake 'echo "cmake $*" >>"$CALLS"
 if [[ "$1" == --build ]]; then
   d="$2"; mkdir -p "$d/bin" "$d/bin/Release"

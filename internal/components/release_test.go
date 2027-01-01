@@ -143,3 +143,37 @@ func TestVerifyUpstreamAcceptsTheSameFileAndNamesAChangedOne(t *testing.T) {
 		t.Fatalf("got %v", err)
 	}
 }
+
+// The files of a set (GSAP) and the ones of a list the program carries (the libraries of the blocks) are downloaded and compared too: Inter's "latest" moved, and
+// the list that pinned it stayed wrong until somebody tried to install it.
+func TestVerifyUpstreamChecksTheFilesOfASetAndTheOnesOfAList(t *testing.T) {
+	srv, sum := upstreamServer(t, "the gsap file")
+	set := func(sha string) components.Manifest {
+		return components.Manifest{Components: []components.Entry{{ID: "gsap", Engine: "chrome", System: "linux", Arch: "x64", Variant: "cpu", Origin: components.OriginUpstream,
+			Files: []components.File{{Path: "gsap.min.js", URL: srv.URL + "/piper.tar.gz", SHA256: sha}}}}}
+	}
+	if err := components.VerifyUpstream(context.Background(), set(sum), srv.Client()); err != nil {
+		t.Fatal(err)
+	}
+	err := components.VerifyUpstream(context.Background(), set(sum1), srv.Client())
+	if err == nil || !strings.Contains(err.Error(), "gsap/linux/x64/cpu:gsap.min.js: upstream file changed") {
+		t.Fatalf("a file of a set that changed: %v", err)
+	}
+
+	list := components.Manifest{Components: []components.Entry{
+		{ID: "hyperframes-libs", Engine: "chrome", System: "linux", Arch: "x64", Variant: "cpu", Origin: components.OriginUpstream, List: components.ListHyperframesLibs},
+		{ID: "hyperframes-libs", Engine: "chrome", System: "windows", Arch: "x64", Variant: "cpu", Origin: components.OriginUpstream, List: components.ListHyperframesLibs}}}
+	if err := components.VerifyUpstream(context.Background(), list, srv.Client()); err == nil || !strings.Contains(err.Error(), "was not given to check") {
+		t.Fatalf("a list nobody gave: %v", err)
+	}
+	pins := func(sha string) map[string][]components.Pin {
+		return map[string][]components.Pin{components.ListHyperframesLibs: {{Key: "inter@latest/latin-500.woff2", URL: srv.URL + "/piper.tar.gz", SHA256: sha}}}
+	}
+	if err := components.VerifyUpstreamWith(context.Background(), list, srv.Client(), pins(sum)); err != nil {
+		t.Fatal(err)
+	}
+	err = components.VerifyUpstreamWith(context.Background(), list, srv.Client(), pins(sum1))
+	if err == nil || !strings.Contains(err.Error(), "inter@latest/latin-500.woff2: upstream file changed") || strings.Count(err.Error(), "upstream file changed") != 1 {
+		t.Fatalf("a file of a list that changed, said once for the three systems: %v", err)
+	}
+}

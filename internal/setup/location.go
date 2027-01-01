@@ -254,7 +254,7 @@ func CheckLocation(dir string, need uint64, c LocationCheck) Location {
 		if _, ok := LoadRecord(dir); ok {
 			loc.HasInstall = true
 			add("has-install", "info")
-		} else if !loc.Empty {
+		} else if !loc.Empty && !onlyOurPreparation(dir) {
 			add("not-empty", "warn")
 		}
 	}
@@ -399,4 +399,19 @@ func trailingRoot(p string) string {
 		return p[len(p)-1:]
 	}
 	return ""
+}
+
+// onlyOurPreparation says the folder holds nothing but what the Proxmox script (or `veritmo setup --unattended --share-models`) leaves in it before the install: the
+// link `models` to the shared folder of the models. That folder is Veritmo's own, and "it already has things" would be a false alarm about it.
+func onlyOurPreparation(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	if err != nil || len(entries) == 0 {
+		return false
+	}
+	for _, e := range entries {
+		if e.Name() != "models" || e.Type()&os.ModeSymlink == 0 {
+			return false
+		}
+	}
+	return true
 }

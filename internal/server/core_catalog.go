@@ -1,6 +1,6 @@
 package server
 
-// core_catalog.go: the model catalog the server embeds (catalog.json, and catalog_private.json in the private edition;
+// core_catalog.go: the model catalog the server embeds (catalog.json and what the build adds to it;
 // see core_catalog_private.go). The families read it through modelcat.Entry and their Host.
 
 import (
@@ -35,6 +35,7 @@ var catalog = func() []catalogEntry {
 	for i := range c {
 		c[i].FillLicence()
 	}
+	modelcat.ResolveBases(c)
 	return c
 }()
 

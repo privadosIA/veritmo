@@ -49,7 +49,11 @@ func estimate(p *Plan, events map[string]Progress, rate float64, elapsed time.Du
 			case PhaseDone, PhaseVerify, PhaseUnpack:
 				e.DownloadedBytes += size
 			case PhaseDownload:
-				e.DownloadedBytes += min(ev.Done, size)
+				if dl, _, ok := fileFigures(ev, size); ok {
+					e.DownloadedBytes += min(dl, size)
+				} else {
+					e.DownloadedBytes += min(ev.Done, size)
+				}
 			}
 		}
 		if it.Bundled {
@@ -59,6 +63,15 @@ func estimate(p *Plan, events map[string]Progress, rate float64, elapsed time.Du
 		case PhaseDone, PhaseSkipped, PhaseFailed, PhaseVerify, PhaseUnpack:
 			continue // nothing more to download: finished, left alone, or whole and being checked
 		case PhaseDownload:
+			if dl, size, ok := fileFigures(ev, it.Size); ok { // a model of several files: what is left is what is left of all of them, not of the one that is coming in
+				if left := size - dl; left > 0 {
+					e.RemainingBytes += left
+				}
+				if it.Size <= 0 && size <= 0 {
+					e.Approximate = true
+				}
+				continue
+			}
 			if ev.Total > 0 {
 				if left := ev.Total - ev.Done; left > 0 {
 					e.RemainingBytes += left
@@ -77,4 +90,30 @@ func estimate(p *Plan, events map[string]Progress, rate float64, elapsed time.Du
 		e.Seconds = int64(float64(e.RemainingBytes)/rate + 0.5)
 	}
 	return e
+}
+
+// fileFigures adds up the files of an item that brings several: how much of them is in (a file that is done counts whole, the one that comes in counts what
+// came) and how big they are all together (the size of the item when the files do not all say theirs). ok is false for an item with one file, whose own figures
+// are the ones of the event.
+func fileFigures(ev Progress, itemSize int64) (downloaded, total int64, ok bool) {
+	if len(ev.Files) < 2 {
+		return 0, 0, false
+	}
+	known := true
+	for _, f := range ev.Files {
+		switch f.State {
+		case "done":
+			downloaded += max(f.Total, f.Done)
+		case "downloading":
+			downloaded += f.Done
+		}
+		if f.Total <= 0 {
+			known = false
+		}
+		total += f.Total
+	}
+	if !known || itemSize > total {
+		total = max(itemSize, total)
+	}
+	return downloaded, total, true
 }

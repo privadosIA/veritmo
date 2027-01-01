@@ -37,7 +37,9 @@ assert_eq "the first section is the machine's, before the components" "== What t
 assert_not_contains "the tier lines are not shown twice" "$(printf '%s\n' "$out" | sed -n '5,$p')" "Your machine is Decent tier"
 mv "$IL_ROOT/bin/veritmo" "$IL_ROOT/bin/veritmo.off"
 check
-assert_eq "the section does not change the exit status of --check" "$st" "$with_machine_status"
+# the program is a required component: without it --check says so with its status
+assert_eq "with the program there --check passes" 0 "$with_machine_status"
+assert_eq "without the program, which is required, --check fails" 1 "$st"
 cleanup_sandbox
 
 # --- a tier that rests on the experimental: four lines before the first section ----------------------------------------------------
@@ -115,6 +117,8 @@ assert_contains "it says the build is old" "$out" "did not answer"
 assert_contains "the report goes on" "$out" "== Components"
 rm -f "$IL_ROOT/bin/veritmo"
 check
-assert_eq "the exit status is the one of the components" "$st" "$old_status"
+# the old build changes nothing: the status is that of the components, and without the program, a required one, it fails
+assert_eq "with a build that does not know the subcommand --check passes" 0 "$old_status"
+assert_eq "without the program --check fails" 1 "$st"
 cleanup_sandbox
 pass_summary

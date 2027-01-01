@@ -176,3 +176,20 @@ func refArgs(in Inputs) []string {
 	}
 	return out
 }
+
+// Sources are the pictures and videos of the person a scene's clip is made with besides its picture, as they are read in the project's folder.
+func Sources(scene config.Scene) []string {
+	var in []string
+	if scene.EndImage != "" {
+		in = append(in, filepath.Join(config.SourcesSubdir, scene.EndImage))
+	}
+	if scene.References != nil {
+		for _, name := range scene.References.Images {
+			in = append(in, filepath.Join(config.SourcesSubdir, name))
+		}
+		for _, name := range scene.References.Videos {
+			in = append(in, filepath.Join(config.SourcesSubdir, name))
+		}
+	}
+	return in
+}

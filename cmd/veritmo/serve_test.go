@@ -31,18 +31,6 @@ func TestServe_RefusesNonLoopbackWithoutToken(t *testing.T) {
 	}
 }
 
-// withoutSetupLine drops the one line where the token is printed on purpose: the address of the setup page, which carries it so that it opens as printed.
-// Anywhere else in the output the token is a leak.
-func withoutSetupLine(out string) string {
-	var keep []string
-	for _, l := range strings.Split(out, "\n") {
-		if !strings.HasPrefix(l, "setup page: ") {
-			keep = append(keep, l)
-		}
-	}
-	return strings.Join(keep, "\n")
-}
-
 func TestServe_TokenNeverPrinted(t *testing.T) {
 	// A bind failure on a non-local address exits right after the startup checks, which
 	// lets us inspect output without running a server.
@@ -54,7 +42,7 @@ func TestServe_TokenNeverPrinted(t *testing.T) {
 	if code == 0 {
 		t.Fatal("expected bind failure on a non-local address")
 	}
-	if strings.Contains(withoutSetupLine(out.String())+errb.String(), tok) {
+	if strings.Contains(out.String()+errb.String(), tok) {
 		t.Fatal("token leaked in output")
 	}
 	if strings.Contains(errb.String(), "refusing") {
@@ -118,7 +106,7 @@ func TestServe_TheTokenCanBeAFileAndIsNeverPrinted(t *testing.T) {
 	if code == 0 || strings.Contains(errb.String(), "refusing") {
 		t.Fatalf("%d %q", code, errb.String())
 	}
-	if strings.Contains(withoutSetupLine(out.String())+errb.String(), tok) {
+	if strings.Contains(out.String()+errb.String(), tok) {
 		t.Fatal("the token of the file leaked in output")
 	}
 	// a file that cannot be read stops the start and names the file, not a value

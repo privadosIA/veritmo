@@ -153,6 +153,9 @@ func (h *Handler) sceneInput(ref musicmotion.SceneRef, brief string) (musicmotio
 	if !ok {
 		return musicmotion.SceneDraftInput{}, fmt.Errorf("the piece %q does not exist", ref.Piece)
 	}
+	if info.Look != "" {
+		return musicmotion.SceneDraftInput{}, fmt.Errorf("the piece %q is made in a look: it has no scenes to write, its film is drawn from its plan", ref.Piece)
+	}
 	m, ok := h.pieceMap(info.ID)
 	st, hasDesign := musicmotion.LoadDesignAt(h.place(info.ID))
 	script, hasScript := musicmotion.LoadScriptAt(h.place(info.ID))
@@ -389,11 +392,16 @@ func (h *Handler) handleScenesStart(w http.ResponseWriter, r *http.Request) {
 	api.WriteJSON(w, http.StatusAccepted, h.sceneBatchOf(info.ID))
 }
 
-// runScenes writes the scenes of a batch one after the other, keeping the state after each.
+// runScenes writes the scenes of a batch and frees the piece when it ends.
 func (h *Handler) runScenes(ctx context.Context, e *musicmotion.DraftEngine, piece string, b SceneBatch) {
 	defer h.proposals.end(piece)
 	defer h.sceneJobs.clear(piece)
 	defer e.ReleaseVision(context.WithoutCancel(ctx))
+	h.writeScenes(ctx, e, piece, b)
+}
+
+// writeScenes writes the scenes of a batch one after the other, keeping the state after each.
+func (h *Handler) writeScenes(ctx context.Context, e *musicmotion.DraftEngine, piece string, b SceneBatch) {
 	finish := func(state, msg string) {
 		now := time.Now().UTC()
 		b.State, b.FinishedAt, b.Error = state, &now, msg

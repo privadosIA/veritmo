@@ -51,7 +51,7 @@ func ExampleFor(bpm, seconds float64) string {
 {"id":"pulse","type":"sphere","size":0.7,"material":"pulse","keys":[` + pulse.String() + `]}]}`
 }
 
-func writerSystemPrompt(example string) string {
+func writerSystemPrompt(example string, width, height int) string {
 	return `You describe ONE 3D scene as a JSON object. A program builds it in Blender, renders it and checks what you write before anything is drawn. Answer with the JSON object only: no explanations and no markdown fences.
 
 SHAPE
@@ -68,7 +68,7 @@ KEYS
 - Something has to move: make the camera travel, or an object rise, turn, scale or flash.
 
 FRAMING (what the camera sees; check it for every key of the camera)
-- The frame is 16:9. At a distance of d metres a lens of L mm sees about d*20/L metres in height and d*36/L in width: with the default 50 mm lens, at 9 m the frame is 3.6 m high and 6.5 m wide, at 6 m it is 2.4 m high and 4.3 m wide.
+- ` + framing(width, height) + `
 - Keep the WHOLE subject inside the frame at every key, with a margin: the subject should fill at most two thirds of the width and of the height. A text is about as wide as its "size" times 0.6 per letter: a word of 4 letters of size 1.2 is about 3 m wide. A dolly that ends closer than twice the biggest size of the subject crops it.
 - Objects stand on the floor at z = 0, so a centred object has z = size / 2 (a sphere of size 0.7 at z = 0.35); point the camera "target" at the middle of the subject, not at the floor. Do not let one object (a plinth, a floor, a wall) fill the frame and hide the subject.
 
@@ -78,6 +78,22 @@ COLOURS AND FONTS
 
 A WORKED EXAMPLE (the shape of a good answer, not something to copy):
 ` + example
+}
+
+// framing says what a camera sees of a frame of width x height (0: 16:9). The render leaves the sensor's fit to Blender: its 36 mm are the longer side.
+func framing(width, height int) string {
+	if width <= 0 || height <= 0 {
+		width, height = 16, 9
+	}
+	wide, high := 36.0, 36.0
+	if width >= height {
+		high = 36 * float64(height) / float64(width)
+	} else {
+		wide = 36 * float64(width) / float64(height)
+	}
+	at := func(d, side float64) float64 { return d * side / 50 }
+	return fmt.Sprintf("The frame is %s. At a distance of d metres a lens of L mm sees about d*%.0f/L metres in height and d*%.0f/L in width: with the default 50 mm lens, at 9 m the frame is %.1f m high and %.1f m wide, at 6 m it is %.1f m high and %.1f m wide.",
+		aspect(width, height), high, wide, at(9, high), at(9, wide), at(6, high), at(6, wide))
 }
 
 // writerUserPrompt is the project part and the request.

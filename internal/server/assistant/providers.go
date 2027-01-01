@@ -36,8 +36,8 @@ type ProviderView struct {
 	// Remote is true when the address is not this machine.
 	Remote bool `json:"remote"`
 	KeySet bool `json:"key_set"`
-	// Blocked is true when this edition does not use the provider's address (it was saved by
-	// another edition); no task is run on it.
+	// Blocked is true when this edition does not use the provider's address (a saved setting
+	// can name one that is not on the list); no task is run on it.
 	Blocked bool `json:"blocked,omitempty"`
 	// Preset is the preset the provider was created from, if any.
 	Preset string `json:"preset,omitempty"`

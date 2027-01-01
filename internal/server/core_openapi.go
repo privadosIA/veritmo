@@ -18,7 +18,7 @@ import (
 //go:embed openapi.yaml
 var openapiRaw []byte
 
-// openapiYAML is the description of this build's edition: the private blocks of the file are cut in the public build (see package openapidoc).
+// openapiYAML is the description of this build (see package openapidoc).
 var openapiYAML = openapidoc.ForEdition(openapiRaw)
 
 var (

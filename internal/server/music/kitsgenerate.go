@@ -211,7 +211,7 @@ func (h *Handler) handleKitSoundGenerate(w http.ResponseWriter, r *http.Request)
 		invalid(fmt.Sprintf("none of the %d clips was a single clean hit: try another wording (\"tight\", \"dry\", \"closed\"; avoid \"808\", \"sub\" and \"open\", which make the model write a note or a pattern)", in.Variants))
 		return
 	}
-	api.WriteJSON(w, http.StatusCreated, KitGenerated{Sounds: added, Tried: in.Variants, Prompt: kit.Prompt(prompt)})
+	api.WriteJSON(w, http.StatusCreated, KitGenerated{Sounds: licensedSounds(added), Tried: in.Variants, Prompt: kit.Prompt(prompt)})
 }
 
 func kitGenError(w http.ResponseWriter, err error) {
@@ -345,7 +345,8 @@ func (h *Handler) handleKitGenerate(w http.ResponseWriter, r *http.Request) {
 		}
 		one := KitGeneratedKind{Kind: string(k), Prompt: kit.Prompt(p)}
 		if len(got) > 0 {
-			one.Sound = &got[0]
+			kept := licensedSound(got[0])
+			one.Sound = &kept
 		} else {
 			ans.Warnings = append(ans.Warnings, fmt.Sprintf("none of the %d clips of the %s was a single clean hit: ask for it alone with another wording", in.Variants, k))
 		}
@@ -459,6 +460,6 @@ func (h *Handler) handleSongKit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	k, _ := h.kitStore().Get(name)
-	k.Sounds = k.Sorted()
+	k.Sounds = licensedSounds(k.Sorted())
 	api.WriteJSON(w, http.StatusCreated, k)
 }

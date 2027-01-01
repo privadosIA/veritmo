@@ -41,11 +41,11 @@ func (dp deps) prompts(args []string, stdout, stderr io.Writer) int {
 	source := fs.String("source", "", "Run only this source (a source that is off in the sources file runs when it is named)")
 	maxRows := fs.Int("max", 0, "At most this many presets per source (default: each source's own limit)")
 	seed := fs.Int("seed", 42, "Seed of the sample taken after cleaning: the same seed gives the same presets")
-	mediaDir := fs.String("media-dir", "", "Media directory (or set MEDIA_DIR); the presets go to <media dir>/prompts")
-	projectsDir := fs.String("projects-dir", "projects", "Directory of the projects: with no media directory the presets go to prompts/ beside it")
+	mediaDir := fs.String("media-dir", "", "Media directory (or set MEDIA_DIR); the downloads and the report go to <media dir>/prompts/.cache (the presets go to the database)")
+	projectsDir := fs.String("projects-dir", "projects", "Directory of the projects: with no media directory the downloads and the report go to prompts/.cache beside it")
 	sourcesFile := fs.String("sources", "", "A sources file to use instead of the one built into the program")
 	dbPath := fs.String("db", defaultDB, "SQLite file of the database the presets are written to (used when no other database is saved in Settings)")
-	out := fs.String("out", "", "Write the bundle (the file POST /api/prompts/import takes) here instead of writing the store")
+	out := fs.String("out", "", "Write the bundle (the file POST /api/prompts/import takes) here instead of writing the database")
 	dry := fs.Bool("dry-run", false, "Download and report, but write nothing")
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2

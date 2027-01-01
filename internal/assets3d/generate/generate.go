@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"veritmo/internal/assets3d"
+	"veritmo/internal/platform/agegate"
 )
 
 // ErrInvalid is a request the generation refuses before it asks anything of an engine (the message says which part).
@@ -139,8 +140,17 @@ func Generate(ctx context.Context, d Deps, in Input) (Output, error) {
 			return Output{}, fmt.Errorf("the picture of the prompt could not be made: %w", err)
 		}
 	}
+	// The caller's picture goes through the age check; one drawn here from the words is the program's own.
+	gate := agegate.Current()
+	if in.Prompt != "" {
+		gate.Keep(agegate.Sum(image))
+	}
+	cleared, err := gate.Bytes(ctx, in.ImageName, image)
+	if err != nil {
+		return Output{}, err
+	}
 	step("model")
-	res, err := client.Generate(ctx, image, in.Engine, in.Detail, nil)
+	res, err := client.Generate(ctx, image, in.Engine, in.Detail, cleared, nil)
 	if err != nil {
 		return Output{}, err
 	}

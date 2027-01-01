@@ -14,6 +14,7 @@ import (
 
 	"veritmo/internal/music/hyperframes"
 	"veritmo/internal/music/musicmotion"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/settings"
 	"veritmo/internal/platform/settingsdb"
 	"veritmo/internal/platform/store"
@@ -98,4 +99,21 @@ func (l *lazySettings) Save(f settings.File) error {
 		return err
 	}
 	return src.Save(f)
+}
+
+// ageRecords keeps the records of the age check in the same database, opened when the first one is read or written.
+type ageRecords struct{ l *lazySettings }
+
+func (a ageRecords) Get(sha string) (agegate.Record, bool, error) {
+	if _, err := a.l.open(); err != nil || a.l.st == nil {
+		return agegate.Record{}, false, err
+	}
+	return agegate.NewStore(a.l.st).Get(sha)
+}
+
+func (a ageRecords) Put(r agegate.Record) error {
+	if _, err := a.l.open(); err != nil || a.l.st == nil {
+		return err
+	}
+	return agegate.NewStore(a.l.st).Put(r)
 }

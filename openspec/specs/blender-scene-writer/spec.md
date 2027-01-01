@@ -1,7 +1,7 @@
 # blender-scene-writer Specification
 
 ## Purpose
-TBD - created by archiving change add-blender-scene-writer. Update Purpose after archive.
+Lets the configured model write and revise a Blender scene description from a plain idea, for a project or a music piece. The server validates what the model returns, offers previews and keeps the result editable by hand.
 
 ## Requirements
 

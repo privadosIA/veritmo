@@ -1,7 +1,7 @@
 # model-generation-api Specification
 
 ## Purpose
-TBD - created by archiving change add-models3d-mode. Update Purpose after archive.
+The HTTP API to generate a 3D model with one call and to follow, list, stop and remove generations. Each generation is a managed project, labelled with the client that asked for it, that runs like any other run.
 
 ## Requirements
 
@@ -23,7 +23,7 @@ TBD - created by archiving change add-models3d-mode. Update Purpose after archiv
 
 ### Requirement: Generations are read, listed, stopped and removed
 
-`GET /api/models3d/generations/{id}` SHALL answer `{id, client, state (queued, running, done, failed, cancelled), step (picture, model), prompt, engine, detail, name, model (the <pack>/<name> made, when done), error, created_at, finished_at, run}`; `GET /api/models3d/generations` SHALL list them newest first, pageable (`limit`, `offset`, `sort`) and filterable by `client`; `POST .../{id}/cancel` SHALL stop one that is queued or running (`409` otherwise) and `DELETE .../{id}` SHALL remove the generation and its managed project but not the model it made; an unknown id SHALL be `404`. The managed projects SHALL appear in `GET /api/projects` only with `managed=include`, with their `client` and `kind: "model_generation"`, and their runs in the run history and the statistics with the mode `models3d`.
+`GET /api/models3d/generations/{id}` SHALL answer `{id, client, state (queued, running, done, failed, cancelled), step (picture, model), prompt, engine, detail, name, model (the <pack>/<name> made, when done), error, created_at, finished_at, run}`; `GET /api/models3d/generations` SHALL list them newest first, pageable (`limit`, `offset`, `sort`) and filterable by `client`; `POST .../{id}/cancel` SHALL stop one that is queued or running (`409` otherwise) and `DELETE .../{id}` SHALL remove the generation and its managed project but not the model it made; an unknown id SHALL be `404`. The managed projects SHALL appear in `GET /api/projects` only with `managed=include` or `managed=all`, or when `kind=model_generation` is asked for, with their `client` and `kind: "model_generation"`, and their runs in the run history and the statistics with the mode `models3d`.
 
 #### Scenario: Read and list
 - **WHEN** two generations were made by two clients

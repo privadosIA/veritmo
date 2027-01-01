@@ -1,7 +1,7 @@
 name: Release images
 
 # A tag like v0.1.0 builds the two images this project publishes, checks that neither holds a model, the source of Stable Fast 3D or
-# Chrome, and only then pushes them to the GitHub Container Registry. See docs/RELEASING.md and docs/IMAGES.md.
+# Chrome, and only then pushes them to the GitHub Container Registry. See docs/IMAGES.md.
 #
 # Only `veritmo-server` and `veritmo-tools` are published. The music, 3D and compression images carry large stacks or software
 # with terms of their own and are built by whoever uses them (`docker compose build ...`).
@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   images:
-    # Runs only in the public repository on GitHub; in the Gitea of the house this file does nothing (it has its own workflows in .gitea/workflows).
+    # Runs only in the public repository on GitHub.
     if: github.repository == 'privadosIA/veritmo'
     runs-on: ubuntu-latest
     strategy:

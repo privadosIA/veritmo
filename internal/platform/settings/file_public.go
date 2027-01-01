@@ -2,7 +2,7 @@
 
 package settings
 
-// buildFields are the settings only some editions have: none in the public one.
+// buildFields are the settings a build adds of its own: none here.
 type buildFields struct{}
 
 func (buildFields) empty() bool { return true }

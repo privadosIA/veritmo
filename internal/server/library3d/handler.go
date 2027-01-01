@@ -26,6 +26,8 @@ type Host interface {
 	RefuseAdultConfig(w http.ResponseWriter, adult *bool) bool
 	// ProjectVisible says whether the content mode lets a caller see a project (a generation is one).
 	ProjectVisible(id string) bool
+	// AdultProject says whether a project, by the name a model carries, is labelled for adults.
+	AdultProject(name string) bool
 	// PictureDefaults are the image settings a project draws the picture of a prompt with: the best image model installed here.
 	PictureDefaults() (config.Defaults, error)
 }
@@ -47,6 +49,16 @@ type Handler struct {
 func (h *Handler) SetHost(host Host) { h.host = host }
 
 func (h *Handler) showsAdult() bool { return h.host != nil && h.host.ShowsAdult() }
+
+// adultProject says whether the project of a generated model is labelled for adults now (it may have been labelled after the model was made).
+func (h *Handler) adultProject(name string) bool {
+	return name != "" && h.host != nil && h.host.AdultProject(name)
+}
+
+// hidden says whether this server keeps a model out of sight.
+func (h *Handler) hidden(m assets3d.ModelView) bool {
+	return !h.showsAdult() && (m.Adult || h.adultProject(m.Project))
+}
 
 // New makes the handler of a library.
 func New(lib *assets3d.Library) *Handler { return &Handler{lib: lib} }
@@ -190,7 +202,7 @@ func (h *Handler) handleModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	models, total := h.lib.Models(assets3d.Query{Pack: q.Get("pack"), Q: p.Q, Tag: q.Get("tag"), HasClips: hasClips, Source: source, Engine: engine,
-		Project: q.Get("project"), HideAdult: !h.showsAdult(), Limit: p.Limit, Offset: p.Offset})
+		Project: q.Get("project"), HideAdult: !h.showsAdult(), AdultProject: h.adultProject, Limit: p.Limit, Offset: p.Offset})
 	store.WriteListHeaders(w, r, int64(total), p)
 	api.WriteJSON(w, http.StatusOK, map[string]any{"models": models, "total": total})
 }
@@ -202,7 +214,7 @@ func (h *Handler) handleModel(w http.ResponseWriter, r *http.Request) {
 		fail(w, err)
 		return
 	}
-	if m.Adult && !h.showsAdult() {
+	if h.hidden(m) {
 		fail(w, fmt.Errorf("%w: model %q", assets3d.ErrNotFound, r.PathValue("pack")+"/"+r.PathValue("name")))
 		return
 	}
@@ -211,7 +223,7 @@ func (h *Handler) handleModel(w http.ResponseWriter, r *http.Request) {
 
 // GET /api/models3d/models/{pack}/{name}/thumbnail
 func (h *Handler) handleThumbnail(w http.ResponseWriter, r *http.Request) {
-	if m, err := h.lib.Model(r.PathValue("pack"), r.PathValue("name")); err == nil && m.Adult && !h.showsAdult() {
+	if m, err := h.lib.Model(r.PathValue("pack"), r.PathValue("name")); err == nil && h.hidden(m) {
 		fail(w, fmt.Errorf("%w: model %q", assets3d.ErrNotFound, r.PathValue("pack")+"/"+r.PathValue("name")))
 		return
 	}
@@ -231,7 +243,7 @@ func (h *Handler) handleThumbnail(w http.ResponseWriter, r *http.Request) {
 // and modification time) and http.ServeContent answers If-None-Match with 304 and a Range with 206.
 func (h *Handler) handleFile(w http.ResponseWriter, r *http.Request) {
 	pack, name := r.PathValue("pack"), r.PathValue("name")
-	if m, err := h.lib.Model(pack, name); err == nil && m.Adult && !h.showsAdult() {
+	if m, err := h.lib.Model(pack, name); err == nil && h.hidden(m) {
 		fail(w, fmt.Errorf("%w: model %q", assets3d.ErrNotFound, pack+"/"+name))
 		return
 	}

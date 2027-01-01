@@ -1,13 +1,13 @@
 # models3d-mode Specification
 
 ## Purpose
-TBD - created by archiving change add-models3d-mode. Update Purpose after archive.
+A project mode that makes 3D models from its entries, keeping each result so that it is not made again needlessly. It also covers marking adult models so that a censored server does not show them.
 
 ## Requirements
 
 ### Requirement: A project can make 3D models
 
-A project SHALL be able to have `output.mode: models3d` and a top-level `models:` list in its `scenes.yaml`, each entry with an `id` (a plain lower-case name, unique), a `prompt` (a text of up to 1000 characters) or an `image` (a picture of the project's `sources/`), and optionally `engine` (`triposr` or `sf3d`), `detail` (`low`, `normal` or `high`), `variants` (1 to 4, the number of models made with different seeds), `seed` and `adult` (a boolean). `defaults.models3d` SHALL give the `engine` and `detail` of the entries that do not say. The configuration SHALL be refused, by the same checks as a run and naming the entry and the field, when `models` is given in another mode, when an entry has neither a prompt nor an image or has both, when an id repeats or is not plain, when an `engine`, `detail` or `variants` is not valid, or when an `image` is not in the sources. A project in this mode SHALL NOT have `scenes` or `tracks`.
+A project SHALL be able to have `output.mode: models3d` and a top-level `models:` list in its `scenes.yaml`, each entry with an `id` (a plain lower-case name, unique), a `prompt` (a text of up to 1000 characters) or an `image` (a picture of the project's `sources/`), and optionally `engine` (`triposr` or `sf3d`), `detail` (`low`, `normal` or `high`), `variants` (1 to 4, the number of models made with different seeds; an entry with its own `image` makes one model whatever it says, and the configuration warns), `seed` and `adult` (a boolean). `defaults.models3d` SHALL give the `engine` and `detail` of the entries that do not say. The configuration SHALL be refused, by the same checks as a run and naming the entry and the field, when `models` is given in another mode, when an entry has neither a prompt nor an image or has both, when an id repeats or is not plain, when an `engine`, `detail` or `variants` is not valid, or when an `image` is not in the sources. A project in this mode SHALL NOT have `scenes` or `tracks`.
 
 #### Scenario: A valid project
 - **WHEN** a project has `output: {mode: models3d}` and `models: [{id: patin, prompt: "a retro roller skate, glossy pink"}]`
@@ -38,7 +38,7 @@ A run of a project in this mode SHALL, for each entry (and each variant), make t
 - **THEN** the run is refused with `not_running` and nothing is made
 
 #### Scenario: Variants
-- **WHEN** an entry has `variants: 3`
+- **WHEN** an entry with a `prompt` has `variants: 3`
 - **THEN** three models with different seeds are made, `<id>.glb`, `<id>-2.glb` and `<id>-3.glb`
 
 ### Requirement: Adult models are marked and not shown by a censored server

@@ -169,6 +169,20 @@
    "variant": "cpu"
   },
   {
+   "id": "kimodo",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "vulkan"
+  },
+  {
+   "id": "kimodo",
+   "os": "ubuntu-24.04",
+   "system": "linux",
+   "arch": "x64",
+   "variant": "cpu"
+  },
+  {
    "id": "demucs",
    "os": "ubuntu-24.04",
    "system": "linux",

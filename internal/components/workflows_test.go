@@ -11,7 +11,7 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The Gitea workflows are the trials of the owner's own house. The public edition does not carry them (scripts/sync-public.sh leaves .gitea out), so what
+// The Gitea workflows are trials on self-hosted runners. A tree may not carry them, so what
 // only they promise is checked where they are and skipped where they are not; the GitHub workflows are checked everywhere.
 func haveGitea() bool {
 	_, err := os.Stat("../../.gitea/workflows")
@@ -21,7 +21,7 @@ func haveGitea() bool {
 func needGitea(t *testing.T) {
 	t.Helper()
 	if !haveGitea() {
-		t.Skip("the Gitea trial workflows are not in this edition")
+		t.Skip("this tree does not carry the Gitea trial workflows")
 	}
 }
 
@@ -244,8 +244,8 @@ func TestTheLinuxTrial(t *testing.T) {
 	}
 }
 
-// 5b.6: the services of the trials come from dotnet/ and leave video-vision out, like the manifest.
-func TestTheTrialsBuildTheServicesWithoutVideoVision(t *testing.T) {
+// 5b.6: the services of the trials come from dotnet/, video-vision (the people detector of the age check) among them, like the manifest.
+func TestTheTrialsBuildEveryPublishedService(t *testing.T) {
 	needGitea(t)
 	lin, _ := os.ReadFile("../../" + giteaLinux)
 	if !strings.Contains(string(lin), `apt-get install -y -qq "$pkg"`) || strings.Index(string(lin), "dotnet-sdk-10.0") > strings.Index(string(lin), "get-services.sh --publish-dir") {
@@ -257,12 +257,16 @@ func TestTheTrialsBuildTheServicesWithoutVideoVision(t *testing.T) {
 	for _, p := range []string{giteaWindows, giteaLinux} {
 		b, _ := os.ReadFile("../../" + p)
 		src := string(b)
-		if !strings.Contains(src, "--only heartmula,diffrhythm2,lionclap,triposr") || !strings.Contains(src, "for id in heartmula diffrhythm2 lionclap triposr") {
-			t.Errorf("%s: the services are the four with a repository", p)
+		if !strings.Contains(src, "--only heartmula,diffrhythm2,lionclap,videovision,triposr") || !strings.Contains(src, "for id in heartmula diffrhythm2 lionclap videovision triposr") {
+			t.Errorf("%s: the five published services", p)
 		}
-		if strings.Contains(src, "videovision") || strings.Contains(src, "VERITMO_SERVICES_SRC") {
-			t.Errorf("%s: video-vision is not published, and the services come from dotnet/", p)
+		if strings.Contains(src, "VERITMO_SERVICES_SRC") {
+			t.Errorf("%s: the services come from dotnet/", p)
 		}
+	}
+	g, _ := os.ReadFile("../../" + githubPath)
+	if !strings.Contains(string(g), "--only heartmula,diffrhythm2,lionclap,videovision,triposr") || !strings.Contains(string(g), "video-vision    video-vision    ") {
+		t.Error("the release on GitHub publishes video-vision from its own repository: without it an install cannot have the people detector")
 	}
 }
 

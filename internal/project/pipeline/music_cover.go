@@ -7,6 +7,7 @@ import (
 	"os"
 	"path"
 
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/events"
 	"veritmo/internal/platform/runner"
@@ -77,19 +78,20 @@ func ensureCover(ctx context.Context, st *runState, cfg *config.Config, track co
 	}
 	release, err := st.reserve(ctx, sched.Estimate(renderFootprint(ccfg, base)))
 	if err != nil {
-		emitter.Warn(track.ID, fmt.Sprintf("cover skipped: %v", err))
+		emitter.WarnAs(track.ID, warnCoverSkipped, detail(err), fmt.Sprintf("cover skipped: %v", err))
 		return ""
 	}
 	defer release()
 	emitter.PhaseStart(track.ID, "cover")
-	res, err := render.RunVariant(ctx, execRunner, scene, ccfg.Defaults, 0, coverSeed(track), png, env)
+	res, err := render.RunVariant(ctx, execRunner, scene, ccfg.Defaults, 0, coverSeed(track), png, env, agegate.Cleared{}) // drawn from text
 	if err != nil {
-		emitter.Warn(track.ID, fmt.Sprintf("cover skipped: %v", err))
+		emitter.WarnAs(track.ID, warnCoverSkipped, detail(err), fmt.Sprintf("cover skipped: %v", err))
 		return ""
 	}
 	if note := render.ShrunkNote(scene.EffectiveRender(ccfg.Defaults).Resolution, res); note != "" {
 		emitter.Warn(track.ID, note)
 	}
+	ageProduced(agegate.Cleared{}, base, png)
 	st.mu.Lock()
 	e := st.manifest.Scenes[key]
 	e.ImageHash, e.PngPath = hash, png

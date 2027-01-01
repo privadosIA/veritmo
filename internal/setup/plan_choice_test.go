@@ -333,16 +333,13 @@ func TestEachOptionOfTheChoiceWeighsWhatItsProgramsWeighAndItChangesWithTheFeatu
 	if len(w) != len(opts) {
 		t.Fatalf("one weight for each option: %d against %d", len(w), len(opts))
 	}
-	cuda, vk, cpu := w["gpu:0/cuda"], w["gpu:0/vulkan"], w["cpu"]
+	cuda, vk, cpu := w["auto"], w["auto/vulkan"], w["cpu"]
 	if !(cuda.ProgramBytes > vk.ProgramBytes && vk.ProgramBytes >= cpu.ProgramBytes) || cuda.ProgramBytes-cpu.ProgramBytes < 2*(600<<20-15<<20) {
 		t.Errorf("CUDA weighs more than Vulkan and CPU by the difference of the archives: %d %d %d", cuda.ProgramBytes, vk.ProgramBytes, cpu.ProgramBytes)
 	}
-	if w["auto"].ProgramBytes != cuda.ProgramBytes {
-		t.Errorf("automatic on an NVIDIA card is CUDA: %d against %d", w["auto"].ProgramBytes, cuda.ProgramBytes)
-	}
 	// other features, other weights
-	if one := weights("pictures.sd15"); one["gpu:0/cuda"].ProgramBytes >= cuda.ProgramBytes {
-		t.Errorf("fewer features, fewer bytes: %d against %d", one["gpu:0/cuda"].ProgramBytes, cuda.ProgramBytes)
+	if one := weights("pictures.sd15"); one["auto"].ProgramBytes >= cuda.ProgramBytes {
+		t.Errorf("fewer features, fewer bytes: %d against %d", one["auto"].ProgramBytes, cuda.ProgramBytes)
 	}
 }
 

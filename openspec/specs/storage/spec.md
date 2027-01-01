@@ -1,25 +1,25 @@
 # storage Specification
 
 ## Purpose
-TBD - created by archiving change add-storage-cleanup. Update Purpose after archive.
+Shows what each project takes on disk, part by part, and lets the person clean what can be remade. It also covers project sizes in the list, the free space of the projects, media and models disks, and low-space warnings.
 
 ## Requirements
 
 ### Requirement: Leftovers of removed scenes are pruned after a run
 
-After a video run the orchestrator SHALL remove from the project's `tmp/` the files named as artifacts of a scene (`scene_<id>` with the extensions `.wav`, `.png`, `.mp4`, `.cut.mp4`, `.init.png`, `.anim.mp4` or `.anim.avi`, or an image variant `_v<N>`) whose scene is no longer in the project, and SHALL NOT touch any other file of `tmp/`.
+After a video run the orchestrator SHALL remove from the project's `cache/` the files named as artifacts of a scene (`scene_<id>` with the extensions `.wav`, `.png`, `.mp4`, `.cut.mp4`, `.init.png`, `.anim.mp4`, `.anim.avi`, `.anim.ambient.wav`, `.motion.mp4`, `.overlay.webm`, `.overlay.mov`, `.layer.webm`, `.layer.mov` or `.clipaudio.wav`, an image variant `_v<N>`, or a graded or lip-synced clip `.grade.<key>.mp4`, `.lipsync.<key>.mp4` and `.lipsync.wav`) whose scene is no longer in the project, and SHALL NOT touch any other file of `cache/`.
 
 #### Scenario: A scene is removed
 - **WHEN** a scene is deleted from the project and a run finishes
-- **THEN** its files are no longer in `tmp/` and the other scenes' files and the manifest are
+- **THEN** its files are no longer in `cache/` and the other scenes' files and the manifest are
 
 #### Scenario: Other files stay
-- **WHEN** `tmp/` holds the manifest, the concat list and the soundtrack
+- **WHEN** `cache/` holds the manifest and files that are not a scene's artifacts, such as a soundtrack
 - **THEN** none of them is removed
 
 ### Requirement: The storage of a project is shown part by part
 
-The server SHALL report, for a project, the size and the number of files of each of its parts: cache (`tmp/` without leftovers), leftovers, clips, animations, final (the rest of `out/`), sources, reviews and backups (`scenes.yaml.*`), and the total, without following symbolic links. It SHALL also report the size of every project and the free and total space of the disk that holds them.
+The server SHALL report, for a project, the size and the number of files of each of its parts: cache (`cache/` without leftovers, plus what is in `tmp/`), leftovers, clips, animations, final (the rest of `out/`), sources, reviews and backups (the stored versions of its definition and any `scenes.yaml.*` file), and the total, without following symbolic links. It SHALL also report the size of every project and the free and total space of the disk that holds them.
 
 #### Scenario: Breakdown
 - **WHEN** the storage of a video project is requested
@@ -91,7 +91,7 @@ The server SHALL report the free and total space of the disk that holds the proj
 
 ### Requirement: The size of a project counts the files behind the media links
 
-The storage of a project SHALL count the files behind the links into the media directory (`scenes.yaml`, `sources`, `.reviews`, `out`, `tmp`) and only those; other symbolic links such as `models` stay uncounted, so every part and the cleaning of each part work the same.
+The storage of a project SHALL count the files behind the links into the media directory (`scenes.yaml`, `sources`, `.reviews`, `out`, `tmp`, `cache`) and only those; other symbolic links such as `models` stay uncounted, so every part and the cleaning of each part work the same.
 
 #### Scenario: Project in the media directory
 - **WHEN** the files of a project are in the media directory
@@ -111,7 +111,7 @@ When a models directory is configured, `GET /api/storage` SHALL include `models`
 
 ### Requirement: The storage list says who made each project and can include the managed ones
 
-Each project of `GET /api/storage` SHALL carry `client` (as in the project list) and, for a managed project, `kind`. The request SHALL accept `managed=include` (the managed projects appear as one more project; any other value is a `400`) and `client=a,b` (only those clients). Without them the list is what it was.
+Each project of `GET /api/storage` SHALL carry `client` (as in the project list) and, for a managed project or one with a story or made from a song, `kind`. The request SHALL accept `managed=include` (the managed projects appear as one more project), `managed=all` (those and the animations; any other value is a `400`) and `client=a,b` (only those clients). Without them the list is what it was.
 
 #### Scenario: Included with a client
 - **WHEN** `GET /api/storage?managed=include` and a managed project of `video-studio` exists

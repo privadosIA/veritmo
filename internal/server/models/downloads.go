@@ -282,7 +282,7 @@ func (h *Handler) resolveDownload(req downloadRequest) (kind AssetKind, source, 
 		rawURL = u.String()
 		urlHost = u.Hostname()
 		if !edition.CivitaiEnabled() && isCivitaiHost(urlHost) {
-			return k, "", "", nil, bad(http.StatusBadRequest, api.CodeInvalid, "this edition does not download from Civitai")
+			return k, "", "", nil, bad(http.StatusBadRequest, api.CodeInvalid, "Veritmo does not download from Civitai")
 		}
 		defName = path.Base(u.Path)
 		source = rawURL
@@ -767,7 +767,7 @@ func hfAccessMessage(status int, haveToken bool) string {
 // login page.
 var errCivitaiLogin = errors.New("civitai redirected to its login page")
 
-// civitaiAPIBase is the address of Civitai's API (the lookup itself exists only in the private edition).
+// civitaiAPIBase is the address of Civitai's API, for the builds that look models up there.
 const civitaiAPIBase = "https://civitai.com"
 
 // isCivitaiHost reports civitai.com and its subdomains; look-alikes such as

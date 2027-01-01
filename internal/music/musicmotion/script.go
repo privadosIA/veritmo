@@ -29,7 +29,8 @@ const coverTolerance = 0.05
 
 // ScriptLine is a verse a piece covers. Line is the number of the line in the song map's words (the Whisper
 // segment); when it is set, Text, Start and End are taken from the map. A line with no timed words gives Text, Start
-// and End itself (in song time) and is shown whole. Keyword is a word of the line, painted in the accent colour.
+// and End itself (in song time), its words coming in one by one over that time. Keyword is a word of the line, painted in the accent
+// colour; a text that no longer says it has no accent.
 type ScriptLine struct {
 	Line    *int    `json:"line,omitempty"`
 	Text    string  `json:"text,omitempty"`
@@ -65,6 +66,8 @@ type Piece struct {
 	Start   float64 `json:"start"`
 	End     float64 `json:"end"`
 	Section string  `json:"section,omitempty"`
+	// Set is, in a film drawn in a look, the place the scene of the piece stands in: how long it takes to draw depends on it.
+	Set string `json:"set,omitempty"`
 	// Part is the part of the catalog the piece is made from; empty for a 3D piece (Blender).
 	Part string `json:"part,omitempty"`
 	// Blender makes the piece a 3D scene: it has no part and none of the fields of a page (params, animate, with, design,
@@ -97,6 +100,8 @@ type Piece struct {
 type Script struct {
 	Version int     `json:"version"`
 	Pieces  []Piece `json:"pieces"`
+	// Look is the look of a film (see film.go): the pieces then have no parts and the look draws them. Empty for every other script.
+	Look string `json:"look,omitempty"`
 	// Home is the part the chorus comes back to (the one every chorus piece uses); empty when the script names none.
 	Home string `json:"home,omitempty"`
 	// Layers are lanes of parts drawn over the pieces (see layers.go).
@@ -174,6 +179,9 @@ func (s Script) Validate(cat Catalog, m songmap.Map, d Design) error {
 	}
 	if s.Version != ScriptVersion {
 		return fmt.Errorf("the script version must be %d, got %d", ScriptVersion, s.Version)
+	}
+	if s.Look != "" {
+		return s.validateLook(m)
 	}
 	if len(s.Pieces) == 0 {
 		return fmt.Errorf("the script has no pieces")
@@ -261,7 +269,8 @@ func (s Script) Validate(cat Catalog, m songmap.Map, d Design) error {
 			if l.Line == nil && l.End <= l.Start {
 				return fmt.Errorf("%s: line %d needs a start and an end in seconds", n, j+1)
 			}
-			if l.Keyword != "" && !hasWord(text, l.Keyword) {
+			// a line written by hand may no longer say its keyword: it is then drawn with no accent
+			if l.Line != nil && l.Keyword != "" && !hasWord(text, l.Keyword) {
 				return fmt.Errorf("%s: the keyword %q is not a word of line %d (%q)", n, l.Keyword, j+1, text)
 			}
 			texts = append(texts, text)

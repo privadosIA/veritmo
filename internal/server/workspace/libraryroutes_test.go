@@ -89,8 +89,20 @@ func TestLibrarySongs_PagesSearchFiltersAndOrders(t *testing.T) {
 	if keysOf(page) != "demo/ballad/8,demo/ballad/9" || rec.Header().Get("X-Total-Count") != "4" {
 		t.Fatalf("page = %s, total %q", keysOf(page), rec.Header().Get("X-Total-Count"))
 	}
-	if got, _ := getSongs(t, s, "?q=SONG+d"); keysOf(got) != "other/ballad/1" {
+	if got, _ := getSongs(t, s, "?q=SONG+OTHER"); keysOf(got) != "other/ballad/1" {
 		t.Fatalf("search = %s", keysOf(got))
+	}
+	// every word, in any of the fields, with or without accents and in any case
+	if err := s.songs.db.DB.Model(&SongRow{}).Where("song_key = ?", "other/ballad/1").Updates(map[string]any{"title": "Canción del CAMIÓN", "lyrics": "bajo el árbol", "music_key": "La menor"}).Error; err != nil {
+		t.Fatal(err)
+	}
+	for q, want := range map[string]string{"cancion+camion": "other/ballad/1", "arbol+OTHER": "other/ballad/1", "c%C3%A1mion": "other/ballad/1", "la+menor": "other/ballad/1", "camion+demo": "", "%25": ""} {
+		if got, _ := getSongs(t, s, "?q="+q); keysOf(got) != want {
+			t.Errorf("search %q = %q, want %q", q, keysOf(got), want)
+		}
+	}
+	if err := s.songs.db.DB.Model(&SongRow{}).Where("song_key = ?", "other/ballad/1").Updates(map[string]any{"title": "song d"}).Error; err != nil {
+		t.Fatal(err)
 	}
 	if got, _ := getSongs(t, s, "?favorite=true"); keysOf(got) != "demo/ballad/8" || !got[0].Favorite {
 		t.Fatalf("favourites = %s", keysOf(got))
@@ -437,7 +449,7 @@ func TestLibrarySongs_GroupedByTrackAPageCountsTracksAndKeepsTheirVersionsTogeth
 			t.Errorf("a track with no version that matches is not in the answer")
 		}
 	}
-	if got, _ := getTracks(t, s, "&q=song+g&limit=10"); tracksOf(got) != "fourth:fourth/ballad/2" {
+	if got, _ := getTracks(t, s, "&q=FOURTH+song&limit=10"); tracksOf(got) != "fourth:fourth/ballad/2" {
 		t.Errorf("q applies to the versions: %s", tracksOf(got))
 	}
 	if got, _ := getTracks(t, s, "&project=third&limit=10"); len(got) != 1 || len(got[0].Versions) != 2 {

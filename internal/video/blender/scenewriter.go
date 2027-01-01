@@ -69,7 +69,7 @@ func WriteDescription(ctx context.Context, w Writer, req WriteRequest) (WriteRes
 	if strings.TrimSpace(req.Idea) == "" {
 		return WriteResult{}, errors.New("the idea is empty")
 	}
-	system := writerSystemPrompt(ExampleFor(req.Env.BPM, req.Seconds))
+	system := writerSystemPrompt(ExampleFor(req.Env.BPM, req.Seconds), req.Width, req.Height)
 	base := writerUserPrompt(req)
 	user := base
 	var last []string

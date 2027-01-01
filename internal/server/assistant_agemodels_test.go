@@ -61,6 +61,11 @@ func TestAgeModels_VerifyIsAJobWithProgressAndTheChoiceAsksForAVerifiedModel(t *
 	if len(got.Models) != 1 || got.Models[0].VerifiedBy != "project" {
 		t.Fatalf("models %+v", got.Models)
 	}
+	// the screen reads by these names whether a model may be offered
+	if raw := doJSON(t, s.Handler(), http.MethodGet, "/api/assist/age-models", nil).Body.String(); !strings.Contains(raw, `"eligible":true`) || !strings.Contains(raw, `"verified_with":"Ollama `) ||
+		strings.Contains(raw, "ineligible_reason") {
+		t.Fatalf("eligible: %s", raw)
+	}
 	choose := func(model string) int {
 		return doJSON(t, s.Handler(), http.MethodPut, "/api/settings", map[string]any{"age_check_model": map[string]string{"model": model}}).Code
 	}

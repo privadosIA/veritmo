@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"time"
 
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/runner"
 )
@@ -139,7 +140,11 @@ const jobTimeout = 30 * time.Minute
 
 // Lipsync asks the service to re-sync the mouth of Video to Audio and write Out (POST /lipsync). A busy service answers ErrBusy and a clip it cannot
 // process ErrNoFace (both wrapped with the service's own words).
-func Lipsync(ctx context.Context, c *musicsvc.Client, req Request) (Result, error) {
+func Lipsync(ctx context.Context, c *musicsvc.Client, req Request, cleared agegate.Cleared) (Result, error) {
+	// No mouth is redrawn in a clip that did not go through the age check.
+	if err := cleared.Covers(req.Video); err != nil {
+		return Result{}, err
+	}
 	var out Result
 	status, err := c.Call(ctx, http.MethodPost, "/lipsync", req, &out, jobTimeout)
 	switch {

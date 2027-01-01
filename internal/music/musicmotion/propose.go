@@ -78,7 +78,7 @@ Answer with ONE JSON object and nothing else, with these keys:
   "light": a hex colour, the light tone,
   "accent": a hex colour that stands out against both tones (it paints the keyword of each line),
   "display": the font of the big words, one of: %s,
-  "body": the font of the verses, one of the same list,
+  "body": the font of the verses, one of the same list that is easy to read in a line: not press-start-2p nor pacifico,
   "default_mode": "dark" or "light",
   "modes": an object from a section tag in lower case to "dark" or "light" (the chorus usually flips),
   "concept": one sentence (at most 200 characters) naming the visual idea every scene returns to, taken from the lyrics' theme,

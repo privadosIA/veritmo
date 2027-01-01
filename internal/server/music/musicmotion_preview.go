@@ -17,6 +17,7 @@ import (
 
 	"veritmo/internal/music/hyperframes"
 	"veritmo/internal/music/musicmotion"
+	"veritmo/internal/music/musicmotion/looks"
 	"veritmo/internal/server/api"
 	"veritmo/internal/video/motion"
 )
@@ -112,7 +113,16 @@ func (h *Handler) specOf(w http.ResponseWriter, info *pieceInfo, body PreviewBod
 		return musicmotion.ProjectSpec{}, false
 	}
 	script, _ = h.withEffectiveScrims(context.Background(), info, script, design)
-	return musicmotion.ProjectSpec{Name: info.ID, Map: m, Design: design, Script: script, Cat: cat, Lib: lib, FPS: info.FPS, Width: info.Width, Height: info.Height}, true
+	spec := musicmotion.ProjectSpec{Name: info.ID, Map: m, Design: design, Script: script, Cat: cat, Lib: lib, FPS: info.FPS, Width: info.Width, Height: info.Height, Strip: stripped(info)}
+	if script.Look != "" {
+		film, err := h.filmFor(context.Background(), info)
+		if err != nil {
+			api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, err.Error())
+			return musicmotion.ProjectSpec{}, false
+		}
+		spec.Film = film
+	}
+	return spec, true
 }
 
 // POST /api/music-motion/pieces/{id}/preview
@@ -181,6 +191,9 @@ func (h *Handler) handleMusicMotionPreview(w http.ResponseWriter, r *http.Reques
 			continue
 		}
 		pg := pageOf[p.ID]
+		if spec.Film != nil {
+			pg.HTML = looks.Standalone(pg.HTML)
+		}
 		ps := PreviewScene{ID: pg.ID, Start: pg.Start, End: pg.End, Song: pg.Song, HTML: motion.PreviewHTMLSong(pg.HTML, pg.Seconds, pg.Song)}
 		ps.Layer = len(spec.Script.ItemsOver(p)) > 0
 		out.Scenes = append(out.Scenes, ps)
@@ -255,7 +268,7 @@ func (h *Handler) handleMusicMotionFrame(w http.ResponseWriter, r *http.Request)
 		}
 		out, err := h.composedFrame(r.Context(), b.Path, info, spec, pieceIndex, t)
 		if err != nil {
-			api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+			api.WriteCoded(w, http.StatusInternalServerError, api.CodeInternal, err)
 			return
 		}
 		w.Header().Set("Content-Type", "image/png")
@@ -271,6 +284,7 @@ func (h *Handler) handleMusicMotionFrame(w http.ResponseWriter, r *http.Request)
 	pg := pages[0]
 	page := motion.Page{HTML: pg.HTML, Width: info.Width, Height: info.Height, Duration: pg.Seconds, Song: pg.Song}
 	hyperframes.Extend(&page)
+	looks.Extend(&page)
 	s, err := motion.Open(r.Context(), b.Path, page, motion.Limits{})
 	if err != nil {
 		api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, err.Error())

@@ -14,11 +14,13 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
+	"veritmo/internal/platform/proc"
 	"veritmo/internal/project/config"
 )
 
@@ -385,6 +387,13 @@ func runFakeServerProcess() {
 		fmt.Fprintln(os.Stderr, "[Server] FATAL: no models found")
 		os.Exit(3)
 	}
+	if said := os.Getenv("FAKE_ACE_CHILD"); said != "" { // a helper of its own, to see that stopping the server ends it too
+		child := exec.Command("sleep", "60")
+		if err := child.Start(); err != nil {
+			os.Exit(4)
+		}
+		os.WriteFile(said, []byte(strconv.Itoa(child.Process.Pid)), 0o644)
+	}
 	if rec := os.Getenv("FAKE_ACE_ARGS"); rec != "" {
 		os.WriteFile(rec, []byte(strings.Join(args, " ")+"\nENV="+os.Getenv("CUDA_VISIBLE_DEVICES")), 0o644)
 	}
@@ -410,6 +419,29 @@ func fakeBinary(t *testing.T, mode string, extraEnv ...string) string {
 		t.Fatal(err)
 	}
 	return script
+}
+
+// Stopping ace-server ends it and every program it started, as with the other programs of a run.
+func TestStartProcess_StopEndsWhatTheServerStarted(t *testing.T) {
+	said := filepath.Join(t.TempDir(), "child")
+	p, err := startProcess(context.Background(), StartOptions{Binary: fakeBinary(t, "ok", "FAKE_ACE_CHILD="+said), ModelsDir: t.TempDir(), Dir: t.TempDir()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(said)
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, _ := strconv.Atoi(string(raw))
+	t.Cleanup(func() { _ = proc.KillPID(child) })
+	if err := p.Stop(); err != nil {
+		t.Fatal(err)
+	}
+	for end := time.Now().Add(3 * time.Second); proc.Alive(child); time.Sleep(20 * time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatalf("the program ace-server started (%d) is still running after Stop", child)
+		}
+	}
 }
 
 func TestStartProcess_StartsWaitsForHealthAndStops(t *testing.T) {

@@ -1,25 +1,25 @@
 # platform-portability Specification
 
 ## Purpose
-TBD - created by archiving change port-to-windows-macos. Update Purpose after archive.
+Makes the server work on Linux, Windows and macOS. It covers building and testing on each system, how started programs and services are managed, reading machine and process facts, the memory cap, and where configuration and cache files live.
 
 ## Requirements
 
 ### Requirement: The server builds and its tests pass on Linux, Windows and macOS
 
-`go build ./cmd/veritmo` SHALL succeed for linux/amd64, windows/amd64 and darwin/arm64, and `go test ./...` SHALL pass on each of the three systems; a test that cannot run on a system SHALL say why, and none SHALL be skipped on Linux.
+`go build ./cmd/veritmo` SHALL succeed for linux/amd64, windows/amd64 and darwin/arm64, and `go test ./...` SHALL pass on each of the three systems; a test that cannot run (on that system, or without a program, a card or a variable it needs) SHALL skip itself and say why.
 
 #### Scenario: Windows build
 - **WHEN** `GOOS=windows GOARCH=amd64 go build ./cmd/veritmo` runs
 - **THEN** it succeeds
 
 #### Scenario: CI on the three systems
-- **WHEN** a commit is pushed to the public repository
-- **THEN** the tests run on Linux, Windows and macOS and all pass
+- **WHEN** the Tests workflow of the public repository is started by hand for one system or for all
+- **THEN** the program is built and `go test ./...` runs on each system asked for; a push does not start it
 
 ### Requirement: A program the server starts never outlives it
 
-Every program the server starts SHALL run in its own process group (Unix) or job object (Windows); cancelling it, or the server exiting, SHALL end it and every program it started.
+The programs that do a run's work, the video renderer's browser, the installs and the benchmark SHALL run in their own process group (Unix) or job object (Windows); cancelling one, or shutting the server down, SHALL end it and every program it started. The services of the music engines and the setup page that the server opens are the exception: they SHALL be started apart on purpose, to keep running after the server.
 
 #### Scenario: Blender started a child
 - **WHEN** a run that started Blender, which started its own children, is cancelled on Windows
@@ -27,7 +27,7 @@ Every program the server starts SHALL run in its own process group (Unix) or job
 
 ### Requirement: Free disk, memory and process facts are read on every system
 
-Free disk SHALL be read through one function per system, total and available RAM through the machine detection, and whether a process is alive, its start time and its resident memory through one package per system; no code SHALL read `/proc` outside the Linux implementation of those.
+Free disk SHALL be read through one function per system, total and available RAM through the machine detection, and whether a process is alive, its start time and its resident memory through one package per system; what reads `/proc` SHALL be the Linux implementation, or SHALL do without it where there is none (the recognition of a started service also reads the process environment there, as a second confirmation).
 
 #### Scenario: Free disk on Windows
 - **WHEN** the storage report runs on Windows
@@ -35,7 +35,7 @@ Free disk SHALL be read through one function per system, total and available RAM
 
 ### Requirement: Services the server started are recognised without /proc
 
-The server SHALL recognise the services it started from a state file with their PID, start time and executable, checked against the live process and its health endpoint, and SHALL discard a state file whose PID now belongs to another process.
+The server SHALL recognise the services it started from a state file with their PID, start time and port, checked against the live process (alive, and started at that time), and SHALL discard a state file whose PID now belongs to another process. Whether a recognised service answers SHALL be asked of its health endpoint before it is used.
 
 #### Scenario: Reused PID
 - **WHEN** a recorded service PID is alive but its start time differs from the recorded one

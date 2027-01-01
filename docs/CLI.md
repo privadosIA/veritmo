@@ -20,7 +20,7 @@ bin/veritmo strip <file.png|file.mp4>...                      # takes the recipe
 bin/veritmo export scenes.yaml -o dataset.json    # write a project as a dataset (or --format zip for a package; see IMPORT.md)
 bin/veritmo serve --no-web                         # start the server without the dashboard that travels with the release (what a server-only install uses; --web-dir still serves the folder it names)
 bin/veritmo serve --strict                          # start the server hiding every project not marked adult: false (by default only adult: true ones are hidden)
-bin/veritmo --version                               # the edition of this build (private or public)
+bin/veritmo --version                               # the version of this build
 bin/veritmo describe photo.png                       # read a picture or a clip with a local vision model and print its prompt; --split gives one per shot (see ASSISTANT.md)
 bin/veritmo check scenes.yaml                     # look at the animated clips of a project that was run: deformed people, colour drift, blur
 bin/veritmo --project <id>                        # run a project of the database by its id (also with check and export); see below
@@ -68,6 +68,21 @@ A command reads and writes the same settings as the server, which are in the dat
 | `--check-provider <id>` | (routing) | With `--check`: the provider that judges the frames, instead of the one routed to the quality check in Settings. A remote one must have been accepted in Settings; the check stops and says so otherwise. `assist`, `describe` and `check` also take `--provider <id>`. |
 | `--no-vision` | `false` | With `--check`: colour and sharpness only, even if a model is named. |
 | `--mode <video\|images>` | (unset) | Override `output.mode` from `scenes.yaml` (flag takes precedence over YAML). `--mode images` runs the images pipeline even on a video project, without requiring `output.file`. |
+
+## Where the models and what you make are kept
+
+`veritmo folders` shows and changes the folder of the models (`models`) and the one of what Veritmo makes (`media`, the projects). It talks to the server if it answers, and does the same work by itself if it does not.
+
+```bash
+veritmo folders show                                  # what is in use, where it comes from, free space, the old folder of the last change
+veritmo folders check models /mnt/nas/models --copy   # looks at it and changes nothing: room (what is left to copy), mount, foreign files…
+veritmo folders set models /mnt/nas/models --copy     # copies what is in use first (--use takes the folder as it is)
+veritmo folders job                                   # progress; resume | cancel | revert go on, cut or undo it
+veritmo folders restart                               # applies it (the service restarts itself)
+veritmo folders delete-old models --confirm /old/path # a separate act, a job in the background that the console follows (Ctrl-C cuts it; run it again to go on)
+```
+
+The subcommand goes before the flags. Exit status: `0` done (or waiting for the restart), `1` stopped or failed, `2` refused. The change never deletes the old folder, nothing is written while it runs and until the restart, and a copy that was cut goes on where it was. `VERITMO_FOLDERS_LOCK=1` (or `--lock-folders` on `serve`) fixes the folders from outside. The HTTP side is in [http-api.md](http-api.md).
 
 ## Giving back the space of the cache
 
@@ -130,7 +145,7 @@ veritmo setup                        # the page that tells your tier and install
 veritmo setup --status|--cancel      # the installs that run now (--dir for one folder), and stop them from the terminal (the page stays open; its own Cancel dialog ends the setup)
 veritmo setup --unattended --server-only   # install the server and its engines without the dashboard (needs --unattended)
 veritmo setup --unattended          # installs without the page (over SSH, in a container): the essential package, or --features essential|all|<ids>, --backend auto|cuda|vulkan|metal|cpu, --build, --accept-licence <id>, --share-models <folder> (the models live in a folder outside the install, shared with other installs); exit 0 done, 1 stopped (run it again to resume), 2 cannot be done as asked
-veritmo service install|remove|status  # Linux, systemd: runs the server of an install at boot (--dir, --addr, --token or --generate-token, --media-dir, --user, --no-start, --no-linger); as root a unit of the machine, otherwise one of your user. Off loopback it needs a token
+veritmo service install|remove|status|token  # Linux, systemd: runs the server of an install at boot (--dir, --addr, --token or --generate-token, --media-dir, --user, --no-start, --no-linger); as root a unit of the machine, otherwise one of your user. Off loopback it needs a token `service token` says where the access key is and shows it in a terminal only; `service token --new` makes a new one, restarts the service and shows it once. `veritmo serve`, `veritmo setup` and the others write the key in an address only on a terminal (never to a service log or a file); `veritmo setup --show-key` forces it.
 veritmo setup --dir <folder>          # on a folder that already holds an install it opens the management screen: open Veritmo, add features, remove one item, uninstall
 veritmo setup --uninstall --dir <folder>  # opens the page on the removal of that install; nothing is removed until you confirm (what Windows' Uninstall button runs)
 veritmo setup|serve --print-address-json --parent-pid <pid>  # for the desktop app that starts them as a child process: one line of JSON with the address once listening ({"url": "http://127.0.0.1:<port>/?t=<token>"}, the rest goes to stderr; with `serve --addr 127.0.0.1:0` the system picks the port), and end when the process <pid> disappears; `veritmo setup --for-app` (inside the desktop app) never starts a server of its own and makes no icons, and says how it ended with one more JSON line: `{"event":"installed","dir":...}` when Veritmo is to be opened, `{"event":"exit"}` when the person leaves

@@ -133,13 +133,6 @@ The first area that moved its state to the store is the music motion mode (chang
 
 The migrations are `202611…_mm_*` in the packages `musicmotion` and `motionref`. The user's parts and the user's characters and backgrounds are read through a store that `server.DataRegistry()` builds once (no package-level default), and a test builds its own on a folder or on an in-memory database.
 
-### For dashboards-lab
-
-Everything is behind the routes of [MUSIC_MODE_MOTION.md](MUSIC_MODE_MOTION.md#http-api); the ones that are new, all in `openapi.yaml`:
-
-- Paged lists (`limit`, `offset`, `sort`, `q`; `X-Total-Count` and `Link` in the answer; no parameter, the whole list as before): `GET /api/music-motion/parts`, `/pieces` (`client`), `/part-drafts` (`state`, `piece`), `/references` (`state`), `/learnings` (`reference`, `state`), `/presets`, `/library/characters`, `/library/backgrounds`.
-- `POST /api/music-motion/parts`, `PATCH /api/music-motion/pieces/{id}`, `DELETE /api/music-motion/learnings/{id}`, and `POST`, `PUT`, `DELETE` on the library of characters and backgrounds.
-- Approving the scenes of a batch is all or nothing now: if one of them cannot be kept, none is and the answer says so.
 
 ## The projects in the database
 
@@ -170,13 +163,6 @@ for id in $(curl -s -H "Authorization: Bearer $(cat ~/.config/veritmo/token)" ht
 done
 ```
 
-### For dashboards-lab
-
-Nothing breaks: every route answers as before. What is new, all in `openapi.yaml` and [http-api.md](http-api.md):
-
-- Paged lists (`limit`, `offset`, `sort`, and `q` where it makes sense; `X-Total-Count` and `Link` in the answer; no parameter, the whole list as before): `GET /api/projects` (`sort` = `id`, `name`, `updated_at`; `q` in the id and the name), `GET /api/generations`, `GET /api/video-edits` and the new `GET /api/image-edits` (`sort=created_at`, `client`), `GET /api/projects/{id}/versions`.
-- `GET /api/projects/{id}` and `PATCH /api/projects/{id}` (`name`, `client`, `adult`), and the versions of a definition: `GET /api/projects/{id}/versions`, `GET .../versions/{version}`, `POST .../versions/{version}/restore`.
-- A definition is changed only through `PUT /api/projects/{id}/config`, `PATCH`, a restore or `veritmo project push`: a hand edit of the file has no effect.
 
 ## The song library in the database
 
@@ -198,15 +184,6 @@ A run of `veritmo --project <id>` (and `veritmo project push`) tells the library
 
 The previous binaries read the manifests and `projects/.library.json`, which are untouched. The stars and the playlists changed since the upgrade exist only in the database: they are not in the file.
 
-### For dashboards-lab
-
-Nothing breaks: `GET /api/library` and `PUT /api/library/meta` answer the same bodies as before. What is new, all in `openapi.yaml` and [http-api.md](http-api.md):
-
-- `GET /api/library/songs`: the songs in pages (`limit`, `offset`; `X-Total-Count` and `Link`), sorted by `created_at` (newest first, the default), `title`, `rating` or `duration`; `q` in the title, the caption and the lyrics; filters `project`, `client`, `managed`, `min_rating`, `favorite=true` and `playlist` (in the order of the playlist unless `sort` is given). Each song is the item `GET /api/library` shows, plus `rating`.
-- `GET /api/library/songs/{key}` and `PUT /api/library/songs/{key}/rating` (`{stars}`, 0 removes them). The key is `project/track/seed`: send its slashes as `%2F`.
-- `GET|POST /api/library/playlists` and `GET|PUT|DELETE /api/library/playlists/{id}`: a playlist is made, read, replaced and deleted on its own, with `409` for an id that exists and `422` naming a song key that is not in the library.
-- `POST /api/library/rescan` for audio put or removed by hand: it answers how many songs it added, updated and removed.
-- `PUT /api/library/meta` leaves out a star or a place in a playlist for a key that is not a song of the library (it used to keep them in the file) and answers what it kept.
 
 ## The settings, the prompts, the blocks and the motions in the database
 
@@ -237,14 +214,6 @@ The command `veritmo prompts fetch` writes the database (`--db`), so a running s
 
 The previous binaries read `settings.json` (untouched until cleaned), the preset files, the `block.json` and `motion.json` files: all still there. What was changed after the upgrade (a setting, a preset, an edit of a block or a motion's title) is only in the database.
 
-### For dashboards-lab
-
-Nothing breaks: every route answers as before. What is new, all in `openapi.yaml` and [http-api.md](http-api.md):
-
-- `GET /api/prompts/{id}` and `PUT /api/prompts/{id}` (a preset of the person's own; `403` for a bundled one); `GET /api/prompts` also takes `offset` and `sort` (`title`, `created_at`) and answers `X-Total-Count` and `Link` when a page parameter is sent (it was always a page of 50, at most 200: unchanged).
-- `GET /api/providers/{id}` (with `key_set`, never the key).
-- `GET /api/hyperframes/blocks` can be paged (`limit`, `offset`, `sort` = `name` or `title`; `total` and `states` count everything that matches) and `DELETE /api/hyperframes/blocks/{name}` deletes a block, its folder, and never a part made from it.
-- `GET /api/motions` can be paged and searched (`limit`, `offset`, `sort`, `q`, `state`) and `PATCH /api/motions/{id}` changes `title` and `tags`.
 
 ## The environment as the default of a connection
 

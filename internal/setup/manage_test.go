@@ -49,8 +49,8 @@ func TestManageListsWhatIsInstalledAndTheDataOfThePerson(t *testing.T) {
 	for _, d := range m.Data {
 		data = append(data, d.Path)
 	}
-	if !contains(data, "projects") || !contains(data, "models/own.bin") {
-		t.Errorf("the person's data is listed: %v", data)
+	if !contains(data, "projects") || contains(data, "models/own.bin") {
+		t.Errorf("the person's data is listed, and a model that was in the folder is not data: %v", data)
 	}
 	if m.Server.Running {
 		t.Errorf("no server: %+v", m.Server)

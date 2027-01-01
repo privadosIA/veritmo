@@ -114,4 +114,4 @@ func (h *Handler) modelMatcher() recipeimport.Matcher {
 }
 
 // civitaiDownloads says whether this edition offers the download of a model from its Civitai version id.
-func civitaiDownloads() bool { return edition.Private() }
+func civitaiDownloads() bool { return edition.CivitaiEnabled() }

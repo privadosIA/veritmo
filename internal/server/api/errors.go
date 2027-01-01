@@ -6,6 +6,8 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+
+	"veritmo/internal/platform/reason"
 )
 
 // HandleFunc is how a family registers an endpoint: the pattern ("GET /api/x/{id}") and its handler. The server
@@ -28,6 +30,8 @@ type APIErrorBody struct {
 	Alternatives any    `json:"alternatives,omitempty"`
 	// Reason is the availability reason of the engine behind the error (engine_not_running, no_gpu...).
 	Reason string `json:"reason,omitempty"`
+	// Values are the figures the message carries, for a screen that says it in its own words from the reason.
+	Values map[string]any `json:"values,omitempty"`
 	// Ranges are the seconds of a video an error is about (describe_minor of a video), so a screen can say them in its own words.
 	Ranges []TimeRange `json:"ranges,omitempty"`
 }
@@ -82,4 +86,10 @@ func WriteJSON(w http.ResponseWriter, status int, v any) {
 // WriteError writes the structured error body with the given status.
 func WriteError(w http.ResponseWriter, status int, code, message string) {
 	WriteJSON(w, status, APIError{Error: APIErrorBody{Code: code, Message: message}})
+}
+
+// WriteCoded is WriteError with the sentence of err and, when err is one of the known reasons, that reason and its figures.
+func WriteCoded(w http.ResponseWriter, status int, code string, err error) {
+	why, values := reason.Of(err)
+	WriteJSON(w, status, APIError{Error: APIErrorBody{Code: code, Message: err.Error(), Reason: why, Values: values}})
 }

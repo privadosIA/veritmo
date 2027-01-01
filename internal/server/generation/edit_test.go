@@ -13,6 +13,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/server/workspace"
 
 	"veritmo/internal/platform/events"
@@ -193,6 +194,9 @@ func TestImageEdits_AnEditByInstruction(t *testing.T) {
 	cfg, err := config.Load(s.Workspace.ProjectConfigPath(e.ID))
 	if err != nil || cfg.Defaults.ModelSet == nil || !cfg.Defaults.ModelSet.Edit || cfg.Scenes[0].Prompt != "put a red cap on the man" {
 		t.Fatalf("config = %+v (%v)", cfg, err)
+	}
+	if got := agegate.NameOf(filepath.Join(s.Workspace.ProjectDir(e.ID), "sources", "inicio.png")); got != "photo.png" {
+		t.Errorf("original name = %q", got)
 	}
 	if done := waitEdit(t, s, e.ID, GenDone); len(done.Results) != 1 {
 		t.Errorf("results = %+v", done.Results)

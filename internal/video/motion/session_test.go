@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"image/png"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -288,5 +289,22 @@ func TestBrowserArgsUseNoKeyringAndNoNetwork(t *testing.T) {
 		if !strings.Contains(args, want) {
 			t.Errorf("the browser arguments lack %q: %s", want, args)
 		}
+	}
+}
+
+// A page with a scale is laid out at its size and captured at that many times as large.
+func TestAScaledPageIsCapturedLarger(t *testing.T) {
+	s, err := Open(context.Background(), realBrowser(t), Page{HTML: "<!doctype html><title>x</title>", Width: 72, Height: 128, Duration: 1, Scale: 1.5}, Limits{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	raw, err := s.Frame(context.Background(), 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size, err := png.DecodeConfig(bytes.NewReader(raw))
+	if err != nil || size.Width != 108 || size.Height != 192 {
+		t.Fatalf("the frame is %dx%d, not 108x192: %v", size.Width, size.Height, err)
 	}
 }

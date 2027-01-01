@@ -70,7 +70,7 @@ func TestImportFile_APictureOfA1111FindsItsModelByHash(t *testing.T) {
 	}
 }
 
-// A model that is not installed is listed with its name and its hashes; the public edition fetches nothing and the answer carries no download of it.
+// A model that is not installed is listed with its name and its hashes; nothing is fetched and the answer carries no download of it.
 func TestImportFile_ANotInstalledModelIsListedWithItsHashes(t *testing.T) {
 	s := newTestServer(t)
 	params := "a cat\nSteps: 20, Sampler: Euler, CFG scale: 7, Seed: 1, Size: 512x512, Model hash: 0123456789, Model: somemodel, Civitai resources: [{\"type\":\"checkpoint\",\"modelVersionId\":4242,\"modelName\":\"Some model\"}]"
@@ -89,7 +89,7 @@ func TestImportFile_ANotInstalledModelIsListedWithItsHashes(t *testing.T) {
 		t.Errorf("the model is missing and carries its hash: %v", m)
 	}
 	if strings.Contains(body, "civitai.com/api/download") && !civitaiDownloads() {
-		t.Errorf("the public edition offers a Civitai download: %s", body)
+		t.Errorf("a Civitai download is offered: %s", body)
 	}
 }
 

@@ -19,6 +19,7 @@ import (
 	"veritmo/internal/music/beatgrid"
 	"veritmo/internal/music/kit"
 	"veritmo/internal/music/pattern"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/project/config"
 	"veritmo/internal/project/export"
 	"veritmo/internal/server/api"
@@ -119,7 +120,7 @@ func (h *Handler) songGrid(ctx context.Context, id string, cfg *config.Config, s
 	}
 	raw, err := h.host.Runner().Run(ctx, "ffmpeg", []string{"-v", "error", "-i", path, "-vn", "-ac", "1", "-ar", fmt.Sprint(audiomeasure.Rate), "-f", "f32le", "-"})
 	if err != nil || len(raw) < 4*audiomeasure.Rate {
-		return pattern.Grid{}, fmt.Errorf("the audio of the song %q cannot be read", song.ID)
+		return pattern.Grid{}, reason.Unreadable(song.ID, fmt.Errorf("the audio of the song %q cannot be read", song.ID))
 	}
 	if len(raw) > measureMaxBytes {
 		return pattern.Grid{}, errors.New("the song is too long to follow its beats (more than 20 minutes)")
@@ -343,7 +344,7 @@ func (h *Handler) handlePatternGrid(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		if r.Context().Err() == nil {
-			api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, err.Error())
+			api.WriteCoded(w, http.StatusUnprocessableEntity, api.CodeValidation, err)
 		}
 		return
 	}

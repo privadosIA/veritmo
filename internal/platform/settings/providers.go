@@ -157,8 +157,8 @@ func ValidateProvider(p Provider) (Provider, error) {
 	return p, err
 }
 
-// ErrHostNotAllowed is the refusal of a provider whose address the public edition does not accept.
-var ErrHostNotAllowed = errors.New("this edition accepts only the providers on its list (the built-in Ollama is always there): that address is not allowed")
+// ErrHostNotAllowed is the refusal of a provider whose address is not on the list the program accepts.
+var ErrHostNotAllowed = errors.New("Veritmo accepts only the providers on its list (the built-in Ollama is always there): that address is not allowed")
 
 // CheckKeyTransport refuses to send a key over plain http to an address that is
 // not this machine: a Bearer key in clear on a network is a leak.

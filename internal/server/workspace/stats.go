@@ -505,7 +505,7 @@ func (h *historyStore) addGPUPeaks(res *statsResult, ids []string) error {
 
 func round1(f float64) float64 { return math.Round(f*10) / 10 }
 
-// parseStatsTime accepts an RFC 3339 timestamp or a plain date (UTC midnight).
+// parseStatsTime accepts an RFC 3339 timestamp or a plain date (UTC midnight, the start of that day).
 func parseStatsTime(s string) (time.Time, error) {
 	if t, err := time.Parse(time.RFC3339, s); err == nil {
 		return t, nil
@@ -513,12 +513,25 @@ func parseStatsTime(s string) (time.Time, error) {
 	return time.Parse("2006-01-02", s)
 }
 
+// parseStatsUntil is parseStatsTime for the end of the period: a plain date is the whole day (up to its last nanosecond), so that "until 2026-12-31" counts
+// what was run on the 31st.
+func parseStatsUntil(s string) (time.Time, error) {
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t, nil
+	}
+	t, err := time.Parse("2006-01-02", s)
+	if err != nil {
+		return t, err
+	}
+	return t.AddDate(0, 0, 1).Add(-time.Nanosecond), nil
+}
+
 // GET /api/stats?project=&mode=&origin=&server=&client=&since=&until=
 func (h *Handler) handleStats(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	until := time.Now().UTC()
 	if v := q.Get("until"); v != "" {
-		t, err := parseStatsTime(v)
+		t, err := parseStatsUntil(v)
 		if err != nil {
 			api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, fmt.Sprintf("invalid until %q: use an RFC 3339 timestamp or a YYYY-MM-DD date", v))
 			return

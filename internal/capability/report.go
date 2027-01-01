@@ -55,6 +55,7 @@ var areaOrder = []struct {
 	{"3d", Text{"3D", "3D"}},
 	{"motion", Text{"Gráficos animados", "Motion graphics"}},
 	{"lyrics", Text{"Letras", "Lyrics"}},
+	{"sources", Text{"Fuentes", "Sources"}},
 }
 
 // BuildReport evaluates the table for the machine and the device ("auto", "cpu" or "gpu:<n>").

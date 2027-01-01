@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/windows-path.sh
 #
-# For the trial on the owner's Windows runner (.gitea/workflows/components-windows.yml): puts on the PATH of the NEXT steps (by appending to
+# For a trial on a self-hosted Windows runner: puts on the PATH of the NEXT steps (by appending to
 # $GITHUB_PATH) what a host-mode runner does not have by itself:
 #   - Git Bash first, so that `bash` is never WSL's;
 #   - when no CMake is installed, the one that comes with the Visual Studio Build Tools ("C++ CMake tools for Windows"), which lives inside

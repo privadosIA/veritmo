@@ -5,9 +5,9 @@
 # web/DASHBOARD_COMMIT of this repository.
 #   - web/ holds exactly one dashboard, named dashboard-full, with an index.html
 #   - its VERSION file holds the commit of web/DASHBOARD_COMMIT
-#   - it does not name the compression service (any case): that service is not in the public edition
+#   - it does not name the compression service (any case): a release has no such service
 #   - with CHECK_BUNDLE_MARKS=<file>, it holds none of the marks of that file (one extended regular expression per line, `#` starts a comment).
-#     A release carries the public edition of dashboards-labs only, and some sections are never published. Their marks are not listed in this
+#     A release carries the published dashboard of dashboards-labs only, and some sections are never published. Their marks are not listed in this
 #     file: scripts/publish-github.sh gives them when it checks the dashboard of a release.
 # Exit 0: fine; 1: not fine (it says what); 2: bad usage (also a CHECK_BUNDLE_MARKS file that is missing or has no mark).
 set -euo pipefail
@@ -59,6 +59,7 @@ if [[ ${#dashboards[@]} -ne 1 || "${dashboards[0]:-}" != "dashboard-full" ]]; th
 fi
 if [[ -d "${DIR}/web/dashboard-full" ]]; then
     [[ -f "${DIR}/web/dashboard-full/index.html" ]] || bad "web/dashboard-full has no index.html"
+    [[ -s "${DIR}/web/dashboard-full/3rdpartylicenses.txt" ]] || bad "web/dashboard-full has no 3rdpartylicenses.txt (the licences of what the site bundles)"
     want="$(tr -d '[:space:]' <"${PIN}" 2>/dev/null || true)"
     have="$(tr -d '[:space:]' <"${DIR}/web/dashboard-full/VERSION" 2>/dev/null || true)"
     [[ -n "${have}" ]] || bad "web/dashboard-full/VERSION is missing"
@@ -71,6 +72,11 @@ if [[ -d "${DIR}/web/dashboard-full" ]]; then
         bad "web/dashboard-full holds a section that is never published:"
         { grep -rIohE -e "${MARKS}" "${DIR}/web/dashboard-full" 2>/dev/null | sort -u | sed 's/^/    /' >&2; } || true
     fi
+fi
+# a release archive (it holds the lock of the components) carries the licence texts of what is inside the program
+if [[ -f "${DIR}/components.lock" ]]; then
+    [[ -s "${DIR}/licences/go/go.txt" ]] || bad "the archive has no licences/ folder (scripts/collect-licences.sh)"
+    compgen -G "${DIR}/licences/fonts/*.txt" >/dev/null || bad "the archive has no licence of its fonts (licences/fonts/)"
 fi
 [[ ${fail} -eq 0 ]] && echo "check-bundle: ${TARGET} holds dashboard-full (${have:0:12}) and nothing else"
 exit "${fail}"

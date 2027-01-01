@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/store"
 	"veritmo/internal/server/workspace"
 
@@ -88,6 +89,19 @@ func StateOf(run *Run) (state, message string) {
 	return GenFailed, msg
 }
 
+// errorCodeOf is the error StateOf gives as a code with its figures; empty when it is not one of the known reasons.
+func errorCodeOf(run *Run) (string, map[string]any) {
+	switch run.State {
+	case stateCancelled:
+		return workspace.EndCancelled, nil
+	case stateInterrupted:
+		return workspace.EndServerStopped, nil
+	case stateFailed:
+		return run.ErrorCode, run.ErrorValues
+	}
+	return "", nil
+}
+
 // --- the request -------------------------------------------------------------------------------
 
 // generationRequest is the body of POST /api/generations (the `request` part when there is a picture).
@@ -137,6 +151,9 @@ type generationView struct {
 	SizeBytes int64  `json:"size_bytes"`
 	Video     string `json:"video,omitempty"`
 	Error     string `json:"error,omitempty"`
+	// ErrorCode and ErrorValues are Error for a screen to say in its language.
+	ErrorCode   string         `json:"error_code,omitempty"`
+	ErrorValues map[string]any `json:"error_values,omitempty"`
 	// Inputs are the files the generation used, in the order they were sent: the start picture first, then the
 	// others. A generation made before the inputs existed reports its start picture alone.
 	Inputs []generationInput `json:"inputs"`
@@ -145,7 +162,9 @@ type generationView struct {
 // uploaded is a picture sent with a request.
 type uploaded struct {
 	name string
-	data []byte
+	// original is what the person called the file.
+	original string
+	data     []byte
 }
 
 // readRequest reads a JSON body or a multipart one (`request` JSON part and `image` file part). out is decoded
@@ -199,7 +218,7 @@ func readRequest(w http.ResponseWriter, r *http.Request, out any) (*uploaded, bo
 		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, "the picture must be a .png, .jpg, .jpeg or .webp file")
 		return nil, false
 	}
-	return &uploaded{name: name, data: data}, true
+	return &uploaded{name: name, original: hdr.Filename, data: data}, true
 }
 
 // scenesYAML renders a configuration as the scenes.yaml of its project.
@@ -212,8 +231,8 @@ func (h *Handler) handleGenerationOptions(w http.ResponseWriter, r *http.Request
 	cat := h.catalogNow()
 	m := h.machineNow()
 	api.WriteJSON(w, http.StatusOK, generationOptions{
-		Video:        h.videoOptions(r.Context(), cat, m, h.ws.FirstAsset("voices")),
-		ImageModels:  buildImageModels(cat, m),
+		Video:        h.withVideoFits(h.videoOptions(r.Context(), cat, m, h.ws.FirstAsset("voices"))),
+		ImageModels:  h.withFits(buildImageModels(cat, m), cat),
 		AspectRatios: aspectRatios,
 		Qualities:    qualityNames,
 	})
@@ -410,9 +429,20 @@ func (h *Handler) handleGenerationCreate(w http.ResponseWriter, r *http.Request)
 			if err := os.WriteFile(filepath.Join(sources, pic.name), pic.data, 0o644); err != nil {
 				return err
 			}
+			if err := agegate.Called(filepath.Join(sources, pic.name), pic.original); err != nil {
+				return err
+			}
 		}
 		for _, f := range inputs {
-			if err := fsutil.CopyFile(f.Path, filepath.Join(sources, f.Name)); err != nil {
+			dst := filepath.Join(sources, f.Name)
+			if err := fsutil.CopyFile(f.Path, dst); err != nil {
+				return err
+			}
+			original := f.Original
+			if !f.Owned { // a file of another generation: the name it was uploaded with there
+				original = agegate.NameOf(f.Path)
+			}
+			if err := agegate.Called(dst, original); err != nil {
 				return err
 			}
 		}
@@ -420,7 +450,7 @@ func (h *Handler) handleGenerationCreate(w http.ResponseWriter, r *http.Request)
 	})
 	if lerr != nil {
 		if lerr.Reason != "" {
-			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason}})
+			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason, Values: lerr.Values}})
 			return
 		}
 		api.WriteError(w, lerr.Status, lerr.Code, lerr.Msg)
@@ -439,6 +469,7 @@ func (h *Handler) generationViewOf(info *managedInfo, run *Run) generationView {
 	state, msg := StateOf(run)
 	v := generationView{ID: info.ID, State: state, Progress: h.ProgressOf(run, videoPhases), Request: req, Client: clientShown(req.Client), RunID: run.ID,
 		ClipSeconds: info.ClipSeconds, Estimate: info.Estimate, CreatedAt: info.CreatedAt, Error: msg, Playback: info.Playback, Warnings: info.Warnings}
+	v.ErrorCode, v.ErrorValues = errorCodeOf(run)
 	v.SizeBytes = h.ws.ProjectSize(info.ID)
 	v.Inputs = h.inputsReported(info)
 	if state == GenDone {
@@ -446,7 +477,7 @@ func (h *Handler) generationViewOf(info *managedInfo, run *Run) generationView {
 		if fi, err := os.Stat(filepath.Join(h.ws.ProjectDir(info.ID), filepath.FromSlash(out))); err == nil && fi.Mode().IsRegular() {
 			v.Video = "/api/projects/" + info.ID + "/artifacts/" + out
 		} else {
-			v.State, v.Error = GenFailed, "the video is not there any more"
+			v.State, v.Error, v.ErrorCode = GenFailed, "the video is not there any more", workspace.EndResultGone
 		}
 	}
 	return v

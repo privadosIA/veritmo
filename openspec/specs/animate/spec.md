@@ -28,7 +28,7 @@ For a scene with `animate: true` in a video-mode project, the pipeline SHALL run
 
 ### Requirement: The animated clip is stored as a ping-pong loop
 
-`sd` writes video as AVI, WebM or WebP, not MP4. The animate phase SHALL convert its output into one MP4 file per scene that plays the generated frames forward and then in reverse, so that looping it never jumps. The converted file SHALL be the phase's artifact, at a stable path derived from the scene ID, and the intermediate `sd` output SHALL not be referenced by later phases.
+`sd` writes video as AVI, WebM or WebP, not MP4. The animate phase SHALL convert its output into one MP4 file per scene that plays the generated frames forward and then in reverse, so that looping it never jumps, unless the scene asks for it to be stored forward only (see *An animated clip can be stored forward only*). The converted file SHALL be the phase's artifact, at a stable path derived from the scene ID, and the intermediate `sd` output SHALL not be referenced by later phases.
 
 #### Scenario: ping-pong file duration
 - **WHEN** `sd` produced 33 frames at 16 fps
@@ -239,3 +239,15 @@ When `defaults.animate.model_audio` is true and the engine is `minimax-h3` or `l
 #### Scenario: Off by default
 - **WHEN** `model_audio` is not set
 - **THEN** no WAV is written
+
+### Requirement: An animated clip can be stored forward only
+
+A project SHALL be able to ask, for all its scenes or for one, that the animation is stored forward and played once, with its last frame held for the rest of the scene. Without it the clip SHALL be the same as before, with the same hash.
+
+#### Scenario: A scene that asks for it
+- **WHEN** a scene has `playback: forward`
+- **THEN** its clip has no reversed half and its last frame is held until the scene ends
+
+#### Scenario: A project from before
+- **WHEN** a project without `playback` runs again
+- **THEN** its animations are taken from the cache

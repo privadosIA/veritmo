@@ -1,13 +1,13 @@
 # own-clip Specification
 
 ## Purpose
-TBD - created by archiving change add-own-clip. Update Purpose after archive.
+Lets a scene of a video project use an existing video instead of a generated one, with trim and speed controls that also apply to generated animations. It also covers keeping each scene's clip and complete animation, and reusing them in other projects.
 
 ## Requirements
 
 ### Requirement: A scene can use a clip that already exists
 
-A scene of a video project SHALL accept `clip`, the name of a video file (`.mp4`, `.mov`, `.webm` or `.mkv`, a plain name, not a path) in the project's `sources/`. The scene SHALL then use that video instead of a generated picture and animation. The validation SHALL reject a `clip` that is not a valid name, does not exist in `sources/`, is combined with `image`, `init_image`, `animate`, `motion_prompt`, `animation` or `render`, or is set in a project that is not video, and SHALL warn that `prompt`, `negative_prompt`, `lora` and `variants` are ignored.
+A scene of a video project SHALL accept `clip`, the name of a video file (`.mp4`, `.mov`, `.webm` or `.mkv`, a plain name, not a path) in the project's `sources/`. The scene SHALL then use that video instead of a generated picture and animation. The validation SHALL reject a `clip` that is not a valid name, does not exist in `sources/`, is combined with `image`, `init_image`, `animate`, `motion_prompt`, `animation`, `playback` or `render`, or is set in a project that is not video, and SHALL warn that `prompt`, `negative_prompt`, `lora` and `variants` are ignored.
 
 #### Scenario: A valid clip
 - **WHEN** a scene has `clip: stand-up.mp4` and the file exists in `sources/`
@@ -39,7 +39,7 @@ The `render` phase of such a scene SHALL write the first frame of the clip, fitt
 
 ### Requirement: The clip of each scene is kept
 
-After the clip phase of a video scene (made or found in the cache), the orchestrator SHALL keep its clip at `out/clips/<scene>.mp4`, whether or not `tmp/` is kept. The editor SHALL preview a scene with that file, or with `tmp/scene_<scene>.mp4` when the first does not exist, and SHALL say when neither exists.
+After the clip phase of a video scene (made or found in the cache), the orchestrator SHALL keep its clip at `out/clips/<scene>.mp4`, whether or not `tmp/` is kept. The editor SHALL preview a scene with that file, or with `cache/scene_<scene>.mp4` when the first does not exist, and SHALL say when neither exists.
 
 #### Scenario: Run without keeping tmp
 - **WHEN** a run finishes without `--keep-tmp`
@@ -99,15 +99,19 @@ Clips SHALL NOT outlive what uses them. After each run the orchestrator SHALL re
 
 ### Requirement: A scene can use only part of its own clip
 
-A scene with `clip` or with `animate: true` SHALL accept `clip_start` and `clip_end`, in seconds, both optional (the start defaults to 0 and the end to the end of the video). For a scene with `clip` they count from the start of the file; for an animated scene they count from the start of the generated animation and are limited to its forward part (the reverse half of the ping-pong is not selectable). The validation SHALL reject a negative `clip_start`, a `clip_end` that is not greater than `clip_start`, and either field in a scene with neither `clip` nor `animate: true`. The scene SHALL use only that part of the video: the part is cut exactly and fitted to the scene's length as a whole video is (cut when longer; slowed up to 2x and repeated, the part and not the whole file, when shorter). For a scene with `clip` the first frame of the part is the scene picture. A start or an end beyond the length of the video (of its forward part for an animation) SHALL stop the run with an error that names the scene and that length. The trim SHALL be part of the scene's clip cache key and SHALL NOT make the animation be generated again.
+A scene with `clip` or with `animate: true` SHALL accept `clip_start` and `clip_end`, in seconds, both optional (the start defaults to 0 and the end to the end of the video). For a scene with `clip` they count from the start of the file; for an animated scene they count from the start of the generated animation and are limited to its forward part (the reverse half of the ping-pong is not selectable; an animation that plays forward only, because of `playback: forward` or because it ends on a picture, is all forward part). The validation SHALL reject a negative `clip_start`, a `clip_end` that is not greater than `clip_start`, and either field in a scene with neither `clip` nor `animate: true`. The scene SHALL use only that part of the video: the part is cut exactly and fitted to the scene's length as a whole video is (cut when longer; slowed up to 2x and repeated, the part and not the whole file, when shorter; an animation that plays forward only is not repeated, its last frame is held). For a scene with `clip` the first frame of the part is the scene picture. A start or an end beyond the length of the video (of its forward part for an animation) SHALL stop the run with an error that names the scene and that length. The trim SHALL be part of the scene's clip cache key and SHALL NOT make the animation be generated again.
 
 #### Scenario: The middle of a clip
 - **WHEN** a scene has `clip_start: 0.5`, `clip_end: 1.5` and a 1 s scene
 - **THEN** the scene's clip is that second of the file and the scene picture is the frame at 0.5 s
 
 #### Scenario: A part shorter than the scene
-- **WHEN** the part lasts 1 s and the scene 3 s
+- **WHEN** the part of a scene's own clip lasts 1 s and the scene 3 s
 - **THEN** the part is slowed by up to 2x and repeated to fill the scene
+
+#### Scenario: A forward-only animation shorter than the scene
+- **WHEN** an animation that plays forward only is shorter than its scene even slowed by 2x
+- **THEN** it plays once and its last frame is held until the scene ends
 
 #### Scenario: Trimming a generated animation
 - **WHEN** an animated scene has `clip_start: 0.4` and `clip_end: 1.6`
@@ -147,14 +151,14 @@ The scene form SHALL show the From and To fields in a scene that animates, with 
 
 ### Requirement: A scene can set the speed of its video
 
-A scene with `clip` or with `animate: true` SHALL accept `clip_speed`, a multiplier from 0.25 to 4 (1 is the video's own speed, 0.5 half speed, 2 double speed). The validation SHALL reject a value outside that range, and the field in a scene with neither `clip` nor `animate: true`. When set, the part of the video the scene uses (the whole video or its trimmed part) SHALL play at exactly that speed for as long as the scene lasts: cut when it lasts longer, repeated when it lasts less, and without the automatic slowdown that applies when the field is absent. When absent, the automatic behaviour SHALL NOT change. The speed SHALL be part of the scene's clip cache key and SHALL NOT make a generated animation be made again.
+A scene with `clip` or with `animate: true` SHALL accept `clip_speed`, a multiplier from 0.25 to 4 (1 is the video's own speed, 0.5 half speed, 2 double speed). The validation SHALL reject a value outside that range, and the field in a scene with neither `clip` nor `animate: true`. When set, the part of the video the scene uses (the whole video or its trimmed part) SHALL play at exactly that speed for as long as the scene lasts: cut when it lasts longer, repeated when it lasts less (an animation that plays forward only holds its last frame instead), and without the automatic slowdown that applies when the field is absent. When absent, the automatic behaviour SHALL NOT change. The speed SHALL be part of the scene's clip cache key and SHALL NOT make a generated animation be made again.
 
 #### Scenario: Half speed
 - **WHEN** a scene has `clip_speed: 0.5` and its part lasts 1 s
 - **THEN** the part plays over 2 s and the video of a 2 s scene is that one slow pass
 
 #### Scenario: Faster than the scene needs
-- **WHEN** a scene has `clip_speed: 2`, a 2 s part and a 3 s scene
+- **WHEN** a scene with its own clip has `clip_speed: 2`, a 2 s part and lasts 3 s
 - **THEN** the part plays in 1 s and is repeated to fill the scene
 
 #### Scenario: Absent
@@ -199,7 +203,7 @@ After the animate phase of a scene (made or found in the cache), the orchestrato
 
 ### Requirement: Each kept clip says who made it
 
-Each clip of `GET /api/clips` SHALL carry `client` (the client of its project) and, for a clip of a managed project, `project_kind` (the clip's own `kind`, `clip` or `animation`, is unchanged). The request SHALL accept `managed=include` (the clips of managed projects are listed too; any other value is a `400`) and `client=a,b` (only clips of those clients); without them the list is what it was.
+Each clip of `GET /api/clips` SHALL carry `client` (the client of its project) and, for a clip of a managed project, `project_kind` (the clip's own `kind`, `clip` or `animation`, is unchanged). The request SHALL accept `managed=include` (the clips of managed projects are listed too) or `managed=all` (also those of animation projects; any other value is a `400`) and `client=a,b` (only clips of those clients); without them the list is what it was.
 
 #### Scenario: A managed project's clip
 - **WHEN** `GET /api/clips?managed=include` and a generation keeps a clip

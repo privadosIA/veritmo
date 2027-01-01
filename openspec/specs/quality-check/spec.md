@@ -1,7 +1,7 @@
 # quality-check Specification
 
 ## Purpose
-TBD - created by archiving change add-clip-quality-check. Update Purpose after archive.
+Checks the animated clips of a project frame by frame for colour drift, loss of sharpness and, with a vision model, deformed people and faces. It gives each scene a verdict saying how much of the clip is usable, and can edit `scenes.yaml` to trim it or make it again.
 
 ## Requirements
 
@@ -19,7 +19,7 @@ The check SHALL sample the raw animation of every animated scene that has one, a
 
 ### Requirement: A vision model can judge the people in each frame
 
-When a vision model is named (`--model`, `--check-model` or `$VERITMO_VISION_MODEL`) the check SHALL send every sampled frame to it through Ollama and ask for a JSON verdict (`defect`, `severity` 0 to 10, `issue`); a frame with a defect of severity 7 or more (configurable) SHALL be flagged `vision`. Without a model the check SHALL measure only and SHALL list the vision-capable models Ollama has. A model SHALL never be chosen automatically. When the check ends it SHALL ask Ollama to unload the model.
+When a vision model is named (`--model`, `--check-model` or `$VERITMO_VISION_MODEL`), or the provider routed to the check has its own, and `--no-vision` is not given, the check SHALL send every sampled frame to it (through Ollama, or through the routed provider, see below) and ask for a JSON verdict (`defect`, `severity` 0 to 10, `issue`); a frame with a defect of severity 7 or more (configurable) SHALL be flagged `vision`. Without a model the check SHALL measure only and SHALL list the vision-capable models Ollama has. A model SHALL never be chosen automatically. When the check ends it SHALL ask Ollama to unload the model.
 
 #### Scenario: Deformed face
 - **WHEN** the model answers `{"defect": true, "severity": 8}` for a frame

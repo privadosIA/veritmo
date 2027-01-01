@@ -9,10 +9,11 @@
 # folder of this machine, chosen in .env and mounted into the containers; only the database and the data of Prometheus and Loki are Docker
 # volumes. Nothing the person installs or creates is in an image.
 #
-# What the stack leaves out: the dashboard (dashboards-lab), a separate project that connects to the server from outside (give it the address of the
+# What the stack leaves out: the dashboard (dashboards-labs), a separate project that connects to the server from outside (give it the address of the
 # server and its token: docs/COMPOSE.md), and a container for the .NET services (the recognition of songs and the vision of the video-edit tools): the
 # server runs those itself, as programs of the installation folder, and where that folder has none the tasks that need them are reported unavailable,
-# with their reason. The installer step of the public edition does not build them.
+# with their reason.
+# The installer step does not build them.
 #
 # Every piece starts already pointing at the others (see the `environment` of the server): nothing is typed in a screen. docs/COMPOSE.md has the rest.
 
@@ -43,8 +44,7 @@ x-required:
   veritmo_token: ${VERITMO_TOKEN:?set VERITMO_TOKEN in .env (bash scripts/compose-init.sh makes it)}
 
 x-server-image: &server-image
-  # The public edition pulls the published image and builds it only when it cannot (Compose tries the pull first, then `build:`); the private one
-  # is always built here, with its own build tag, and must never be replaced by the public image.
+  # The published image is pulled, and built here only when it cannot be (Compose tries the pull first, then `build:`).
   image: ghcr.io/privadosia/veritmo-server:${VERSION:-latest}
   build:
     context: .

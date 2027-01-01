@@ -1,6 +1,10 @@
 package workspace
 
-import "runtime"
+import (
+	"runtime"
+
+	"veritmo/internal/setup"
+)
 
 // setupFix is how a Windows or Mac user adds what the installer manages: the scripts of the repository are for Linux.
 const setupFix = "run `veritmo setup` and choose Manage → Add features"
@@ -8,7 +12,9 @@ const setupFix = "run `veritmo setup` and choose Manage → Add features"
 // setupManaged are the programs `veritmo setup` downloads on every system.
 var setupManaged = map[string]bool{
 	"piper": true, "sd": true, "ffmpeg": true, "ffprobe": true, "ace-lm": true, "ace-synth": true, "ace-server": true,
-	"audiocpp_cli": true, "yt-dlp": true, "whisper-cli": true, "demucs": true,
+	"audiocpp_cli": true, "yt-dlp": true, "whisper-cli": true, "demucs": true, "kmd-generate": true,
+	// GSAP and the libraries of the HyperFrames blocks come with "Motion graphics (Chrome)", like the browser and Blender with their own features
+	"gsap": true, "hyperframes-libs": true,
 }
 
 // fixFor is how a missing binary is fixed on an operating system (runtime.GOOS): linux is what the spec says (a script or a package manager),
@@ -18,7 +24,10 @@ func fixFor(name, linux, goos string) string {
 		return linux
 	}
 	if setupManaged[name] {
-		return setupFix
+		if _, ok := setup.InstalledFrom(name, goos, archOf(goos)); ok {
+			return setupFix
+		}
+		return "there is no build of it for this system yet (optional)" // the page has none for it: sending the person there would end in nothing
 	}
 	switch name {
 	case "nvidia-smi":
@@ -26,10 +35,6 @@ func fixFor(name, linux, goos string) string {
 			return "a Mac has no NVIDIA GPU: it is not needed (optional)"
 		}
 		return "install the NVIDIA driver, which includes it (optional: only the --gpu VRAM check uses it)"
-	case "gsap", "hyperframes-libs":
-		if goos == "windows" {
-			return linux + " in Git Bash"
-		}
 	}
 	return linux
 }
@@ -38,3 +43,11 @@ func fixFor(name, linux, goos string) string {
 var fixGOOS = runtime.GOOS
 
 func currentFix(name, linux string) string { return fixFor(name, linux, fixGOOS) }
+
+// archOf is the architecture the page installs for on a system (runtime.GOARCH of the machines it supports): a Mac is Apple Silicon.
+func archOf(goos string) string {
+	if goos == "darwin" {
+		return "arm64"
+	}
+	return "amd64"
+}

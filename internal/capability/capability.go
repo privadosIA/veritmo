@@ -50,6 +50,8 @@ type Row struct {
 	Backends []string `json:"backends"`
 	// Model is the catalog entry of the row, when it has one; its vram_mb is then VRAMMB (VRAMSource "catalog").
 	Model string `json:"model,omitempty"`
+	// Also are the other catalog entries the row needs, downloaded with Model: a feature whose models are under different licences has one each.
+	Also []string `json:"also,omitempty"`
 	// VRAMMB is the peak video memory in MB: 0 when the row needs none, nil when nobody measured it.
 	VRAMMB *int `json:"vram_mb"`
 	// VRAMLowMB is the peak at a smaller resolution (the catalog's low_vram), 0 when the row has none.
@@ -92,7 +94,7 @@ var (
 	validBackends = []string{CUDA, Vulkan, Metal, CPU}
 	validCPU      = []string{CPUUsable, CPUSlow, CPUImpractical, CPUNotMeasured}
 	validEvidence = []string{EvidenceMeasured, EvidenceEstimate, EvidenceNone}
-	validAreas    = []string{"pictures", "retouch", "video", "music", "3d", "motion", "lyrics"}
+	validAreas    = []string{"pictures", "retouch", "video", "music", "3d", "motion", "lyrics", "sources"}
 	validSources  = []string{SourceCatalog, SourceOwn}
 )
 

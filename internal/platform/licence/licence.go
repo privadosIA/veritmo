@@ -19,6 +19,9 @@ type Terms struct {
 	Name    string `json:"name"`
 	URL     string `json:"url,omitempty"`
 	Summary string `json:"summary,omitempty"`
+	// SummaryES is the same line in Spanish, for a licence that has no fuller Spanish text of its own (the catalog's `commercial_note`); a client that reads
+	// Spanish shows it before Summary.
+	SummaryES string `json:"summary_es,omitempty"`
 	// Commercial is yes, conditions, no or unknown.
 	Commercial string `json:"commercial"`
 	// Accepted says an acceptance was recorded on this server; omitted where none is required.
@@ -143,10 +146,49 @@ func Known(id string) (Terms, bool) {
 		return AceMusicFlashCommunityTerms, true
 	case Yue2NonCommercial:
 		return Yue2NonCommercialTerms, true
+	case NvidiaOpenModel:
+		return NvidiaOpenModelTerms, true
+	case Llama3Community:
+		return Llama3CommunityTerms, true
 	case StabilityCommunity:
 		return StabilityCommunityTerms, true
 	}
 	return Terms{}, false
+}
+
+// NvidiaOpenModel is the id of the NVIDIA Open Model License (the motion model of the written movements) and Llama3Community that of the Meta Llama 3
+// Community License (its text encoder). The copies the catalog downloads are third-party conversions with no click-through, and the licences bind
+// whoever uses the weights, so Veritmo asks for the acceptance itself. The text of each is read in docs/MODEL_LICENCES.md.
+const (
+	NvidiaOpenModel = "nvidia-open-model"
+	Llama3Community = "llama3-community"
+)
+
+// NvidiaOpenModelTerms are the terms of the NVIDIA Open Model License (last modified 2025-10-24).
+var NvidiaOpenModelTerms = Terms{
+	ID:         NvidiaOpenModel,
+	Name:       "NVIDIA Open Model License",
+	URL:        "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
+	Commercial: Conditions,
+	Version:    "2025-10-24",
+	Summary: "Commercial use is allowed and NVIDIA claims nothing over what comes out, which is yours to answer for. Whoever passes the model on gives this agreement " +
+		"and its attribution. Circumventing a safeguard of the model ends the rights.",
+	Policy:    "Its use must be consistent with NVIDIA's Trustworthy AI terms: nothing unlawful, no illegal surveillance or biometrics, no harassment or deception.",
+	PolicyURL: "https://www.nvidia.com/en-us/agreements/trustworthy-ai/terms/",
+}
+
+// Llama3CommunityTerms are the terms of the Meta Llama 3 Community License (18 April 2024).
+var Llama3CommunityTerms = Terms{
+	ID:         Llama3Community,
+	Name:       "Meta Llama 3 Community License",
+	URL:        "https://github.com/meta-llama/llama3/blob/main/LICENSE",
+	Commercial: Conditions,
+	Version:    "2024-04-18",
+	Summary: "Built with Meta Llama 3. Free to use, including commercially, below 700 million monthly users. A product that uses it says \"Built with Meta Llama 3\"; " +
+		"neither the model nor what it gives may be used to improve another large language model.",
+	Policy: "Its Acceptable Use Policy bars, among other things, unlawful or violent use, harm to children, harassment, military use and weapons, deception and saying " +
+		"its outputs are made by a person.",
+	PolicyURL: "https://github.com/meta-llama/llama3/blob/main/USE_POLICY.md",
 }
 
 // StabilityCommunity is the id of the Stability AI Community License, the one acceptance this program asks for explicitly: Stable Fast 3D, its port and

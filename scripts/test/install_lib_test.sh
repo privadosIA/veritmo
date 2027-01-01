@@ -33,6 +33,15 @@ out="$(set -o pipefail; run_lib states)"
 assert_contains "long ffmpeg output with libx264 first is ok under pipefail" "$out" "ffmpeg=ok "
 cleanup_sandbox
 
+# --- HyperFrames blocks imported with the database as their record (no block.json) ---
+sandbox; complete_machine; rm "$IL_ROOT/hyperframes/blocks/x/block.json"
+    fake_repo_file hyperframes/blocks/x/registry-item.json '{}'
+    fake_repo_file hyperframes/blocks/y/registry-item.json '{}'
+    fake_repo_file hyperframes/blocks/y/block.json '{}'
+out="$(run_lib eval 'il_check hfblocks; echo "$IL_STATE $IL_VER"')"
+assert_eq "blocks with a row and no block.json are installed, each counted once" "ok 2 blocks" "$out"
+cleanup_sandbox
+
 # --- no nvcc ------------------------------------------------------------------
 sandbox; complete_machine; rm "$T_BIN/nvcc"
 out="$(run_lib states)"

@@ -1,7 +1,7 @@
 # install-location Specification
 
 ## Purpose
-TBD - created by archiving change add-install-location. Update Purpose after archive.
+Lets the person choose the disk and folder where Veritmo is installed. It covers showing free space, checking a folder without writing to it, and avoiding mixing the installation with other files.
 
 ## Requirements
 

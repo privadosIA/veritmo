@@ -7,6 +7,8 @@ import (
 	"regexp"
 	"strings"
 	"sync"
+
+	"veritmo/internal/platform/reason"
 )
 
 // GSAPFile is where scripts/get-gsap.sh installs the GSAP core, relative to the server's root (the environment report
@@ -38,7 +40,8 @@ var gsapCache struct {
 func gsapSource() (string, error) {
 	fi, err := os.Stat(GSAPFile)
 	if err != nil || !fi.Mode().IsRegular() {
-		return "", fmt.Errorf("%s is not installed on this server (run `%s`): do not use GSAP, animate from window.__partSeek only", filepath.ToSlash(GSAPFile), GSAPInstall)
+		return "", reason.Missing("GSAP", "program", GSAPInstall,
+			fmt.Errorf("%s is not installed on this server (run `%s`): do not use GSAP, animate from window.__partSeek only", filepath.ToSlash(GSAPFile), GSAPInstall))
 	}
 	abs, _ := filepath.Abs(GSAPFile)
 	key := fmt.Sprintf("%s|%d|%d", abs, fi.Size(), fi.ModTime().UnixNano())

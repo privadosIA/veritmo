@@ -427,7 +427,7 @@ func TestBuildCommandsAreAdaptedToTheSystemAndItsBackend(t *testing.T) {
 	}
 }
 
-// The essential package is the four features with which Veritmo works; the rest is optional.
+// The essential package is the features with which Veritmo works; the rest is optional.
 func TestTheEssentialPackageIsMarkedInThePlan(t *testing.T) {
 	var got []string
 	for _, f := range NewPlan(inputs(t, nvidia8GB, 200*gb), Choices{}).Features {
@@ -436,7 +436,7 @@ func TestTheEssentialPackageIsMarkedInThePlan(t *testing.T) {
 		}
 	}
 	slices.Sort(got)
-	want := []string{"lyrics.whisper", "music.acestep", "pictures.sd15", "video.animatediff-v3"}
+	want := []string{"lyrics.whisper", "music.acestep", "pictures.age-check", "pictures.sd15", "video.animatediff-v3"}
 	if !slices.Equal(got, want) {
 		t.Errorf("essential features: %v, want %v", got, want)
 	}
@@ -488,5 +488,52 @@ func TestMiniMaxH3NeedsItsWholeLicenceAccepted(t *testing.T) {
 	p = NewPlan(in, Choices{Features: []string{"video.minimax-h3-q4"}, Accepted: []string{"minimax-h3-community"}})
 	if problem(p.Blockers, "licence-not-accepted") != nil {
 		t.Errorf("accepted: %+v", p.Blockers)
+	}
+}
+
+// The written gestures need two models, each under its own licence: both are downloaded and both are asked.
+func TestWrittenGesturesNeedBothModelsAndBothLicences(t *testing.T) {
+	in := inputs(t, nvidia8GB, 200*gb)
+	p := NewPlan(in, Choices{Features: []string{"motion.gestures"}, Accepted: []string{"nvidia-open-model"}})
+	if p.Confirmable() || problem(p.Blockers, "licence-not-accepted") == nil {
+		t.Fatalf("with only one of the two: %+v", p.Blockers)
+	}
+	p = NewPlan(in, Choices{Features: []string{"motion.gestures"}, Accepted: []string{"nvidia-open-model", "llama3-community"}})
+	if !p.Confirmable() {
+		t.Fatalf("with both: %+v", p.Blockers)
+	}
+	for _, id := range []string{"kimodo", "gesture-kimodo-soma", "gesture-kimodo-encoder"} {
+		if item(p, id) == nil {
+			t.Errorf("%s is not in the plan: %+v", id, p.Items)
+		}
+	}
+	listed := map[string]bool{}
+	for _, l := range p.Licences {
+		listed[l.ID] = l.Accepted
+	}
+	if !listed["nvidia-open-model"] || !listed["llama3-community"] {
+		t.Errorf("both licences are listed as accepted: %+v", p.Licences)
+	}
+}
+
+// "Lyrics: Whisper" is in the essentials: it installs the program and its model (574 MB), and the page shows both with their weight. The row of the table
+// used to name no model, so only the program came and the lyrics failed at the first song.
+func TestWhisperComesWithItsModelAndItsWeight(t *testing.T) {
+	f := &fakeEnv{mach: nvidia8GB}
+	s, h := newTestServer(t, f)
+	var p Plan
+	decode(t, call(h, s, "POST", "/setup/api/plan", Choices{Mode: ModeNative, Dir: f.dir, Features: []string{"lyrics.whisper"}}), &p)
+	m := item(p, "transcription-whisper-large-v3-turbo")
+	if m == nil || m.Kind != "model" || m.Size != 574041195 || m.Dest != "models" {
+		t.Fatalf("the model of Whisper is not in the plan: %+v", m)
+	}
+	var feat *Feature
+	for i := range p.Features {
+		if p.Features[i].ID == "lyrics.whisper" {
+			feat = &p.Features[i]
+		}
+	}
+	if feat == nil || feat.SizeBytes != 574041195 {
+		t.Errorf("the feature does not say what it weighs: %+v", feat)
 	}
 }

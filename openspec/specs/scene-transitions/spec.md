@@ -1,7 +1,7 @@
 # scene-transitions Specification
 
 ## Purpose
-TBD - created by archiving change add-scene-transitions. Update Purpose after archive.
+Lets the scenes of a video project be joined with crossfades or other transition kinds instead of hard cuts. It covers the project default and per-scene override, how the overlap affects length and sound, and the editor controls.
 
 ## Requirements
 
@@ -51,7 +51,7 @@ The defaults panel SHALL have the project's fade, and the scene form the scene's
 
 ### Requirement: The kind of a transition can be chosen
 
-A project and each scene SHALL be able to name the kind of transition into a scene from `fade`, `fadeblack`, `fadewhite`, `dissolve`, `wipeleft`, `wiperight`, `wipeup`, `wipedown`, `slideleft`, `slideright`, `slideup`, `slidedown`, `circleopen`, `circleclose`, `radial` and `pixelize`. The scene's kind SHALL win over the project's, and `fade` SHALL be used when neither is set. The kind SHALL only matter where the join has a fade length above 0. An unknown kind SHALL fail validation, and a kind in a project that is not a video SHALL be rejected. The editor SHALL offer the kinds in the project defaults and in each scene.
+A project and each scene SHALL be able to name the kind of transition into a scene from `fade`, `fadeblack`, `fadewhite`, `dissolve`, `wipeleft`, `wiperight`, `wipeup`, `wipedown`, `slideleft`, `slideright`, `slideup`, `slidedown`, `circleopen`, `circleclose`, `radial` and `pixelize`, or a shader one, `shader:<name>` (see `shader-transitions`). The scene's kind SHALL win over the project's, and `fade` SHALL be used when neither is set. The kind SHALL only matter where the join has a fade length above 0. An unknown kind SHALL fail validation, and a kind in a project that is not a video SHALL be rejected. The editor SHALL offer the sixteen kinds named here in the project defaults and in each scene.
 
 #### Scenario: Scene overrides the project
 - **WHEN** the project says `fadeblack` and a scene says `slideleft`

@@ -1,17 +1,21 @@
 # proxmox-lxc Specification
 
 ## Purpose
-TBD - created by archiving change add-proxmox-lxc. Update Purpose after archive.
+A single command run on a Proxmox host that creates a working Veritmo container, with the NVIDIA card passed through when there is a free one and its driver can be used. The container stays light, with its heavy folders on the host, and its memory limit is what Veritmo treats as the machine's RAM.
 
 ## Requirements
 
 ### Requirement: One command on the Proxmox host creates a working Veritmo container
 
-`scripts/proxmox/veritmo-lxc.sh` run on a Proxmox host SHALL create an Ubuntu 24.04 LXC, install Veritmo unattended inside, install the service, and print the address, the token and the setup page address; with `--gpu nvidia` it SHALL pass the card and install inside the NVIDIA userland of exactly the host driver's version, failing with a clear message when they cannot match.
+`scripts/proxmox/veritmo-lxc.sh` run on a Proxmox host SHALL create an Ubuntu 24.04 LXC, install Veritmo unattended inside, install the service, and print the address, the token and the setup page address. When it passes a card (`--gpu nvidia`, or a free one it finds) it SHALL install inside the NVIDIA userland of exactly the host driver's version, failing with a clear message when they cannot match. A host with no driver SHALL get one only when that was asked for (`--install-host-driver`, or a yes at the prompt); otherwise the container SHALL be made without the card, with a notice, even with `--gpu nvidia`. With `--gpu nvidia` it SHALL stop, having changed nothing, when no NVIDIA card is free for the container, or when the host has no driver and Secure Boot is on.
 
 #### Scenario: Container with the card
 - **WHEN** the script runs with `--gpu nvidia` on a host whose driver is 580.x
 - **THEN** the container's `nvidia-smi` shows the card with driver 580.x and Veritmo's tier is computed for it
+
+#### Scenario: A host with no driver
+- **WHEN** the script runs with `--gpu nvidia` and no prompt to answer, the free card has no driver on the host, Secure Boot is off and `--install-host-driver` was not given
+- **THEN** the container is made without the card and the script says so
 
 #### Scenario: Container without a card
 - **WHEN** the script runs with `--gpu none`

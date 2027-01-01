@@ -83,18 +83,21 @@ func TestExportDataset_RoundTripsThroughTheImporter(t *testing.T) {
 func TestExportDataset_NotesWhatTheFormatCannotCarry(t *testing.T) {
 	cfg := videoProject()
 	cfg.Scenes[0].Look = &config.Look{Grain: 0.3}
-	cfg.Scenes = append(cfg.Scenes, config.Scene{ID: "pic", Image: "mine.png", SilenceSeconds: fp(2)}, config.Scene{ID: "empty", SilenceSeconds: fp(2)})
+	cfg.Scenes = append(cfg.Scenes, config.Scene{ID: "pic", Image: "mine.png", SilenceSeconds: fp(2)}, config.Scene{ID: "empty", SilenceSeconds: fp(2)},
+		config.Scene{ID: "told", Prompt: "a harbour", Image: "boat.png", SilenceSeconds: fp(2)},
+		config.Scene{ID: "filmed", Prompt: "a street", Clip: "walk.mp4", SilenceSeconds: fp(2)})
 	d, err := ExportDataset(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
 	joined := strings.Join(d.Notes, "|")
-	for _, want := range []string{"look of some scenes", `"pic" uses its own picture mine.png`, `"empty" has no prompt`, "models, voice"} {
+	for _, want := range []string{"look of some scenes", `"pic" uses its own picture mine.png`, `"empty" has no prompt`, "models, voice",
+		`"told" uses its own picture boat.png`, `"filmed" uses its own clip walk.mp4`} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("notes lack %q: %v", want, d.Notes)
 		}
 	}
-	if d.Exported != 4 { // the three scenes with something to say, and the one with a picture
+	if d.Exported != 6 { // the five scenes with something to say, and the one with a picture
 		t.Errorf("exported = %d", d.Exported)
 	}
 }

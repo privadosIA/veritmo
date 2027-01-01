@@ -1078,13 +1078,14 @@ paths:
         - { $ref: "#/components/parameters/ListLimit" }
         - { $ref: "#/components/parameters/ListOffset" }
         - { name: sort, in: query, required: false, description: "`created_at` (the default, newest first), `title`, `rating` or `duration`; a `-` before it reverses the order. With `playlist` and no `sort` the songs come in the order of the playlist.", schema: { type: string, example: "-rating" } }
-        - { name: q, in: query, required: false, description: "A text searched, without regard to case, in the title, the caption and the lyrics.", schema: { type: string } }
+        - { name: q, in: query, required: false, description: "Words searched in the title, the project, the track, the caption (style), the key and the lyrics, without regard to case or accents; a song has to have every one.", schema: { type: string } }
         - { name: project, in: query, required: false, description: "Only the songs of this project.", schema: { type: string } }
         - { name: min_rating, in: query, required: false, description: "Only the songs with at least this many stars (1 to 5).", schema: { type: integer, minimum: 1, maximum: 5 } }
         - { name: favorite, in: query, required: false, description: "`true` keeps only the favourites of their projects.", schema: { type: string, enum: ["true"] } }
         - { name: playlist, in: query, required: false, description: "Only the songs of this playlist (`404` if there is none).", schema: { type: string } }
         - { name: group, in: query, required: false, description: "`track`: the page counts tracks, not songs. Each item is `{project, track_id, title, versions}` with every version of the track that matches the filters (in the order the songs have), `limit` and `offset` take tracks and `X-Total-Count` is how many tracks match; the tracks come newest first (their newest version) unless `sort` says another order, applied to the best version of each (the highest rating, the longest, the first title). A track with no version that matches is not in the answer. Any other value: `400`.", schema: { type: string, enum: [track] } }
         - { name: generator, in: query, required: false, description: "Only the songs this generator made (the `generator` each song carries); `400` for another value. It combines with the rest of the filters and the `X-Total-Count` counts only what it keeps.", schema: { type: string, enum: [ace-step, heartmula, diffrhythm2, ace-music, yue2, stable-audio] } }
+        - { name: parts, in: query, required: false, description: "`false` leaves out the separated parts of songs (drums, bass…, the songs with `part_of`), with the pages and `X-Total-Count` counted without them; `true`, or not given, lists everything.", schema: { type: string, enum: ["true", "false"] } }
       description: A query on the database. Each song is the item `GET /api/library` shows, with `rating` (its stars, absent when it has none). With none of `limit`, `offset`, `sort` and `q` it answers every song, newest first.
       responses:
         "200":
@@ -1250,7 +1251,7 @@ paths:
       parameters:
         - { $ref: "#/components/parameters/ManagedInclude" }
         - { $ref: "#/components/parameters/ClientFilter" }
-      description: "Adds up the files of each project without following symbolic links except those that lead to the media folder (a project's `models` and `voices` are links to installation-wide folders and are not counted) and gives the free and total space of the disk where the projects are. With a media folder (`--media-dir`) it adds `media`: its absolute path, each project's folder and the free and total space of its disk, read on every request; a client that writes there knows how much is left. Without a media folder there is no `media`. With a models folder (`--models-dir`) it adds `models`: its path, whether it is available and the free and total space of its disk, also read on every request. `disk` is always the disk's, never a sum of the listed projects: asking for `managed=include` does not change it or count anything twice."
+      description: "Adds up the files of each project without following symbolic links except those that lead to the media folder (a project's `models` and `voices` are links to installation-wide folders and are not counted) and gives the free and total space of the disk where the projects are. With a media folder (`--media-dir`) it adds `media`: its absolute path, each project's folder and the free and total space of its disk, read on every request; a client that writes there knows how much is left. `media.available` says whether the folder is there (a network folder may be off or unmounted): while it is not, no run starts and `media.reason` says why. Without a media folder there is no `media`. With a models folder (`--models-dir`) it adds `models`: its path, whether it is available and the free and total space of its disk, also read on every request. `disk` is always the disk's, never a sum of the listed projects: asking for `managed=include` does not change it or count anything twice."
       responses:
         "200":
           description: Sizes.
@@ -1271,15 +1272,20 @@ paths:
                   disk:
                     type: object
                     properties:
+                      dir: { type: string, description: "The folder whose disk this is." }
                       free_bytes: { type: integer }
                       total_bytes: { type: integer }
-                      warn_below_bytes: { type: integer, description: "Below this the space is low: 20 GB, or `VERITMO_MIN_FREE_GB` (0 disables the warning)." }
+                      warn_below_bytes: { type: integer, description: "Below this the space is low: 2 GB, or `VERITMO_MIN_FREE_GB` (0 disables the warning). A run warns above it only when what it may write is more than half of what is free." }
                       low: { type: boolean, description: "Less than `warn_below_bytes` is left. It is a warning: it never prevents launching a run." }
                   media:
                     type: object
                     description: "Only if the server has a media folder. Projects live there (`<dir>/<id>/` with `config/`, `out/` and `tmp/`) and `projects/<id>/` holds links."
                     properties:
                       dir: { type: string, description: "Absolute path of the media folder, as the server sees it." }
+                      source: { $ref: "#/components/schemas/FolderSource" }
+                      locked: { type: boolean, description: "Fixed from outside (see `GET /api/folders`)." }
+                      available: { type: boolean, description: "Whether the folder is there and can be written, looked at on every request. While it is false no run starts." }
+                      reason: { type: string, description: "Why it is not available (only when `available` is false)." }
                       disk: { $ref: "#/components/schemas/DiskReport" }
                       projects:
                         type: array
@@ -1290,6 +1296,190 @@ paths:
                             folder: { type: string, description: The project's folder inside the media folder. }
                   models: { $ref: "#/components/schemas/ModelsDirectory" }
         "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/folders:
+    get:
+      tags: [Projects]
+      summary: The two folders where Veritmo keeps what it makes and the models
+      description: "Where the models (`models`) and the projects (`media`) are kept, where each choice comes from, the free space of the disk of each one, and what is going on: the change in progress (`job`), whether the server has to be restarted (`restart`) and the old folder left by the last change with how much it holds. Looked at on every request. A folder that was never chosen is the one inside the installation (`source: install`). `locked` is true when the folders are fixed from outside (`VERITMO_FOLDERS_LOCK=1` or `--lock-folders`): then the choice of the person is ignored, `locked_by` says what fixes them and the change is refused."
+      responses:
+        "200":
+          description: The folders.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Folders" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+  /api/folders/check:
+    post:
+      tags: [Projects]
+      summary: Looks at a folder to use it, and changes nothing
+      description: "Says whether `dir` can be the folder of the `role`, with the same rules the change applies: it is refused when it is not an absolute path (a Windows path needs its drive and its separators), is the root of a disk, a folder of the system, inside the other folder or around it, a folder of the program, cannot be written, has no room, or is a mounted disk that is not mounted now (a network folder that is off is never taken for an empty folder). A folder with other files, one that holds projects the database does not know, or one that is in use by another installation is a warning. So is `old_stays` (checking or changing one folder while the old folder that the last change of the OTHER one left is still there: a change keeps one old folder, so this one makes Veritmo forget it; `detail.other` is its path, `detail.role` whose it is, `detail.bytes` and `detail.files` what it holds; it stays where it is and has to be deleted by hand, and the change needs it in `accept`). In a container, a path that is not seen from inside is refused with the command that mounts it. Writes nothing in `dir` and creates nothing. For the models folder the answer also carries `models_summary` (`ModelsSummary`): what the models that are in it do on this machine («38 models: 25 ready, 6 tight, 4 need another program, 3 do not fit»), absent when it holds none; it is a warning and never refuses the folder. Answers `200` with the verdict, also when the folder is refused (`ok: false`); `422` is only a request that does not say a role and a folder."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FolderCheckRequest" }
+      responses:
+        "200":
+          description: The verdict.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderVerdict" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/folders/change:
+    post:
+      tags: [Projects]
+      summary: Changes the folder of the models or of the projects
+      description: "Starts a change in the background and answers `202` with its job; follow it with `GET /api/folders/job` (or `GET /api/folders`). `mode` is `use` (use what is in the new folder: nothing is copied; the projects found there are linked and the ones the database knows that are not there are listed as `missing_projects`, which `accept` must name) or `copy` (copy what the current folder holds: it runs in the background with progress, can be cut with `POST /api/folders/job/cancel` and continued by asking again or with `POST /api/folders/job/resume`, and is checked: size, time and SHA-256 of every file of the projects, size and time of those of the models and their SHA-256 where the catalog has one). The choice is saved only when the copy is complete and checked; if anything fails the choice, the links and the current folder stay as they were. While the projects are copied, and until the server has been restarted, nothing writes in them (`409` with reason `folders_busy` to every request that would) and the runs are not started; reading goes on. The engines that have models open are stopped before the switch. Nothing is deleted from the old folder: see `DELETE /api/folders/old`. `409` (`busy` lists them) while a run is going or queued, a download is going, a generation is going or another change is in progress; `409` with reason `locked` when the folders are fixed from outside; `422` with the `problems` of the check when the folder is refused, or with the `warnings` that `accept` has not named."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FolderChangeRequest" }
+      responses:
+        "202":
+          description: The change started (or went on from where a cut one stopped).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: "Something is going on (`busy`) or the folders are locked. `error.code` is `conflict` and `error.reason` `busy`, `locked` or `job_running`."
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderRefused" }
+        "422":
+          description: The folder is refused (`problems`) or has warnings that were not accepted (`warnings`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderRefused" }
+  /api/folders/job:
+    get:
+      tags: [Projects]
+      summary: The change in progress, or the last one
+      description: "The job of the last change: its state, the files and bytes done, the rate, the file in hand, whether it was checked and, when it failed, why. It stays until the next change starts. `404` when there has been none. A job that was running when the server stopped is `interrupted`: it is continued with `POST /api/folders/job/resume`."
+      responses:
+        "200":
+          description: The job.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/folders/job/cancel:
+    post:
+      tags: [Projects]
+      summary: Cuts the change that is copying
+      description: "Stops the copy between two files (and inside a big one). Nothing was switched: the folders are the same and what was copied stays in the new folder to go on later. Answers the job (`cancelled`). `409` when there is no change in progress."
+      responses:
+        "200":
+          description: The job, cancelled.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/folders/job/resume:
+    post:
+      tags: [Projects]
+      summary: Goes on with a change that was cut or interrupted
+      description: "The same as asking the change again with the same `role`, `dir` and `mode`: what was copied and has not changed is not copied again. `409` when the last job did not stop half way."
+      responses:
+        "202":
+          description: The change went on.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderJob" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/folders/restart:
+    post:
+      tags: [Projects]
+      summary: Applies a change that needs the server to restart
+      description: "After a change the server refuses runs and downloads until it is restarted (`restart.pending`). When it runs as a service (`restart.how` is `automatic`) this makes it exit with status 75 so that the service manager starts it again, and answers `202` before it does. When it does not (`manual`) it restarts nothing, answers `200` and `restart.text` says in words what to do and `restart.command` the command when it is known. `409` when nothing is pending."
+      responses:
+        "200":
+          description: Nothing was restarted; this is what to do.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderRestart" }
+        "202":
+          description: The server is restarting.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderRestart" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/folders/revert:
+    post:
+      tags: [Projects]
+      summary: Undoes a change that is switched and waiting for the restart
+      description: "Between the end of a change (`restart-pending`) and the restart nothing has been applied yet: this puts the choice back to the folder it was (the one in `previous`), lifts the stop on writing and answers `200` with the folders. Nothing is copied or deleted: the copy stays in the other folder. The body may be left out, or say the `role`. `409` (`conflict`, reason `nothing_to_revert`) when no change waits for the restart: after the restart going back is a change to `previous` with `POST /api/folders/change`."
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                role: { $ref: "#/components/schemas/FolderRole" }
+      responses:
+        "200":
+          description: The folders as they are again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Folders" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+  /api/folders/old:
+    delete:
+      tags: [Projects]
+      summary: Starts deleting the old folder that a change left
+      description: "The change never deletes the old folder; this does, as a separate act, and it is a job in the background like the copy: it answers `202` with the job at once and goes on whoever asked, so closing the page or the console does not cut it. Follow it with `GET /api/folders/old/job` (or `removal` in `GET /api/folders`), cut it with `POST /api/folders/old/job/cancel`, and go on by asking again. `confirm` is the old path typed as it is in `old_folder.dir`. What can be refused is refused here (`409`, `reason` `not_verified`) unless the copy was checked, the change was a `copy`, no change or deletion is running and no absolute path into the old folder remains in the projects, the settings or the database. The job removes the files that were copied (each is checked against its copy first, and a model the catalog has no digest for is compared by content, so it takes as long as reading it), then the folders left empty, and leaves what else is there: `left` names it. When another installation uses the folder (a models folder on a network share), or that cannot be known, it answers `409` with reason `shared` and the list in `old_folder.shared_by` until `accept` has `shared`."
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/FolderDeleteOldRequest" }
+      responses:
+        "202":
+          description: The deletion started (or went on after a cut).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderRemoval" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409":
+          description: Not allowed (`not_verified`, `shared`, `job_running` (a change or another deletion is going), `references`, `in_use`).
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderRefused" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/folders/old/job:
+    get:
+      tags: [Projects]
+      summary: The last deletion of an old folder
+      description: "Its progress while it runs (`state` `running`, `phase` `checking` then `deleting`, files and bytes read), and what it did when it ended (`done`, `failed`, `cancelled`; `interrupted` when the server stopped while it ran). It is kept after the old folder is gone, until the next change. `404` when none was started."
+      responses:
+        "200":
+          description: The deletion.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderRemoval" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/folders/old/job/cancel:
+    post:
+      tags: [Projects]
+      summary: Cuts the deletion of the old folder
+      description: "What was deleted stays deleted; the job ends `cancelled` with `can_resume` true and `DELETE /api/folders/old` again goes on with the rest. `409` when none is running."
+      responses:
+        "200":
+          description: The deletion, cut.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/FolderRemoval" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
   /api/projects/{id}/storage:
     get:
       tags: [Projects]
@@ -2468,7 +2658,7 @@ paths:
         lines (and only those: a motion piece with no lines writes no words of its own and no section name, at most the title of the song on the first or the last, and one that shows its lines has lyrics `none` unless it asks). The `outro` piece of a chop that kept its silent end is `black` unless it asks for another kind and never has lyrics. The lyrics are drawn over the finished video, per piece `none`, `subtitle` or `karaoke` (the project gets an ASS file in its sources and a `subtitles`
         block); a karaoke piece with lines the model did not sing as written is a subtitle, and says so in `warnings`. The pieces are cut exactly at their
         boundaries unless a `crossfade` is asked for (and then `warnings` says the cuts move). With `dry_run` nothing is made and the project that would be is answered.
-         What the server completes in the base (the files of the animation engine, `output.file`, and the image model with its sampler and steps when it names none) is told in `warnings`, and none of it is locked: whatever the base writes is kept, and the project can be changed afterwards with `PUT /api/projects/{id}/config`. `image_models` says what else there is for the pictures, so the person sees what they have and what choosing it means on this machine: `[{id, name, description?, styles?, value, current?, default?, fits, reason?, vram_mb?, min_ram_gb?, size_bytes?, steps?, seconds_per_picture?, measured?, quality?, commercial?, license?, commercial_note?, no_adult?, adult?}]`, the installed models that draw, each with whether it fits the card and the RAM (`reason` when not), what it needs, the steps it would draw with, the seconds a picture takes at the video's resolution (`measured` says whether the figure was measured on this model or is a rule of thumb) and what its licence allows. `current` marks the one the project has and `default` the one the server picks when the base names none. To draw with another, send its `id` as `image_model`.
+         What the server completes in the base (the files of the animation engine, `output.file`, and the image model with its sampler and steps when it names none) is told in `warnings`, and none of it is locked: whatever the base writes is kept, and the project can be changed afterwards with `PUT /api/projects/{id}/config`. `image_models` says what else there is for the pictures, so the person sees what they have and what choosing it means on this machine: `[{id, name, description?, styles?, value, current?, default?, fits, reason?, fit?, vram_mb?, min_ram_gb?, size_bytes?, steps?, seconds_per_picture?, measured?, quality?, commercial?, license?, commercial_note?, no_adult?, adult?}]`, the installed models that draw, each with whether it fits the card and the RAM (`reason` when not), what it needs, the steps it would draw with, the seconds a picture takes at the video's resolution (`measured` says whether the figure was measured on this model or is a rule of thumb) and what its licence allows. `current` marks the one the project has and `default` the one the server picks when the base names none. To draw with another, send its `id` as `image_model`.
         The `yaml` only has to name what it wants to change: an empty `output.file` of a video project is completed with `out/<id>.mp4` and the model files
         of its animation engine that it leaves empty (`defaults.animate`: `diffusion_model`, `llm`, `vae`, `audio_vae`, `connectors` for LTX-2.3; the first four for
         MiniMax-H3; Wan and AnimateDiff are not completed) with the ones installed on the machine; what the `yaml` writes itself always wins. Each thing completed
@@ -2514,7 +2704,7 @@ paths:
                       clip_audio: { type: boolean, description: "For `clip`: keep the sound of the clip, under the song (-18 dB). By default the sound of a clip is dropped and the song is the only sound. `422` on any other kind." }
       responses:
         "200": { description: "A dry run: `{yaml, pieces: [{n, kind, lyrics, scenes, frames?, parts?, seconds, singer?, cast?, continues?, ends_on?, chain_clips?, outro?}], warnings?, image_models?, lyrics_file, shots?, lipsync_scenes?}`." }
-        "201": { description: "`{id, yaml, pieces: [{n, kind, lyrics, scenes, frames?, parts?, seconds, singer?, cast?, continues?, ends_on?, chain_clips?, outro?}], warnings?, lyrics_file, shots?: [{scene, piece, start, end, singer?}]}`: the project that was made. In `pieces`, `scenes` are the ids of the scenes of the piece, `cast` the cast member whose reference picture the piece redraws (continuity `cast` or `continuous`; absent when it shows nobody), `continues` the scene whose last frame the first scene of the piece goes on from (continuity `continuous`, same section; absent when it starts from its own picture) and `outro` is true for the silent end kept as a piece. Real examples are in `docs/requests/samples/`. A `422` is `{error: {code: validation_failed, message}}`; the messages (no reference picture, cast not approved, no treatment, no editing model, unknown continuity) are listed in `docs/requests/samples/README.md`. `shots` are the clips of the generated pieces, each at its place in the song (seconds), and `singer` marks a shot (and its piece) where the singer is on camera while a line is sung as written; it is only a mark, nothing is made differently unless `lipsync` asked for, and it is kept in the project's sources as `shots.json` so the lip-sync step can find each clip in the song. A piece's clips can be sent to the video track of a music-motion piece of the same song with `POST /api/music-motion/pieces/{id}/video/from-project`." }
+        "201": { description: "`{id, yaml, pieces: [{n, kind, lyrics, scenes, frames?, parts?, seconds, singer?, cast?, continues?, ends_on?, chain_clips?, outro?}], warnings?, lyrics_file, shots?: [{scene, piece, start, end, singer?}]}`: the project that was made. In `pieces`, `scenes` are the ids of the scenes of the piece, `cast` the cast member whose reference picture the piece redraws (continuity `cast` or `continuous`; absent when it shows nobody), `continues` the scene whose last frame the first scene of the piece goes on from (continuity `continuous`, same section; absent when it starts from its own picture) and `outro` is true for the silent end kept as a piece. A `422` is `{error: {code: validation_failed, message}}`; the messages (no reference picture, cast not approved, no treatment, no editing model, unknown continuity) say which of these it is. `shots` are the clips of the generated pieces, each at its place in the song (seconds), and `singer` marks a shot (and its piece) where the singer is on camera while a line is sung as written; it is only a mark, nothing is made differently unless `lipsync` asked for, and it is kept in the project's sources as `shots.json` so the lip-sync step can find each clip in the song. A piece's clips can be sent to the video track of a music-motion piece of the same song with `POST /api/music-motion/pieces/{id}/video/from-project`." }
         "400": { $ref: "#/components/responses/BadRequest" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "404": { $ref: "#/components/responses/NotFound" }
@@ -2755,7 +2945,7 @@ paths:
 
         A model is found among the installed ones by its name, its SHA-256 and AutoV2 or shorter hashes (an index of the hashes of the models folder, kept in the database and
         refreshed in the background): a model installed under another name is `present` with `installed_as` and `matched_by`, and the scene points to the installed file. One that is
-        not installed is listed with its `autov2`, `short_hash` and `civitai_version_id`; only the private edition offers to download it from Civitai (under its licence page); the public
+        not installed is listed with its `autov2`, `short_hash` and `civitai_version_id`; where the server downloads from Civitai it offers that (under its licence page); elsewhere it
         one says it does not and fetches nothing.
 
         With `?report=export` the answer is only the file `untranslated.json` (`Content-Disposition: attachment`): the node classes, settings and extensions that were not
@@ -2771,7 +2961,7 @@ paths:
         When the file needs models, LoRAs or programs this server does not have, `install` is the plan to get them: what to install (a catalog entry brings its whole set of
         files and the programs its engine runs on, without duplicates), what is already here, the licences to accept, the keys missing, the disk it takes, how the result runs
         on this machine and what cannot be resolved with what to do. An address a ComfyUI workflow recorded for a model is proposed only on an allowed host (`import_hosts` in
-        `PUT /api/settings`, plus huggingface.co, civitai.com and github.com) and in a safe format (`.safetensors`, `.gguf`); a pickled file (`.ckpt`, `.pt`) is never installed.
+        `PUT /api/settings`, plus the built-in ones, `import_hosts_builtin` of `GET /api/settings`: huggingface.co, hf.co, github.com and, only on a server that downloads from it, civitai.com) and in a safe format (`.safetensors`, `.gguf`); a pickled file (`.ckpt`, `.pt`) is never installed.
         `install_id` names the plan for an hour: `POST /api/import/install` carries it out and `POST /api/import/drop` gives it a file it asked for.
 
         The recipe never names a directory, a user or a host on this machine; an older file, or one whose owner chose a lower level of `metadata`, carries less.
@@ -2894,7 +3084,7 @@ paths:
         (`{"<file name>": "<address>"}`); the plan is made again and those files come back in `install.install` as files outside the catalog: `outside`, `host`, `licence`
         (`hf:<owner/repo>` for Hugging Face, `outside:<host>` otherwise) with its `licences` and terms, `token` when the model is gated, `unverified` unless the host publishes a hash
         (`hash_from_host`, Hugging Face). The page of a Hugging Face file (`/blob/`) is turned into the address of the file (`/resolve/`). The name and the folder are the recipe's (a LoRA
-        goes to `models/loras`). A host that is not allowed (huggingface.co, hf.co, civitai.com, github.com and `import_hosts` of the settings) or a pickle format stays unresolved and is
+        goes to `models/loras`). A host that is not allowed (`import_hosts_builtin` and `import_hosts` of the settings) or a pickle format stays unresolved and is
         listed in `skipped` with its reason. The same `install_id` goes on to `POST /api/import/install` and `POST /api/import/drop`; the plan keeps the addresses given so far, so a call
         carries only the new ones. A name that already has an address of the person's can be given another one, and an empty address (`""`) takes it back: the file returns to
         `install.unresolved` as it was when the file was opened. A name the plan does not know (neither waiting for an address nor with one given) is a `400`, and so is changing or
@@ -2961,7 +3151,7 @@ paths:
                 sources:
                   type: array
                   items: { type: string, enum: [huggingface, civitai] }
-                  description: "The sites to search, in order. Absent: Hugging Face and, for the files it has nothing for, Civitai (only where this edition downloads from Civitai: the private one). Named: exactly those, and each gives its own suggestions (a named `civitai` in the public edition is an empty list with a note and nothing is sent). Any other name is `400`."
+                  description: "The sites to search, in order. Absent: Hugging Face and, for the files it has nothing for, Civitai (only where the server downloads from Civitai). Named: exactly those, and each gives its own suggestions (a named `civitai` on a server that does not download from there is an empty list with a note and nothing is sent). Any other name is `400`."
       responses:
         "200":
           description: The suggestions.
@@ -3835,11 +4025,19 @@ paths:
         For `EventSource`, not for a one-off request: «Try it out» does not
         work here. It replays all events and then follows live.
         Messages without `event:` (pipeline event), `run-state` and
-        `stream-end`. The pipeline phases are `tts`, `probe`, `render`,
+        `stream-end`. A `run-state` of a run that failed carries `error_code` and `error_values` besides `error`, as the run does. The pipeline phases are `tts`, `probe`, `render`,
         `animate`, `clip`, `concat`, `export` and, in music mode, `compose` and
         `synth` (with the track id as `scene_id`). A video with background
         music adds, after `concat` and with `scene_id: "_global"`, `bgm` (the
         generated soundtrack) and `mix` (the final video). With a token use `?ticket=`.
+        An `error` event carries, besides `message`, `code` (an `ErrorCode`) and
+        `values` when the reason is one of the known ones.
+        A `warn` event carries `code` and `values` for these (any other has `message` only): `low_memory` (`gpu`, `free_mb`,
+        `threshold_mb`); `gpu_plan` (`mode`, and `reason`: `cards_unreadable`, `one_card`, `asked_single`, `asked_scene`, `work_not_split`,
+        `no_video`, `all_take_video`, `video_fits_no_card`, `split_by_phase`, `no_card_known`, `only_card`, with `ram_for_all_gb` when the RAM kept a card from making videos: the RAM with which every card that could would make them at the same time; or `detail`, a remark about a card);
+        `lipsync_skipped` (`detail`); `lipsync_frames_without_face` (`frames`, `of`, `followed`); `cover_skipped` (`detail`);
+        `loudness_not_evened` (`detail`); `fixed_tempo` (`start_seconds` and `song_seconds`, or `detail` when the song cannot be read);
+        `clip_without_sound` (`clip`); `overlay_outside_scene` (`start_seconds`, `scene_seconds`). `detail` is English, as the tool said it.
       parameters:
         - { $ref: "#/components/parameters/RunId" }
         - { $ref: "#/components/parameters/Ticket" }
@@ -3960,7 +4158,7 @@ paths:
         - { name: server, in: query, description: "Only the runs made by those servers (comma-separated names), when several share the history.", schema: { type: string } }
         - { name: client, in: query, description: "Only the runs requested by those clients (comma-separated names, in the form `^[a-z0-9-]{1,32}$`): that of a generation API dashboard, `unknown` or `embedded` (the normal projects). Any other value gives `400`.", schema: { type: string } }
         - { name: since, in: query, description: "RFC 3339 or YYYY-MM-DD (by default, the last 30 days).", schema: { type: string } }
-        - { name: until, in: query, schema: { type: string } }
+        - { name: until, in: query, description: "RFC 3339, or YYYY-MM-DD for the whole of that day (UTC) (by default, now).", schema: { type: string } }
       responses:
         "200":
           description: Totals, duration, days, phases, cache, projects, types (`by_mode`) and GPUs.
@@ -4009,7 +4207,7 @@ paths:
       tags: [Environment]
       summary: Binaries, models, voices, LoRAs and GPUs of the machine
       description: >-
-        `content_mode` is `censored` (projects for over-18s do not exist for the API) or `strict` (only those marked as suitable); `edition` is `private` or `public` and is fixed when the program is built (see `docs/DEVELOPMENT.md`): there is no way to change it while running. The binaries include `ace-lm`, `ace-synth` and `ace-server` (music engine; `ace-server` is the server engine, `engine: server`; optional: their absence does not affect video or images) and `audiocpp_cli` (the audio.cpp generators `ace-music`, `yue2` and `stable-audio`, whose installed files are in `music_engines`) and the report lists in `music` the files of `models/music` and in `music_adapters` the installed LoRA adapters (one per file or folder). `ram` gives the machine's total and available memory (`total_bytes`, `available_bytes`). `ollama` gives the Ollama address in use (`host`), where it comes from (`source`: `setting`, `env` or `default`) and whether it is not this machine (`remote`), without contacting it; with a remote Ollama the Ollama VRAM-retention warning is not added to the GPUs. `disk` gives the free and total space of the projects' disk and whether it is low (`low`, below 20 GB or `VERITMO_MIN_FREE_GB`).
+        `content_mode` is `censored` (projects for over-18s do not exist for the API) or `strict` (only those marked as suitable); `edition` says which build of the program answers and is fixed when it is built (see `docs/DEVELOPMENT.md`): there is no way to change it while running. The binaries include `ace-lm`, `ace-synth` and `ace-server` (music engine; `ace-server` is the server engine, `engine: server`; optional: their absence does not affect video or images) and `audiocpp_cli` (the audio.cpp generators `ace-music`, `yue2` and `stable-audio`, whose installed files are in `music_engines`) and the report lists in `music` the files of `models/music` and in `music_adapters` the installed LoRA adapters (one per file or folder). `ram` gives the machine's total and available memory (`total_bytes`, `available_bytes`). `ollama` gives the Ollama address in use (`host`), where it comes from (`source`: `setting`, `env` or `default`) and whether it is not this machine (`remote`), without contacting it; with a remote Ollama the Ollama VRAM-retention warning is not added to the GPUs. `disk` gives the free and total space of the projects' disk and whether it is low (`low`, below 20 GB or `VERITMO_MIN_FREE_GB`).
       parameters:
         - { name: lora_dir, in: query, schema: { type: string } }
       responses:
@@ -4978,6 +5176,10 @@ paths:
         What the install record of the server's folder holds, in the groups `programs` (engines and libraries), `models` and `data` (what the person owns
         in the folder: never what was there before the first install), with the size of each. `installed` is `false` (and `groups` empty) when the server does
         not run from an install made by `veritmo setup`; `mode` is then `docker` when the folder is a Compose stack, which is not removed from here.
+        `found` lists apart what the folder of models in use has that this install did not put there (models of another install, copied by hand to a NAS): the catalog models that
+        are complete by the size the catalog gives, the ones that are `incomplete`, and how many files and bytes are no model of the catalog. It never goes into `groups` or
+        `total_bytes`, it is not in the install record, and an uninstall (`all`, `keep-programs` or `custom`, with or without the data) never deletes it: to delete one, use Models.
+        Only directory entries and sizes are read (never a file's content), and a folder that does not answer in 3 seconds is given up: `found.partial` is `true` with `error: no_answer`.
       responses:
         "200":
           description: The installation.
@@ -5106,7 +5308,7 @@ paths:
                 motion_model: { type: string, description: "The model that writes the pages of motion graphics and overlays (no spaces, up to 120 characters); empty = remove the setting." }
                 shot_prompt_model: { type: string, description: "The model that writes timed shot prompts (no spaces, up to 120 characters), on whichever provider the task `shot_prompt` is routed to; empty = remove the setting (`gemma4:26b` when the provider has it installed, else the assistant's model)." }
                 age_check_model: { $ref: "#/components/schemas/AgeModelRef" }
-                import_hosts: { type: array, items: { type: string }, description: "Host names (models.example.org, no scheme or path) the models of an opened file may be downloaded from, besides huggingface.co, civitai.com and github.com; replaces the list, `[]` removes it. `400` for anything that is not a host name." }
+                import_hosts: { type: array, items: { type: string }, description: "Host names (models.example.org, no scheme or path) the models of an opened file may be downloaded from, besides the built-in ones (`import_hosts_builtin`); replaces the list, `[]` removes it. A server that does not download from Civitai refuses its hosts. `400` for anything that is not a host name." }
                 import_search: { type: boolean, description: "Whether `POST /api/import/find` may ask Hugging Face where a file an import needs is (on by default; false turns the lookup off)." }
                 metadata: { type: string, enum: [full, dataset, basic, none, ""], description: "How much of its recipe each picture and clip made from now on carries; empty = remove the setting (`full`). `400` for another value." }
                 heartmula_backend: { type: string, enum: [dotnet, docker, ""], description: "How HeartMuLa runs on this machine; empty = remove the setting (the .NET service). `422` for another value, and for `docker` when Docker does not answer (`reason: no_docker`); `409` while a run is making songs with it or it is starting. What runs on the old backend is stopped; it takes effect without a restart." }
@@ -6221,7 +6423,7 @@ paths:
         Claude (Anthropic), Gemini (Google), OpenRouter and OpenAI, in order of preference, each with its address, whether
         it lists models, suggested text and vision models (checked on `models_checked`; the person edits them), where the
         key comes from and the caveats of its compatibility layer. `POST /api/providers` with `preset` and a `key` is enough
-        to get a working provider. In the public edition these are the only hosts a saved provider may have.
+        to get a working provider. These are the only hosts a saved provider may have.
       responses:
         "200":
           description: The presets.
@@ -6838,7 +7040,7 @@ paths:
         - { name: level, in: query, required: false, description: "Only the parts that support the level.", schema: { type: string, enum: [simple, medium, advanced] } }
         - { name: scene, in: query, required: false, schema: { type: string, enum: ["true", "false"] } }
         - { name: piece, in: query, required: false, description: "The id of a piece: only the scenes written for it.", schema: { type: string } }
-        - { name: kind, in: query, required: false, description: "`vector`: only the parts drawn in the vector editor, those whose fragment carries a `<script data-vector-model>`; it is applied before the page is cut, so `X-Total-Count` and the page count only them. The model inside is not validated here.", schema: { type: string, enum: [vector] } }
+        - { name: kind, in: query, required: false, description: "`vector`: only vector parts, those whose fragment carries a `<script data-vector-model>`; it is applied before the page is cut, so `X-Total-Count` and the page count only them. The model inside is not validated here.", schema: { type: string, enum: [vector] } }
         - { $ref: "#/components/parameters/ListLimit" }
         - { $ref: "#/components/parameters/ListOffset" }
         - { $ref: "#/components/parameters/ListSort" }
@@ -7574,6 +7776,7 @@ paths:
         - { name: track_id, in: query, required: false, description: "Only the pieces made from this track (the `source.track_id` of the piece).", schema: { type: string } }
         - { name: variant, in: query, required: false, description: "Only the pieces made from this version of the track, counted from 0 (the `v1` of a song is 0). Not a whole number from 0: `400`.", schema: { type: integer, minimum: 0 } }
         - { name: state, in: query, required: false, description: "Only the pieces in these states, comma separated: `draft`, `queued`, `running`, `done`, `failed`. Any other: `400`.", schema: { type: string } }
+        - { name: look, in: query, required: false, description: "Only the pieces made in this look, in any look with `any`, or in none with `none` (those edited by parts, a copy of a film among them). Without it, all of them. Another value: `400`.", schema: { type: string } }
         - { $ref: "#/components/parameters/ListLimit" }
         - { $ref: "#/components/parameters/ListOffset" }
         - { $ref: "#/components/parameters/ListSort" }
@@ -7630,6 +7833,7 @@ paths:
         - { name: client, in: query, required: false, schema: { type: string } }
         - { name: project, in: query, required: false, schema: { type: string } }
         - { name: track_id, in: query, required: false, schema: { type: string } }
+        - { name: look, in: query, required: false, description: "Count only the pieces made in this look, in any look with `any`, or in none with `none`. Without it, all of them. Another value: `400`.", schema: { type: string } }
         - { name: variant, in: query, required: false, schema: { type: integer, minimum: 0 } }
         - { name: q, in: query, required: false, description: "Searched in the title of the piece and the title of its song.", schema: { type: string } }
       responses:
@@ -8515,6 +8719,617 @@ paths:
         "422": { $ref: "#/components/responses/Unprocessable" }
         "503": { description: "Chrome or the vision model is missing." }
 
+  /api/music-motion/looks/{name}:
+    get:
+      tags: [Music motion]
+      summary: What a scene of a look can be made of
+      description: >-
+        What the screen that edits a scene of the film plan offers: the pieces (each with the sets that admit it), what the figure can do (with the
+        pieces each movement takes), the shots, the joins (only those that work in a set), the sets and the lights, each with its name in Spanish and
+        English; and `lettering`, what the letter can be. It comes from the tables the kit draws with and plans by. `404` for a look there is not.
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The look.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MusicLookDetail" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/music-motion/looks/{name}/still:
+    get:
+      tags: [Music motion]
+      summary: A picture of a look
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The picture., content: { image/jpeg: { schema: { type: string, format: binary } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/music-motion/gestures:
+    get:
+      tags: [Music motion]
+      summary: The movements the person keeps
+      description: The movements written by the person and kept, the newest first. A film plan makes the figure do one with its `does`.
+      responses:
+        "200": { description: The movements., content: { application/json: { schema: { $ref: "#/components/schemas/MusicGestureList" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+    post:
+      tags: [Music motion]
+      summary: Asks for a movement of the figure with a sentence
+      description: >-
+        A job understands the sentence (Spanish or English), has the engine (kimodo.cpp) make from one to three attempts and draws each as a
+        short silent video in the look. Poll `GET /api/music-motion/gestures/jobs/{id}`; nothing is kept until
+        `POST .../attempts/{n}/keep`. The engine takes the turn of the graphics card: it waits for the runs there are and the assistant's
+        local models are unloaded before it starts. One job works at a time (`409`). An attempt whose feet slide, that falls with nobody
+        asking or that leaves the floor is made again once with another seed. `503` with what is missing when the engine, one of its models
+        or a browser is not there; `GET /api/environment` says what is installed. A server that has it lists `written-gestures` in the
+        `features` of `GET /api/music-motion/catalog`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [say, look]
+              properties:
+                say: { type: string, maxLength: 500, description: "What the figure does, in the person's words." }
+                understood: { type: string, maxLength: 500, description: "What was understood, as the person corrected it, in their own language. The model reads English: what is not in English is translated as it stands, without rewriting it, and the job answers with both (`understood.en` and `understood.you`). With nobody to translate, it goes as written and `as_written` says so." }
+                seconds: { type: number, description: "How long the movement lasts: what the scene lasts, taken to from 2 to 10; 5 when absent." }
+                look: { type: string, enum: [miniature, diagram, comic], description: "The look the attempts are drawn in. A kept movement serves in any." }
+                takes: { type: integer, minimum: 1, maximum: 3, description: "How many attempts; 3 when absent." }
+                model: { type: string }
+                provider: { type: string }
+      responses:
+        "202": { description: The job., content: { application/json: { schema: { $ref: "#/components/schemas/MusicGestureJob" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "503": { description: "The engine, one of its models or a browser is missing: the error names it (`unavailable`).", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /api/music-motion/gestures/jobs/{id}:
+    get:
+      tags: [Music motion]
+      summary: How a request for a movement goes
+      description: A job and its attempts as they are made. One that ended, and what of it was not kept, goes away after a day or when the server stops (`404`).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The job., content: { application/json: { schema: { $ref: "#/components/schemas/MusicGestureJob" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      tags: [Music motion]
+      summary: Stops a job, or forgets one that ended
+      description: >-
+        Of a job that works: the engine ends and the card is free; the answer is the job, `cancelled`, and the attempts already made can
+        still be kept. Of one that ended: it and its attempts are forgotten (`204`).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The job, stopped., content: { application/json: { schema: { $ref: "#/components/schemas/MusicGestureJob" } } } }
+        "204": { description: Forgotten. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/music-motion/gestures/jobs/{id}/attempts/{n}/preview:
+    get:
+      tags: [Music motion]
+      security:
+        - bearer: []
+        - ticket: []
+      summary: The short silent video of an attempt
+      description: "384x216, H.264, no sound. `?ticket=` is accepted (see `POST /api/auth/ticket`) because a video element cannot send headers."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      responses:
+        "200": { description: The video., content: { video/mp4: { schema: { type: string, format: binary } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/music-motion/gestures/jobs/{id}/attempts/{n}/keep:
+    post:
+      tags: [Music motion]
+      summary: Keeps an attempt, with a title
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, maxLength: 100 }
+      responses:
+        "201": { description: The movement., content: { application/json: { schema: { $ref: "#/components/schemas/MusicGesture" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/music-motion/gestures/kept/{id}:
+    get:
+      tags: [Music motion]
+      summary: A movement the person keeps
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The movement., content: { application/json: { schema: { $ref: "#/components/schemas/MusicGesture" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    patch:
+      tags: [Music motion]
+      summary: Changes the title of a movement
+      description: The films that do it keep the title they had.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [title]
+              properties:
+                title: { type: string, maxLength: 100 }
+      responses:
+        "200": { description: The movement., content: { application/json: { schema: { $ref: "#/components/schemas/MusicGesture" } } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+    delete:
+      tags: [Music motion]
+      summary: Deletes a movement
+      description: The films that do it keep their own copy and are drawn the same.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "204": { description: Deleted. }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/music-motion/gestures/kept/{id}/preview:
+    get:
+      tags: [Music motion]
+      security:
+        - bearer: []
+        - ticket: []
+      summary: The picture of a kept movement in a look
+      description: "A short silent MP4 (384x216, 8 moments a second) of the movement alone, drawn the first time it is asked for in that look and kept: the first answer takes some seconds, and pictures are drawn one at a time. `?ticket=` is accepted for a `<video>`."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: look, in: query, required: false, schema: { type: string, enum: [miniature, diagram, comic] }, description: "`miniature` when absent." }
+      responses:
+        "200": { description: The picture., content: { video/mp4: { schema: { type: string, format: binary } } } }
+        "400": { description: "There is no such look.", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { description: "There is no browser to draw it (`unavailable`).", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /api/music-motion/looks/{name}/gestures/{gesture}/preview:
+    get:
+      tags: [Music motion]
+      security:
+        - bearer: []
+        - ticket: []
+      summary: The picture of a movement of the house in a look
+      description: "As that of a kept movement, for each of the movements a look lists (`gestures` of `GET /api/music-motion/looks/{name}`, and `there` of a job). `?ticket=` is accepted for a `<video>`."
+      parameters:
+        - { name: name, in: path, required: true, schema: { type: string, enum: [miniature, diagram, comic] } }
+        - { name: gesture, in: path, required: true, schema: { type: string }, description: "The `name` of the movement, the `does` of a scene." }
+      responses:
+        "200": { description: The picture., content: { video/mp4: { schema: { type: string, format: binary } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "503": { description: "There is no browser to draw it (`unavailable`).", content: { application/json: { schema: { $ref: "#/components/schemas/Error" } } } }
+
+  /api/music-motion/gestures/kept/{id}/export:
+    get:
+      tags: [Music motion]
+      security:
+        - bearer: []
+        - ticket: []
+      summary: A movement as one file
+      description: "A JSON file with its version and where it came from, for `POST /api/music-motion/gestures/import`. `?ticket=` is accepted for a download link."
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200": { description: The file., content: { application/json: { schema: { $ref: "#/components/schemas/MusicGestureFile" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+
+  /api/music-motion/gestures/import:
+    post:
+      tags: [Music motion]
+      summary: Keeps a movement from its file
+      description: >-
+        The body is a file of `export`, up to 1 MiB, checked field by field: one with a field it does not have, another number of joints,
+        a size that is not that of whole moments or a value that is not a number is refused (`422`) and nothing is kept. The figure's take is
+        made again from the motion.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MusicGestureFile" }
+      responses:
+        "201": { description: The movement., content: { application/json: { schema: { $ref: "#/components/schemas/MusicGesture" } } } }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+
+  /api/music-motion/pieces/{id}/look:
+    put:
+      tags: [Music motion]
+      summary: Changes the look of a piece, or takes it off
+      description: >-
+        A look draws the whole film. Changing it makes the film plan and the script again by the fixed rule; `note` says what that changes
+        for the person. With `look` empty the piece is made of parts again. `422` for a look there is not, a size that is not 16:9, or a script with a video track, layers or 3D pieces.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [look]
+              properties:
+                look: { type: string, description: "A name of the catalog's `looks`, or empty." }
+      responses:
+        "200":
+          description: The piece, with `note` when the change asks something of the person.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - { $ref: "#/components/schemas/MusicPiece" }
+                  - { type: object, properties: { note: { type: string } } }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/music-motion/pieces/{id}/film:
+    post:
+      tags: [Music motion]
+      summary: Makes the whole film of a piece in a look
+      description: >-
+        One job in the background that hears the words (when they were not and the song has some), has the model plan the film (when nobody
+        has) and draws the video. The model only plans: the scenes are written from the plan by a fixed rule as they are drawn. The words and
+        the plan already there are not made again, so asking once more after a change, a failure or a stop goes on from them. `202` with the
+        piece; `film` says where it is. While it works the piece is `running` and the requests that change it answer `409`,
+        `DELETE /pieces/{id}` included. A server that restarts leaves it `failed`, saying it was interrupted. With no assistant the fixed rule
+        plans the film too. `404` for a piece with no look, `409` while
+        something of the piece is being written or drawn, `503` with no Chrome.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                listen: { type: boolean, default: true, description: "Hear the words of the song when they were not heard." }
+                model: { type: string }
+                provider: { type: string }
+      responses:
+        "202":
+          description: The film is being made.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MusicPiece" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "503":
+          description: There is no Chrome or Chromium to draw with.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+    delete:
+      tags: [Music motion]
+      summary: Stops the film being made
+      description: >-
+        What is done stays (the words and the plan). `202` with the piece, `film.step: cancelled`. With nothing being made it
+        changes nothing.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "202":
+          description: The piece.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MusicPiece" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /api/music-motion/pieces/{id}/editable-copy:
+    post:
+      tags: [Music motion]
+      summary: Copies a film to a piece that is edited by parts
+      description: >-
+        Makes a new piece of the same song, with no `look`, that is edited like any other: its words are those the film reads, with their
+        times and with what was written in their place; its video track has one item, `film`, the film without its letter from 0 to the end;
+        and its script has a piece for each scene, with the part `blank` and the lines of that scene, in the typeface and the colours of the
+        film's letter. The new piece says where it comes from in `from_film`. The film is not touched, later changes to it do not reach the
+        copy, and asking again makes another copy. `202` with the new piece. A film with letter, or with no video of what is saved, is drawn
+        without it first: the new piece's `film` says how far that is (step `drawing`), `DELETE /pieces/{new}/film` stops it and meanwhile
+        the new piece takes no changes. `404` for a piece with no look, `409` while something of the film is being written or drawn, `503`
+        with no Chrome to draw it. A screen offers the copy only when this
+        description declares a `post` on this path: a server without it does not declare it.
+
+        The large words of the film (the one written big in a scene, behind the figure) are part of the drawing: they are drawn into the video
+        of the copy unless `big_word` is `false`. They are not parts, so they are not edited in the copy: to change one, change it in the film
+        (its plan) and make the copy again. The line under the picture is what the parts write.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                big_word: { type: boolean, default: true, description: "Draw the large words of the film into the video of the copy." }
+      responses:
+        "202":
+          description: The new piece.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MusicPiece" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "503":
+          description: There is no Chrome or Chromium to draw with.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/music-motion/pieces/{id}/version:
+    post:
+      tags: [Music motion]
+      summary: Makes a film again in the other format, whole or an excerpt
+      description: >-
+        Makes a new piece in the same look from the plan of a film as it is saved, with what the person changed in it, its letter and the written
+        movements, and starts drawing it at once. No model is asked and nothing is listened to again. The new piece says where it comes from in
+        `version_of`; the two are independent: later changes in one do not reach the other, deleting one leaves the other, and it is edited scene
+        by scene like any film. `202` with the new piece, whose `film` is in step `drawing` and says in `seconds_left` what drawing it will take.
+
+
+        `format` is `vertical` (1080x1920) or `horizontal` (1920x1080 from a vertical film of that size, else 1280x720); a version in the format
+        the film has keeps its size. With `from` and `to`, both or neither, the new piece is an **excerpt**: its song is that part of the song
+        (cut to the sample with no lossy format on the way, 10 ms coming in and up to half a second going out) and its plan, words and bars are
+        cut and moved to start at 0. An excerpt lasts from 15 to 60 seconds and never cuts a word: what is asked is moved to the nearest good
+        place, at most 1.5 s away (the beat before a line, half a second at most after its last word, or a bar where nobody sings), and
+        `version_of.from` and `.to` say where it was cut. With no such pair, a beat where nobody sings is used. `excerpt` of the new piece, and of
+        whatever is made again from it, says which part of the whole song it is.
+
+
+        Refusals carry `error.reason`. `422`: `version_format`; `version_bounds` (only one of `from` and `to`); `version_same_format` (the whole
+        film in the format it has); `excerpt_length` (`values.min`, `values.max`, `values.seconds`); `excerpt_out_of_song` (`values.from`,
+        `values.to`, `values.duration`); `excerpt_no_place` (`values.from_before`, `from_after`, `to_before`, `to_after`: the nearest places that
+        cut no word, only of the bound that has none). `409`: `film_not_planned` (ask for the film first), `film_planning` (its plan is being
+        written), `piece_song_missing`. `404` for a piece with no look, `503` with no Chrome to draw it. In vertical the large word is always
+        behind the figure (`lettering.bigs` marks `over` with `not_in_vertical`); the plan keeps what was chosen, for a wide version.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [format]
+              properties:
+                format: { type: string, enum: [vertical, horizontal] }
+                from: { type: number, description: "Where the excerpt starts, in seconds of the song of the film." }
+                to: { type: number, description: "Where it ends." }
+      responses:
+        "202":
+          description: The new piece.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MusicPiece" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "503":
+          description: There is no Chrome or Chromium to draw with.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Error" }
+  /api/music-motion/pieces/{id}/excerpts:
+    get:
+      tags: [Music motion]
+      summary: The parts of a film worth making an excerpt of
+      description: >-
+        Up to three parts of the song of a film, of about `seconds`, best first; no two share more than half. `why` is `chorus` (a part tagged as
+        one), `repeated` (with no such part, the lines sung again), `loudest` or `start`. Each one is already cut where the song allows: its
+        `from` and `to` go as they are to `POST .../version`. A song with no lyric is proposed by loudness on whole bars, with no `first_line`. A
+        song shorter than 15 s has none. `words_estimated` says the times of the words were not heard, so a cut may fall inside one. `404` for a
+        piece with no look, `422` with `error.reason` `excerpt_length` for `seconds` outside 15 to 60.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: seconds, in: query, schema: { type: number, minimum: 15, maximum: 60, default: 30 } }
+      responses:
+        "200":
+          description: The proposals.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [excerpts, words_estimated]
+                properties:
+                  words_estimated: { type: boolean }
+                  excerpts:
+                    type: array
+                    items:
+                      type: object
+                      required: [from, to, why]
+                      properties:
+                        from: { type: number }
+                        to: { type: number }
+                        why: { type: string, enum: [chorus, repeated, loudest, start] }
+                        first_line: { type: string }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/music-motion/pieces/{id}/film-plan:
+    get:
+      tags: [Music motion]
+      summary: The plan of the film of a piece in a look
+      description: >-
+        What each scene shows: its metaphor, its objects (the first is the main one), its large word, its shot, its join and, with a figure,
+        what the figure does. A new piece has a plan made by the fixed rule; `POST /pieces/{id}/film` plans it with the model, when there is
+        one. `404` for a piece with no look.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        "200":
+          description: The plan.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MusicFilmPlanAnswer" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    post:
+      tags: [Music motion]
+      summary: Has the model plan the film again
+      description: >-
+        In the background: `202` with the plan there is and `planning: true`; `GET` says `planning` until it ends, and `error` if the model did
+        not plan (the plan is then the one there was). The scenes with `by: person` stay as they are and the model is told of them, so that the
+        rest fits; `all: true` plans those again too. `404` for a piece with no look, `409` while something of the piece is being written or drawn, `503` with no
+        assistant.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                model: { type: string }
+                provider: { type: string }
+                all: { type: boolean, default: false, description: "Plan again also the scenes the person changed." }
+      responses:
+        "202":
+          description: The model is planning.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MusicFilmPlanAnswer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "503": { description: There is no assistant or no Chrome. }
+    put:
+      tags: [Music motion]
+      summary: Changes what the scenes of a film show
+      description: >-
+        The body is the `film_plan` of the answer, with the person's changes: one scene for each of the plan, in order. When the scenes are
+        and what is sung in them are the song's and are kept whatever the body says. `422` with what the plan breaks (1 to 6 objects the look
+        draws, the large word a word of what is read, the figure first and with something to do, a shot that is not that of the scene before; a
+        `text` whose words do not fit in the time of its line, saying how many fit; a `lettering` the look does not list, a colour that is not
+        read in the light of a scene).
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MusicFilmPlan" }
+      responses:
+        "200":
+          description: The plan as kept.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MusicFilmPlanAnswer" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+  /api/music-motion/pieces/{id}/film-plan/preview:
+    post:
+      tags: [Music motion]
+      summary: One second of a film with a plan that is not saved
+      description: >-
+        The PNG of second `t` of the song as the film would be drawn with `plan` (without `plan`, with the one saved), so that a screen shows a
+        choice without drawing the film. Nothing is saved. The plan is checked as `PUT` checks it (`422` with what it breaks), and `422` for a
+        `t` outside the film. It takes a few seconds.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/MusicFilmPreviewRequest" }
+      responses:
+        "200":
+          description: The frame.
+          content:
+            image/png:
+              schema: { type: string, format: binary }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "503": { description: There is no Chrome. }
+  /api/music-motion/pieces/{id}/film-plan/scenes/{n}/suggest:
+    post:
+      tags: [Music motion]
+      summary: A scene of a film asked for in the person's words
+      description: >-
+        The answer is scene `n` (from 1) with only what `say` names changed. A fixed rule reads it, in Spanish and English: the place, the
+        light, what the figure does or feels, the things and what they do, the camera and the word written large. What it names is in the
+        scene; everything else stays as it was (nothing is added nor taken away, and the shot and the large word do not change). The model
+        only chooses the gesture for a feeling ("triste"), tells what is seen (`metaphor`) and helps to say what cannot be shown. Nothing is
+        saved: the person accepts it by putting it in the plan with `PUT /film-plan`. `left_out` holds only things the person asked for, in
+        their own words. When the rule recognises nothing in the sentence and it brings in no thing by an article ("more romantic", not "a
+        dragon"), the model proposes the scene instead, put right by the rules of the plan, and the answer says `guessed: true`; a model
+        with nothing to change leaves the sentence out whole. It takes as long as the model (seconds to a few minutes). `404` for a piece with no look or a scene
+        there is not, `409` while a run holds the memory a local model needs, `502` when the model gives no scene, `503` with no assistant. A screen offers the box for the words only when this
+        description declares a `post` on this path: a server without it does not declare it.
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: n, in: path, required: true, schema: { type: integer, minimum: 1 } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [say]
+              properties:
+                say: { type: string, maxLength: 400, description: "What the person wants of the scene, in their words." }
+                model: { type: string }
+                provider: { type: string }
+      responses:
+        "200":
+          description: The scene, not saved.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/MusicFilmSuggestion" }
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+        "409": { $ref: "#/components/responses/Conflict" }
+        "422": { $ref: "#/components/responses/Unprocessable" }
+        "502": { description: The model gave no scene. }
+        "503": { description: There is no assistant. }
   /api/music-motion/pieces/{id}/scenes:
     post:
       tags: [Music motion]
@@ -8525,8 +9340,9 @@ paths:
         (`done` rises to `total`). `brief_mode` is `metaphor` (the default: the writer chooses the visual metaphor for what each verse
         means) or `literal` (it draws what the words say). `model`/`provider` as in the drafts. Nothing is approved: each draft is
         approved like any draft, or all at once with `POST /scenes/approve`. `202` with the batch. `409` while a proposal, a render
-        or another batch of this piece runs, or a run holds the memory a local model needs; `422` without a script; `404` for a
-        `script_pieces` id that is not in the script; `503` without Chrome or assistant. Listed as `scene` in the catalog's `features`.
+        or another batch of this piece runs, or a run holds the memory a local model needs; `422` without a script or for a piece in a
+        look (a film has no scenes to write: it is drawn from its plan; the same for `DELETE`, `/scenes/approve` and a part draft with
+        `scene`); `404` for a `script_pieces` id that is not in the script; `503` without Chrome or assistant. Listed as `scene` in the catalog's `features`.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -8699,7 +9515,16 @@ paths:
         piece's own: Whisper and the separator need memory), or with `reason: piece_song_missing` when the song file of the piece is no longer in
         its folder (an old piece whose folder was emptied: delete it, or make it again from the song in the library; the message says it in words and
         a client should recognise it by the `reason`), `503` with the reason if Whisper is not installed or does not fit in memory (or,
-        with `separate: true`, the separator), `404` if the piece does not exist, `422` for a `separate` that is not valid.
+        with `separate: true`, the separator), `404` if the piece does not exist, `422` for a `separate` or a `language` that is not valid.
+
+        `language` says what the song is sung in: it is heard in it and kept as the piece's `language`, also when no word is heard, for the next
+        hearing, a version and an excerpt. In a piece with a look the film is cut again for the new words: a scene that sings the same words as
+        before keeps what the plan said of it (objects, large word, shot, join, what the figure does, place, light, letter and the text written
+        in place of the sung one); times of words moved by hand and words corrected in the lines are lost, and a scene whose words change is
+        planned by the rule. Ask `POST .../film` afterwards to draw it again.
+
+        The refusals carry `error.reason`: `language_format`, `separate_value`, `film_busy` (`409`, the film of the piece is being made),
+        `piece_song_missing`, `hearing_busy` (`409`, a run has the memory), `hearing_unavailable` (`503`) and `hearing_failed`.
       parameters:
         - { name: id, in: path, required: true, schema: { type: string } }
       requestBody:
@@ -8710,6 +9535,7 @@ paths:
               type: object
               properties:
                 separate: { $ref: "#/components/schemas/MusicSeparate" }
+                language: { type: string, pattern: "^[a-z]{2,3}$", description: "What the song is sung in, as the library says it; absent or empty leaves the piece's as it is." }
       responses:
         "200":
           description: The piece with the rebuilt map.
@@ -9001,8 +9827,10 @@ paths:
         tool takes one (the `image` part) and an optional `client`; creates the edit as a project of its own
         (hidden), launches its run on the usual queue and answers `202` with the edit's identifier and the
         run's. `motion-control` can take, instead of `video`, the identifier of a motion from the
-        library (`motion` in `request`); with both, with neither, with a motion that does not exist or is not
-        `ready`, or with a `start` that leaves fewer than 33 frames, it is `422`. `422` also for a setting the
+        library (`motion` in `request`) or of a kept written movement (`gesture`); with more than one source,
+        with none, with a motion or a movement that does not exist or is not `ready`, with a `start` or `seconds`
+        the movement does not fill, or a length no card makes or has the memory free for, it is `422`; a video
+        without the vision service is `503`. `422` also for a setting the
         tool does not accept (it says which), a file that is not a readable video, an image that is missing or
         extra; `503` with the reason if the tool cannot be run now. In no case is anything created.
         If another heavy process is running, the response carries the same warning as any run and the edit waits its turn.
@@ -9260,7 +10088,7 @@ paths:
   /api/describe:
     post:
       tags: [Assistant]
-      summary: Describes an image or a video uploaded to `sources/` and returns the prompt that would draw it
+      summary: Describes a picture or a video (of `sources/`, or a picture sent with the call) and returns the prompt that would draw it
       description: >-
         Reads the file with a local Ollama vision model (nothing leaves the machine, unless describing is routed to a remote provider) and writes a
         prompt in English. For a video, 4 to 8 frames are extracted, described and merged into an
@@ -9284,9 +10112,18 @@ paths:
                 project: { type: string }
                 source: { type: string, description: "Name of an image (png, jpg, webp) or a video (mp4, mov, webm, mkv, avi) among the project's sources." }
                 model: { type: string, description: "An installed vision model (see `GET /api/describe/models`); empty = `gemma4:26b`, or the first installed." }
-                detail: { type: boolean, description: "Without `model`: use the most detailed model, if there is one (only the private edition has one; it is ignored in the public one)." }
+                detail: { type: boolean, description: "Without `model`: use the most detailed model, if there is one (ignored where there is none)." }
                 split: { type: boolean, description: "Videos only: describe one shot per scene (`shots`) instead of a single prompt. Cuts are found with ffmpeg; shots shorter than 1.5 s are merged with the previous one and there are at most 12. An image ignores it." }
                 provider: { type: string, description: "A provider that replaces the task's routing for this call only (the retry after a refusal); if remote it requires consent. There is never an automatic switch." }
+          multipart/form-data:
+            schema:
+              type: object
+              required: [image]
+              properties:
+                image: { type: string, format: binary, description: "A picture that is in no project (png, jpg, jpeg or webp, told by its file name). It is read and not kept. A file over the limit of a picture is `400`." }
+                for: { type: string, enum: [motion-control], description: "What the prompt is for. `motion-control`: the person and the place, in natural light, for the prompt of that tool, without words that ask for strong light or colour. Without it, the prompt of an image generator, as in the other form." }
+                model: { type: string }
+                provider: { type: string }
       responses:
         "200":
           description: Description.
@@ -9388,7 +10225,7 @@ paths:
       summary: Vision models installed in Ollama that the describe step can use
       description: >-
         `default` is the one used without `model` (`gemma4:26b`, or the first installed); `detail` is the
-        most detailed model if installed (private edition only), empty if not. `fits` says whether it passes the memory rule
+        most detailed model if installed (where there is one), empty if not. `fits` says whether it passes the memory rule
         (its size times 1.3 plus 4 GiB) with the memory free now.
       responses:
         "200":
@@ -9419,6 +10256,8 @@ paths:
         The `adapter` type (music LoRA adapters, in `models/music/adapters/`) lists
         each adapter once, whether it is a `.safetensors` file or a folder with
         `adapter_model.safetensors` and `adapter_config.json`, with the total size of its files.
+        The types of the services (`heartmula`, `diffrhythm2`, `yue2`) list each file and each folder of their directory once, a folder with the size of everything in it
+        (before, they were listed as adapters and showed nothing). Each type with a `note` carries `note_text` (`{es, en}`; `en` is `note`).
       responses:
         "200":
           description: Inventory.
@@ -9436,6 +10275,7 @@ paths:
                         dir: { type: string }
                         extensions: { type: array, items: { type: string } }
                         note: { type: string }
+                        note_text: { type: object, properties: { es: { type: string }, en: { type: string } }, description: "The note in both languages." }
                         assets:
                           type: array
                           items:
@@ -9450,7 +10290,9 @@ paths:
       tags: [Models]
       summary: Recommended catalog, with whether each entry is installed
       description: >-
-        An entry of a model that is not used for adult content (Krea 2 and its fine-tunes, Ideogram 4.6) has `no_adult: true`. An entry under a licence that needs the person's explicit acceptance has `licence_id` and `licence` (`LicenceTerms`, with `id` and `accepted`): `POST /api/downloads` with that entry needs `accept_licence`. Adapter entries (`kind: adapter`) name their files as `<folder>/<file>` (a single level). Music entries (`kind: music`) are packages of four files with `role` `lm`, `text_encoder`, `dit` and `vae` that are installed in `models/music/`; the supporting ones are shared between packages.
+        Every entry carries `fit`: what that model does on THIS machine (`ModelFit`): `status` `ready`, `tight` (fits just, or runs slow: the reasons say which), `unfit` (it will not run) or `unknown` (nobody knows what it needs: never `ready`), and `reasons` in reading order (`missing_program` with `detail.program` and `detail.setup_feature`, the feature of `/setup/` that installs it; `incomplete_files`; `no_ram` (a measured minimum of RAM); `ram_advised` (a warning, status `tight`: the RAM is less than what the model advises, which is not a measured minimum: «it may not run»); `no_vram`; `tight_vram`; `slow` with `detail.why`; `experimental`; `unknown_requirements`; `licence_unaccepted` with `detail.licence_id` and `detail.commercial`, a warning that never changes the status), each with `text` in Spanish and English and the numbers in `detail`. The memory is the machine's TOTAL (in a container, the container's), never what is free now. It is a warning: nothing that worked is refused for it.
+        `installed` needs every file of the entry with the size the catalog gives (a single-file entry: the entry's `size_bytes`; a file that is converted after the download has none to compare): a file with the name and another size, or empty, is a copy cut half-way. Then `incomplete` is `true` and `missing_files` names them (some files are there). Only the sizes are read, never the content.
+        An entry of a model that is not used for adult content (Krea 2 and its fine-tunes, Ideogram 4.6) has `no_adult: true`. An entry under a licence that needs the person's explicit acceptance has `licence_id` and `licence` (`LicenceTerms`, with `id` and `accepted`): `POST /api/downloads` with that entry needs `accept_licence`. Adapter entries (`kind: adapter`) name their files as `<folder>/<file>` (a single level). Music entries (`kind: music`) are packages of four files with `role` `lm`, `text_encoder`, `dit` and `vae` that are installed in `models/music/`; the supporting ones are shared between packages. The entries of a song generator (`kind` `music`, which is ACE-Step, `heartmula`, `diffrhythm2`, `ace-music`, `yue2` or `stable-audio`) carry `purpose` and `purpose_en`, one line saying what the generator is for; every entry of a generator says the same.
       responses:
         "200":
           description: Catalog entries.
@@ -9488,7 +10330,7 @@ paths:
     get:
       tags: [Models]
       summary: Files of a Civitai model version
-      description: Only the private edition has Civitai downloads; the public edition answers `404` here.
+      description: A server without Civitai downloads answers `404` here.
       parameters:
         - name: ref
           in: query
@@ -9510,7 +10352,7 @@ paths:
     put:
       tags: [Models]
       summary: Saves the download key for Hugging Face or Civitai
-      description: The key is never returned in any response. The `civitai` service exists only in the private edition; the public edition answers `404` for it.
+      description: The key is never returned in any response. A server without Civitai downloads has no `civitai` service and answers `404` for it.
       parameters: [{ $ref: "#/components/parameters/TokenService" }]
       requestBody:
         required: true
@@ -9670,7 +10512,7 @@ paths:
         - { $ref: "#/components/parameters/ListOffset" }
       responses:
         "200":
-          description: The models. A model marked `adult` is left out by a server that does not show content for adults (its detail and thumbnail are `404` there).
+          description: "The models. A model marked `adult` (its entry says `adult: true`, or its whole project does) is left out by a server that does not show content for adults (its detail, thumbnail and file are `404` there), and so are the models of a project labelled for adults after they were made."
           content:
             application/json:
               schema:
@@ -11166,6 +12008,7 @@ components:
         song: { type: string, description: "The song it was cut from, as `<project>/<track>` (song)." }
         seconds: { type: number }
         peak_db: { type: number, description: "The highest sample, in dBFS." }
+        licence: { $ref: "#/components/schemas/LicenceTerms", description: "What the source of the sound allows: the licence of the model that made it (generated), or yours (cut from your song or uploaded)." }
     Kit:
       type: object
       required: [name, sounds]
@@ -11678,9 +12521,11 @@ components:
         cover: { type: string }
         favorite: { type: boolean }
         best: { type: boolean, description: "The best take of a track that has several; absent for the others." }
-        generator: { type: string, enum: [ace-step, heartmula, diffrhythm2, ""], description: "What made the song; empty for a song the person brought (`origin: own`): no engine or model is attributed to it." }
+        generator: { type: string, enum: [ace-step, heartmula, diffrhythm2, ace-music, yue2, stable-audio, ""], description: "What made the song; a part cut out of a song by the split says the song's. Empty for a song the person brought (`origin: own`) and for the parts cut out of it: no engine or model is attributed to them." }
         origin: { type: string, enum: [own], description: "`own` for a song the person brought (added with `POST /api/projects/{id}/songs/own`) and that a run copied as it came; absent for a generated one." }
         generated_at: { type: string }
+        part_of: { type: string, description: "The `track_id`, in the same project, of the song this is a separated part of; absent for a song." }
+        stem: { type: string, description: "Which part it is (`vocals`, `drums`, `bass`, `other`, `guitar`, `piano`, `strings`…); absent for a song and for a part that is not one instrument." }
         client: { type: string }
         rating: { type: integer, minimum: 1, maximum: 5, description: "Its stars; absent when it has none." }
     Fix:
@@ -11742,7 +12587,7 @@ components:
         builtin: { type: boolean }
         remote: { type: boolean }
         key_set: { type: boolean, description: "Whether a key is saved; the key is never returned." }
-        blocked: { type: boolean, description: "`true` when this edition does not use the provider's address (another edition saved it): no task runs on it." }
+        blocked: { type: boolean, description: "`true` when Veritmo does not use the provider's address (it is not on the list): no task runs on it." }
         preset: { type: string, description: "The preset it was created from (`GET /api/providers/presets`); absent when the address was edited by hand." }
         lists_models: { type: boolean, description: "Whether its model list is asked for when testing it (`false` for a preset that does not serve it)." }
         tested_at: { type: string, format: date-time, description: "When it was last tested; absent when never tested or when its key or address changed since." }
@@ -11810,11 +12655,44 @@ components:
           items: { $ref: "#/components/schemas/InstalledGroup" }
         total_bytes: { type: integer }
         launchers: { type: array, items: { type: string }, description: "The icons the setup made (the app, the shortcut)." }
+        found: { $ref: "#/components/schemas/FoundModels" }
         server:
           type: object
           required: [pid]
           properties:
             pid: { type: integer }
+    FoundModels:
+      type: object
+      required: [dir, items, others_count, others_bytes, note]
+      description: What the folder of models in use has that the install record does not own.
+      properties:
+        dir: { type: string, description: "The folder of models that was looked at (where `models/` leads to)." }
+        items:
+          type: array
+          description: Catalog models whose files are all there with the size the catalog gives.
+          items: { $ref: "#/components/schemas/FoundModel" }
+        incomplete:
+          type: array
+          description: Catalog models with some file missing, empty or of another size than the catalog's; they do not count as installed.
+          items: { $ref: "#/components/schemas/FoundModel" }
+        others_count: { type: integer, description: "Files that belong to no model of the catalog (the person's own models, LoRAs, anything)." }
+        others_bytes: { type: integer }
+        partial: { type: boolean, description: "The folder was not read to the end." }
+        error: { type: string, enum: [no_answer, not_available], description: "`no_answer`: it did not answer in time; `not_available`: it is not there (an unmounted network folder)." }
+        note:
+          type: object
+          required: [es, en]
+          properties: { es: { type: string }, en: { type: string } }
+          description: "Says the models were not installed by Veritmo and that uninstalling never deletes them."
+    FoundModel:
+      type: object
+      required: [id, name, size_bytes]
+      properties:
+        id: { type: string, description: "The id of the catalog entry." }
+        name: { type: string }
+        name_en: { type: string, description: "The English name when the catalog has one." }
+        size_bytes: { type: integer, description: "What the files that are there weigh." }
+        missing: { type: array, items: { type: string }, description: "Only in `incomplete`: the files that are missing, empty or of another size." }
     InstalledGroup:
       type: object
       required: [id, size_bytes, items]
@@ -11905,7 +12783,7 @@ components:
         model: { type: string }
     AgeModel:
       type: object
-      required: [provider, provider_name, model, installed, fits, local, chosen]
+      required: [provider, provider_name, model, installed, fits, local, chosen, eligible]
       properties:
         provider: { type: string }
         provider_name: { type: string }
@@ -11915,10 +12793,24 @@ components:
         fits: { type: boolean, description: "Whether it can be loaded with the memory free now (always true on another computer)." }
         local: { type: boolean, description: "On this computer: the automatic choice takes only these." }
         verified_by: { type: string, enum: [project, here], description: "Absent when it has not passed the age test: it cannot be chosen." }
-        verified_at: { type: string, format: date-time }
+        verified_at: { type: string, format: date-time, description: "When it was tested here or, for the project's, when the figure was last measured." }
+        verified_with: { type: string, description: "The server the project's figure was measured with, such as `Ollama 0.40.25`: the same file can answer otherwise with another version. Absent for a test run here." }
         right: { type: integer, description: "Right answers in the test." }
         of: { type: integer }
         chosen: { type: boolean }
+        eligible:
+          type: boolean
+          description: >-
+            False for a model that may never check an age, whatever a test would say (its judgement was removed, or Veritmo does not use it): show
+            it off and ask nothing about it, neither consent nor a test. A model not tested yet is `true` (see `verified_by`). It is a notice: testing
+            or choosing such a model is refused all the same.
+        ineligible_reason:
+          type: object
+          description: "Why, as a sentence for the person, when `eligible` is false; absent otherwise."
+          required: [es, en]
+          properties:
+            es: { type: string }
+            en: { type: string }
     AgeVerificationJob:
       type: object
       required: [provider, model, state, done, total]
@@ -11955,7 +12847,8 @@ components:
           properties:
             level: { type: string, enum: [full, dataset, basic, none], description: "`full`: the `parameters` text, the dataset entry and the recipe; `dataset`: `parameters` and the entry; `basic`: `parameters` only; `none`: nothing. No level writes a directory, a user, a host, a token or the text of a private source." }
             source: { type: string, enum: [setting, default], description: "`setting` when `PUT /api/settings {metadata}` saved it, `default` (`full`) otherwise." }
-        import_hosts: { type: array, items: { type: string }, description: "The hosts the person added, besides huggingface.co, civitai.com and github.com, that the models of an opened file may be downloaded from (see `POST /api/import/file`)." }
+        import_hosts_builtin: { type: array, items: { type: string }, description: "The hosts that are always allowed: huggingface.co, hf.co, github.com and, only on a server that downloads from it, civitai.com." }
+        import_hosts: { type: array, items: { type: string }, description: "The hosts the person added, besides the built-in ones, that the models of an opened file may be downloaded from (see `POST /api/import/file`)." }
         import_search: { type: boolean, description: "Whether the lookup of `POST /api/import/find` is on." }
         age_check_model:
           nullable: true
@@ -12054,7 +12947,30 @@ components:
               type: string
               enum: [invalid_request, validation_failed, not_found, conflict, forbidden, internal_error, method_not_allowed, unauthorized, engine_not_running, content_not_allowed, describe_refused, describe_minor, unavailable, age_model_unavailable, assist_refused, consent_required, no_model, model_not_allowed, too_many_calls, queue_full, too_many_attempts, host_not_allowed]
             message: { type: string }
-            reason: { type: string }
+            reason: { type: string, description: "The code behind the error: why an engine is not available (`not_running`, `no_gpu`...), of `motion-control` one of `MotionReason`, of the versions of a film the codes its operation lists, or what is wrong for lack of something: `memory`, `not_installed`, `file_unreadable` (their `values` are those of `ErrorValues`)." }
+            values:
+              type: object
+              description: "The figures `message` carries, for a screen that says it in its own words from `reason`. Only the ones the reason has."
+              properties:
+                needed_mb: { type: integer }
+                free_mb: { type: integer }
+                total_mb: { type: integer }
+                fits_seconds: { type: integer, description: "Of `memory`: a length that does fit." }
+                max_seconds: { type: integer }
+                fills_seconds: { type: integer }
+                asked_seconds: { type: integer }
+                min_seconds: { type: integer }
+                start_seconds: { type: number }
+                min: { type: number, description: "Of `excerpt_length`, with `max` and `seconds`." }
+                max: { type: number }
+                seconds: { type: number }
+                duration: { type: number, description: "Of `excerpt_out_of_song`, with `from` and `to`." }
+                from: { type: number }
+                to: { type: number }
+                from_before: { type: number, description: "Of `excerpt_no_place`: the nearest places that cut no word, with `from_after`, `to_before` and `to_after`." }
+                from_after: { type: number }
+                to_before: { type: number }
+                to_after: { type: number }
             ranges:
               type: array
               description: "`describe_minor` of a video: the seconds of the blocks that stopped it, to be said in the words of the screen. `reason` is then `under_18` (people who appear in photos, paintings or screens count too) or `unjudged_nudity` (an age could not be judged and there is nudity)."
@@ -12109,6 +13025,8 @@ components:
         size_bytes: { type: integer, format: int64, description: "What its files take up on disk (counted here and not in the per-project storage)." }
         video: { type: string, description: "The video's address, when done." }
         error: { type: string, description: "Why it failed." }
+        error_code: { $ref: "#/components/schemas/ErrorCode" }
+        error_values: { $ref: "#/components/schemas/ErrorValues" }
         inputs:
           type: array
           items: { $ref: "#/components/schemas/GenerationInput" }
@@ -12122,7 +13040,7 @@ components:
         address: { type: string, description: "Read-only address it is downloaded from (a project artifact, with the same access as the video)." }
     MusicMotionCatalog:
       type: object
-      required: [parts, characters, backgrounds, levels, styles, frame_rates, actions, fonts, font_stacks, font_files, modes, features, experimental]
+      required: [parts, characters, backgrounds, levels, styles, frame_rates, actions, fonts, font_stacks, font_files, modes, features, looks, experimental]
       properties:
         parts: { type: array, items: { $ref: "#/components/schemas/MusicPart" } }
         characters: { type: array, items: { $ref: "#/components/schemas/MusicCharacter" } }
@@ -12135,7 +13053,7 @@ components:
         font_stacks: { type: object, additionalProperties: { type: string }, description: "The CSS font stack of each name in `fonts`, as the page of a piece sets it." }
         font_files:
           type: object
-          description: "Which names in `fonts` are embedded in the pages as `data:` fonts: the six of the free pack (`inter`, `space-grotesk`, `jetbrains-mono`, `playfair-display`, `bebas-neue`, `fraunces`) and the old names that map to it (`grotesk` to Inter, `mono` to JetBrains Mono, `serif` to Fraunces, `heavy` to Bebas Neue; their old system stack stays as the fallback). `rounded` and `condensed` stay system stacks and are not here."
+          description: "Which names in `fonts` are embedded in the pages as `data:` fonts: those of the free pack (`inter`, `space-grotesk`, `jetbrains-mono`, `playfair-display`, `bebas-neue`, `fraunces`, `caveat`, `pacifico`, `anton`, `fredoka`, `cinzel`, `press-start-2p`) and the old names that map to it (`grotesk` to Inter, `mono` to JetBrains Mono, `serif` to Fraunces, `heavy` to Bebas Neue; their old system stack stays as the fallback). `rounded` and `condensed` stay system stacks and are not here."
           additionalProperties:
             type: object
             properties:
@@ -12143,7 +13061,8 @@ components:
               weights: { type: array, items: { type: integer } }
               licence: { type: string, description: "`OFL-1.1` for the whole pack." }
         modes: { type: array, items: { type: string }, description: "`dark`, `light`." }
-        features: { type: array, items: { type: string }, description: "What this server's scripts support beyond the base format: `animate` (keyframes on a parameter, see `MusicScriptPiece.animate`) and `layers` (lanes of parts over the pieces, see `MusicScript.layers`). A dashboard checks it before it saves a script that needs it. `svg` is not about scripts: it says `POST /api/assist/svg` exists. `review` says part drafts and pieces can be graded by the vision model (`review` on `POST /part-drafts` and `/scenes`, `POST /pieces/{id}/review`, the setting `music_motion.review_drafts`). `theme` says a design may carry `theme` and `transition_seconds`, the pack of fonts is embedded and the built-in `hud-chrome` and `grain` parts exist. `blender-motion` says a piece of a script can be a 3D scene (`MusicScriptPiece.blender`) with `POST /pieces/{id}/script/{piece}/blender`; `blender-models` says such a piece can place the 3D models (`.glb`) of its piece (`PUT|GET|DELETE /pieces/{id}/models`); `blender` is a different entry: it says the datasets can have 3D scenes. `video-background` says a piece of a script can play a video behind it (`MusicScriptPiece.background`, `PUT|POST|GET|DELETE /pieces/{id}/backgrounds`, `GET /pieces/{id}/backgrounds/{name}/file`) and each part of the catalog says `over_video`. `video-track` says the script has a free video track (`MusicScript.video`, `GET /pieces/{id}/backgrounds/{name}/frame` and `/thumbs`, `POST /pieces/{id}/video/split` and `/join`, `verse_layout` in a design) and that `background` is a shorthand for an item of it. `verse-legibility` says the parts of the catalog list `bands` and that `GET /pieces/{id}` and `PUT /pieces/{id}/script` answer `verse_notes`. `scene` says scenes written for the verses of a piece exist: `scene` on `POST /part-drafts`, `verse: own`/`hit: own` in a part's manifest, `POST /pieces/{id}/scenes` and `include=scene`/`piece=` on the catalog. `lipsync` says the lip-sync step exists (`lipsync` on `POST .../chop/project`, `lipsync` on a scene): it is experimental and its result is poor, see `experimental`." }
+        features: { type: array, items: { type: string }, description: "What this server's scripts support beyond the base format: `animate` (keyframes on a parameter, see `MusicScriptPiece.animate`) and `layers` (lanes of parts over the pieces, see `MusicScript.layers`). A dashboard checks it before it saves a script that needs it. `svg` is not about scripts: it says `POST /api/assist/svg` exists. `review` says part drafts and pieces can be graded by the vision model (`review` on `POST /part-drafts` and `/scenes`, `POST /pieces/{id}/review`, the setting `music_motion.review_drafts`). `theme` says a design may carry `theme` and `transition_seconds`, the pack of fonts is embedded and the built-in `hud-chrome` and `grain` parts exist. `blender-motion` says a piece of a script can be a 3D scene (`MusicScriptPiece.blender`) with `POST /pieces/{id}/script/{piece}/blender`; `blender-models` says such a piece can place the 3D models (`.glb`) of its piece (`PUT|GET|DELETE /pieces/{id}/models`); `blender` is a different entry: it says the datasets can have 3D scenes. `video-background` says a piece of a script can play a video behind it (`MusicScriptPiece.background`, `PUT|POST|GET|DELETE /pieces/{id}/backgrounds`, `GET /pieces/{id}/backgrounds/{name}/file`) and each part of the catalog says `over_video`. `video-track` says the script has a free video track (`MusicScript.video`, `GET /pieces/{id}/backgrounds/{name}/frame` and `/thumbs`, `POST /pieces/{id}/video/split` and `/join`, `verse_layout` in a design) and that `background` is a shorthand for an item of it. `verse-legibility` says the parts of the catalog list `bands` and that `GET /pieces/{id}` and `PUT /pieces/{id}/script` answer `verse_notes`. `scene` says scenes written for the verses of a piece exist: `scene` on `POST /part-drafts`, `verse: own`/`hit: own` in a part's manifest, `POST /pieces/{id}/scenes` and `include=scene`/`piece=` on the catalog. `lipsync` says the lip-sync step exists (`lipsync` on `POST .../chop/project`, `lipsync` on a scene): it is experimental and its result is poor, see `experimental`. `film-looks` says a piece can be made in a look (`look` on `POST /pieces`, `PUT /pieces/{id}/look`, `GET|PUT|POST /pieces/{id}/film-plan`, `GET /looks/{name}`, the whole film as one job with `POST|DELETE /pieces/{id}/film` and `film` in the piece, `total_seconds_per_second` in each look and `?look=` on `GET /pieces` and `/pieces/counts`). It also covers what a person changes by hand: in the plan, `text` of a scene, `letter`, `lettering` and `acts`; `POST /pieces/{id}/film-plan/scenes/{n}/suggest` and `POST /pieces/{id}/editable-copy`, which a screen offers only when this document declares them; and `?look=none`. `vertical-films` says a film can be vertical (`resolution` 1080x1920 or 720x1280 with a `look`) and that a film can have versions (`POST /pieces/{id}/version`, `GET /pieces/{id}/excerpts`, `version_of` in the piece)." }
+        looks: { type: array, items: { $ref: "#/components/schemas/MusicLook" }, description: "The looks a piece can be made in (`film-looks` in `features`)." }
         experimental:
           type: array
           description: "The features of this server that are offered knowing that their result is poor, and off unless asked for. Today only `lipsync`: its warning is the one sentence a client shows next to the control that turns it on (the same words as the `warnings` of `chop/project`), and `available` says whether the service can do it now (a dashboard disables the control, with `reason`, when it cannot). Only the server's own words are shown: the warning is not to be rewritten."
@@ -12155,6 +13074,255 @@ components:
               warning: { type: string, description: "Lip sync is experimental and the result is poor (the mouth is redrawn at low resolution and can look soft or pasted on). Leave it off unless you want to try it." }
               available: { type: boolean }
               reason: { type: string, description: "Why it cannot be used now: the service is not installed or stopped (start it from Environment), a model file is missing (the command that makes it is named), or no card has the memory. Absent when it can." }
+    MusicLook:
+      type: object
+      required: [name, title, description, seconds_per_second, total_seconds_per_second, vertical_seconds_per_second, vertical_total_seconds_per_second, still]
+      description: "A look: a film drawn in code by a kit of its own (colours, letters, pieces and camera). A piece in a look does not use `design`, `style`, `level` nor `preset`."
+      properties:
+        name: { type: string, description: "`miniature`, `diagram`, `comic`." }
+        title: { $ref: "#/components/schemas/MusicLookText" }
+        description: { $ref: "#/components/schemas/MusicLookText" }
+        seconds_per_second: { type: number, description: "Seconds a second of video takes to draw on the CPU in a wide film of 1280x720: the drawing alone, as measured and corrected with what this machine has taken drawing this look." }
+        total_seconds_per_second: { type: number, description: "Seconds the whole film takes for each second of song (hearing the words, planning and drawing, the three of `POST /pieces/{id}/film`), corrected with what this machine has taken." }
+        vertical_seconds_per_second: { type: number, description: "`seconds_per_second` for a vertical film of 1080x1920. It is not the wide one times the area: each look was measured." }
+        vertical_total_seconds_per_second: { type: number, description: "`total_seconds_per_second` for a vertical film of 1080x1920." }
+        still: { type: string, description: "The address of a picture of the look." }
+    MusicLookDetail:
+      allOf:
+        - { $ref: "#/components/schemas/MusicLook" }
+        - type: object
+          required: [pieces, gestures, shots, joins, sets, lights, lettering]
+          properties:
+            pieces: { type: array, items: { $ref: "#/components/schemas/MusicLookChoice" }, description: "Each with `sets`, the sets that admit it, and `acts`, what it can do in a scene (the figure has none: see `does`)." }
+            gestures: { type: array, items: { $ref: "#/components/schemas/MusicLookChoice" }, description: "What the figure does (`does`), with `uses` when it takes a piece and `sets` when it can only be done in those." }
+            shots: { type: array, items: { $ref: "#/components/schemas/MusicLookChoice" } }
+            joins: { type: array, items: { $ref: "#/components/schemas/MusicLookChoice" }, description: "Today only `window`, the join of a film in sets. A join with `needs` wants that object in the scene." }
+            sets: { type: array, items: { $ref: "#/components/schemas/MusicLookChoice" } }
+            lights: { type: array, items: { $ref: "#/components/schemas/MusicLookChoice" } }
+            lettering: { $ref: "#/components/schemas/MusicLookLetters" }
+    MusicLookLetters:
+      type: object
+      required: [fonts, sizes, colors, places, enters, bigs, own]
+      description: "What the letter of a film in this look can be: the values of `lettering` in the film plan."
+      properties:
+        fonts:
+          type: array
+          description: "The typefaces, with the weights each has."
+          items:
+            type: object
+            required: [name, title, weights]
+            properties:
+              name: { type: string }
+              title: { type: string }
+              weights: { type: array, items: { type: integer } }
+        sizes: { type: array, items: { $ref: "#/components/schemas/MusicLookChoice" } }
+        colors:
+          type: array
+          description: "Colours of the palette of the look, for `color` and `accent`. Each says in which lights it is read, and what it is there."
+          items:
+            type: object
+            required: [name, title, lights]
+            properties:
+              name: { type: string }
+              title: { $ref: "#/components/schemas/MusicLookText" }
+              lights: { type: object, additionalProperties: { type: string }, description: "Light to hex colour. A light that is not here does not take this colour." }
+        places: { type: array, items: { $ref: "#/components/schemas/MusicLookChoice" }, description: "Where the line stands: `below`, `above` or `over`." }
+        enters: { type: array, items: { $ref: "#/components/schemas/MusicLookChoice" }, description: "How the words come in; `drawn` only in `diagram`." }
+        bigs: { type: array, items: { $ref: "#/components/schemas/MusicLookChoice" }, description: "What the large word does." }
+        own: { $ref: "#/components/schemas/MusicLettering" }
+    MusicLettering:
+      type: object
+      description: "How the letter looks. What is absent is the look's own (`lettering.own` of the look). The words always follow the voice and nothing covers the figure."
+      properties:
+        font: { type: string, description: "One of `lettering.fonts`." }
+        weight: { type: integer, description: "One of the weights of the typeface." }
+        size: { type: string, description: "`small`, `normal` or `large`. A line that does not fit goes to two rows or a smaller size." }
+        color: { type: string, description: "A name of `lettering.colors`, read in the light of the scene." }
+        accent: { type: string, description: "The colour of the key word and of the large word." }
+        place: { type: string, description: "`below` or `above`: in a band beside the picture. `over`: the drawing takes the whole frame and the line goes over its foot, on a soft veil. A plan that says `scene`, a place there was for a day, is read as `over`." }
+        enter: { type: string, description: "`word`, `letter`, `line` (all there, each word lit as it is sung), `typed` or `drawn`." }
+        big: { type: string, description: "`over` the picture, `behind` the figure, or `none`. Absent is `over`; the plan of a new film says `behind`. A word behind the figure that would have a letter hidden is moved to a side." }
+    MusicFilmPreviewRequest:
+      type: object
+      required: [t]
+      properties:
+        plan: { $ref: "#/components/schemas/MusicFilmPlan" }
+        t: { type: number, description: "Second of the song." }
+    MusicLookChoice:
+      type: object
+      required: [name, title]
+      properties:
+        name: { type: string, description: "What goes in the film plan." }
+        title: { $ref: "#/components/schemas/MusicLookText" }
+        sets: { type: array, items: { type: string } }
+        uses: { type: array, items: { type: string } }
+        needs: { type: string }
+        acts: { type: array, items: { $ref: "#/components/schemas/MusicLookChoice" }, description: "Pieces only: what it can do, the values of `acts` in a scene of the film plan." }
+        not_in_vertical: { type: boolean, description: "Of `lettering.bigs`: a vertical film has not that choice (it is drawn as `behind`), and a screen does not offer it for one." }
+    MusicLookText:
+      type: object
+      required: [es, en]
+      properties:
+        es: { type: string }
+        en: { type: string }
+    MusicFilmPlanAnswer:
+      type: object
+      required: [film_plan]
+      properties:
+        film_plan: { $ref: "#/components/schemas/MusicFilmPlan" }
+        planning: { type: boolean, description: "The model is planning the film now (`POST`)." }
+        error: { type: string, description: "Why the last `POST` did not plan." }
+    MusicFilmSuggestion:
+      type: object
+      required: [scene, left_out, guessed]
+      properties:
+        scene: { $ref: "#/components/schemas/MusicFilmScene" }
+        left_out: { type: array, items: { type: string }, description: "What of the sentence the look cannot show, in its language; empty when all is in the scene." }
+        guessed: { type: boolean, description: "The sentence named nothing known and the scene is what the model proposes for it." }
+    MusicGesture:
+      type: object
+      description: A movement written by the person and kept.
+      required: [id, does, title, say, en, you, seed, seconds, created_at, updated_at]
+      properties:
+        id: { type: string }
+        does: { type: string, description: "What the `does` of a scene says to have the figure do it: `mine:<id>`." }
+        title: { type: string }
+        say: { type: string, description: "The sentence it was asked for with." }
+        en: { type: string, description: "What the model was asked." }
+        you: { type: string, description: "The same, as the person read it." }
+        seed: { type: integer }
+        seconds: { type: number }
+        from: { type: string, description: "Where an imported movement came from." }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    MusicGestureList:
+      type: object
+      required: [gestures]
+      properties:
+        gestures: { type: array, items: { $ref: "#/components/schemas/MusicGesture" } }
+    MusicGestureFile:
+      type: object
+      required: [kind, version, title, say, en, you, seed, seconds, from, joints, fps, motion]
+      properties:
+        kind: { type: string, enum: [veritmo-movement] }
+        version: { type: integer }
+        title: { type: string }
+        say: { type: string }
+        en: { type: string }
+        you: { type: string }
+        seed: { type: integer }
+        seconds: { type: number }
+        from: { type: string }
+        joints: { type: integer, description: "30." }
+        fps: { type: integer, description: "30." }
+        motion: { type: string, description: "Base64 of little-endian float32: the hips of every moment (3 each) and then the turns of every moment (30 joints of 4)." }
+    MusicGestureAttempt:
+      type: object
+      required: [n, seed, state]
+      properties:
+        n: { type: integer, description: "From 1." }
+        seed: { type: integer }
+        state: { type: string, enum: [making, again, drawing, ready], description: "`again`: it came out wrong and is being made once more. It can be kept from `drawing` on." }
+        preview: { type: string, description: "Where its video is, once drawn." }
+        wrong: { type: string, description: "What is still wrong with one made again that came out wrong again." }
+    MusicGestureJob:
+      type: object
+      required: [id, state, say, look, seconds, there, without, attempts, notes, started_at]
+      properties:
+        id: { type: string }
+        state: { type: string, enum: [waiting, understanding, making, drawing, done, failed, cancelled], description: "`waiting`: for the graphics card." }
+        say: { type: string }
+        look: { type: string }
+        seconds: { type: number }
+        understood:
+          type: object
+          required: [en, you]
+          properties:
+            en: { type: string, description: "What the motion model is asked." }
+            you: { type: string, description: "The same in the person's language, to read and correct (send it back as `understood`)." }
+        as_written: { type: boolean, description: "Nobody translated the sentence: it went to the model as written." }
+        there:
+          type: array
+          description: "Movements the look already has that do what is said or use what is named: offer them first, marked as such."
+          items:
+            type: object
+            required: [name, es, en]
+            properties:
+              name: { type: string, description: "The `does` of a scene." }
+              es: { type: string }
+              en: { type: string }
+              uses: { type: array, items: { type: string }, description: "The things it is done with." }
+              preview: { type: string, description: "Where its picture is, in the look of the job." }
+        without: { type: array, items: { type: string }, description: "Things the sentence names that the new movement is made without." }
+        attempts: { type: array, items: { $ref: "#/components/schemas/MusicGestureAttempt" } }
+        slower: { type: boolean, description: "The engine does not fit the card and takes longer." }
+        seconds_left: { type: integer, description: "Absent when it is not known." }
+        error: { type: string }
+        notes: { type: array, items: { type: string } }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+    MusicFilmPlan:
+      type: object
+      required: [version, look, thread, scenes]
+      properties:
+        version: { type: integer }
+        look: { type: string }
+        story: { type: string }
+        place: { type: string }
+        thread: { type: string, description: "The object that comes back." }
+        scenes: { type: array, items: { $ref: "#/components/schemas/MusicFilmScene" } }
+        letter: { type: boolean, description: "`false`: no line and no large word are drawn, and the picture takes the whole frame. The texts are kept. Absent: with letter." }
+        lettering: { $ref: "#/components/schemas/MusicLettering" }
+        places:
+          type: array
+          description: "Where the song happens, part by part: two to four sets."
+          items:
+            type: object
+            required: [part, set, light]
+            properties:
+              part: { type: string, description: "`verse`, `chorus`, `bridge`, `intro` or `outro`." }
+              set: { type: string }
+              light: { type: string }
+        unsung: { type: array, items: { type: string }, description: "Written lines that are not heard in the song: the film does not show them. Read only." }
+        moves:
+          type: object
+          description: "The film's own copy of each movement of the person that a scene does, by what `does` says (`mine:<id>`): deleting or renaming the movement changes no film. Read only: what is sent is not read."
+          additionalProperties:
+            type: object
+            required: [title, yaw, data]
+            properties:
+              title: { type: string }
+              yaw: { type: number }
+              swing: { type: integer, description: "Where the part that goes back and forth begins, in a scene longer than the movement." }
+              data: { type: string, description: "The take, as the look's own movements are kept (base64)." }
+    MusicFilmScene:
+      type: object
+      required: [start, end, repeats, metaphor, objects, shot, join, by]
+      properties:
+        start: { type: number, description: "Seconds of the song. Read only." }
+        end: { type: number }
+        section: { type: string }
+        text: { type: string, description: "What is read in the scene in place of what is sung, at the time of its line; `\"\"` shows nothing; absent, what is sung. With as many words as the line each takes the time of one; else they share the time by their length, 0.12 s a word at least. The song and its words do not change." }
+        lettering: { $ref: "#/components/schemas/MusicLettering" }
+        lines:
+          type: array
+          description: "What is sung in it, word by word. Read only."
+          items:
+            type: object
+            properties:
+              words: { type: array, items: { type: object, properties: { text: { type: string }, start: { type: number }, end: { type: number } } } }
+        repeats: { type: integer, description: "In a chorus that comes back, the scene (from 0) that sang these lines the first time; -1 otherwise." }
+        metaphor: { type: string }
+        objects: { type: array, items: { type: string }, description: "1 to 6 things the look draws, the figure first when it is in the scene. A plan of the server brings one or two; what the set itself has is not listed." }
+        word: { type: string, description: "The word written large, one of what is read: the thing of one of the objects or what the figure does. The kit does not write it where it would cover what the scene shows." }
+        shot: { type: string, description: "`close`, `travelling`, `low`, `reveal`, `orbit`, `pair`, `overhead` or `crossing`; never that of the scene before." }
+        join: { type: string, description: "`window`: it opens on the next scene when the place changes; between two scenes of one place there is none. `portal` and `stretch`, of older plans, do nothing now: a plan that says them, stored or sent, is read as `window`." }
+        by: { type: string, description: "Who thought the scene: `model`, `rule` or `person` (a scene the person changed with `PUT /film-plan`). A scene of a chorus that comes back is told by `repeats` and says who thought the one it repeats." }
+        does: { type: string, description: "What the figure does, when the first object is `figure`: a movement of the look or one of the person (`mine:<id>`)." }
+        pair: { type: boolean, description: "Two figures." }
+        acts: { type: object, additionalProperties: { type: string }, description: "What pieces of the scene do, by name of the piece: one of its `acts` in the look. At most two pieces act besides the figure; each has to be one of the `objects` of the scene. It begins at the word that names the piece, or with the scene. A piece not named moves as it always does; one the set has already is brought near what happens. A film planned by rule takes them from the verse." }
+        set: { type: string, description: "The place the scene stands in: `street`, `room`, `studio`, `field`, `beach`, `snow`, `stage` or `table`." }
+        light: { type: string, description: "`day`, `night`, `dawn` or `rain`." }
     MusicSceneBatch:
       type: object
       required: [state, done, total, drafts, brief_mode, started_at]
@@ -12363,6 +13531,8 @@ components:
         name: { type: string }
         model: { type: string, description: "`<pack>/<name>` of the model in the library, once it is `done`." }
         error: { type: string }
+        error_code: { $ref: "#/components/schemas/ErrorCode" }
+        error_values: { $ref: "#/components/schemas/ErrorValues" }
         created_at: { type: string, format: date-time }
         finished_at: { type: string, format: date-time }
         run: { type: string, description: "The run that makes it (`GET /api/runs/{id}`, `mode=models3d`)." }
@@ -12390,7 +13560,8 @@ components:
         id: { type: string, description: "Set where an explicit acceptance is required (`stability-community`, `ideogram-non-commercial`, `minimax-h3-community`, `krea2-community`, `flux-dev-non-commercial`, `flux-non-commercial`): the value to send back as `accept_licence`." }
         name: { type: string, description: "The licence's name." }
         url: { type: string, description: "Where its text is (the model's page for a catalog entry)." }
-        summary: { type: string, description: "Its conditions in one line." }
+        summary: { type: string, description: "Its conditions in one line (in English)." }
+        summary_es: { type: string, description: "The same line in Spanish, when the catalog has it; a client that reads Spanish shows it before `summary`." }
         commercial: { type: string, enum: [yes, conditions, no, unknown], description: "Whether it allows commercial use." }
         accepted: { type: boolean, description: "An acceptance was recorded on this server; present only where one is required." }
         version: { type: string, description: "The version of the licence text the person accepts (its date); recorded with the acceptance. Present for a licence that has one (`minimax-h3-community`: `2026-08-02`)." }
@@ -12716,6 +13887,7 @@ components:
         hook: { type: string, maxLength: 300, description: "The storyline's hook, what the first two seconds show: read by the script proposal and by the scene writer for the first piece." }
         reference: { type: string, description: "The id of a `ready` reference of the library (`/api/music-motion/references`): its rhythm sheet reaches the design and the script proposals (the fixed rule aims the pieces of each third of the song at its median shot of that third), and its shots reach the scene writer. It is kept with the piece. `422` unless it exists and is ready (nothing is created)." }
         separate: { $ref: "#/components/schemas/MusicSeparate" }
+        look: { type: string, description: "Make the piece in a look (a name of the catalog's `looks`). The piece's `design`, `style`, `level` and `preset` then do not apply. `422` with the names of the looks for one there is not, or a `resolution` that is not 16:9. A piece in a look takes no script, video track, background, layer nor 3D piece: those routes answer `422`." }
     MusicSeparate:
       description: >-
         Only with `transcribe`: whether the voice is separated from the song before its words are heard. `"auto"` (the default) separates it when the voice
@@ -13045,12 +14217,53 @@ components:
         design: { $ref: "#/components/schemas/MusicDesign" }
         rhythm: { type: number }
         parts: { type: array, items: { type: string } }
+    MusicFilm:
+      type: object
+      required: [step, done, total, notes, started_at]
+      description: "Where the whole film of a piece is (`POST /pieces/{id}/film`)."
+      properties:
+        step: { type: string, enum: [listening, planning, drawing, done, failed, cancelled] }
+        done: { type: integer, description: "From 0 to 100 while `drawing`; 0 in the steps that cannot be counted." }
+        total: { type: integer, description: "0 in the steps that cannot be counted." }
+        error: { type: string, description: "Why it failed." }
+        notes: { type: array, items: { type: string }, description: "What the person should know of how it went, in English: words not heard, lines of the lyrics not found, a film the model did not plan." }
+        coded_notes: { type: array, items: { $ref: "#/components/schemas/MusicFilmNote" }, description: "What `notes` say, one entry for each thing (a note may join several with `; `), for a screen to say in its own language. Absent when there is none, and in a film made before the codes were kept, whose `notes` are then all there is: show these when it is there and `notes` when it is not." }
+        started_at: { type: string, format: date-time }
+        finished_at: { type: string, format: date-time }
+        step_started_at: { type: string, format: date-time, description: "When the step under way began." }
+        seconds_left: { type: integer, description: "What is left of the whole film; absent when it is not known (nothing under way, or a step that cannot be counted and has gone past its forecast)." }
+    MusicFilmNote:
+      type: object
+      required: [code, text]
+      description: "One thing a note of a film says."
+      properties:
+        code: { type: string, description: "Which thing it is, with its `values`: `excerpt_words_estimated` (none); `excerpt_moved` (`from`, `to`: where it was cut, `asked_from`, `asked_to`: what was asked, seconds of the song it was cut from); `words_not_heard` (`error`); `no_words_heard` (none); `words_timed_by_segments` (none); `language_unsure` (`language`, `confidence` 0 to 1, and `candidates` of `{language, share}` when the parts of the song disagree); `voice_not_separated` (`detail`); `voice_unreadable` (`detail`); `voice_mostly_silent` (`percent`); `voice_lost_mix_used` (`voice_words`, `mix_words`, `written_words`); `film_cut_again` (`kept`, `scenes`); `lines_not_heard` (`count`, `lines`: every one, though `text` names five); `plan_by_rule` (`error`). More may be added: say `text` for a code you do not know." }
+        values: { type: object, additionalProperties: true, description: "The data of the code; absent when it has none. `error` and `detail` are English, as the tool said it." }
+        text: { type: string, description: "The English sentence of this thing, as it is in `notes`." }
     MusicPiece:
       type: object
-      required: [id, state, progress, source, style, level, fps, width, height, client, adult, created_at, size_bytes]
+      required: [id, state, progress, source, style, level, fps, width, height, client, adult, created_at, size_bytes, outdated]
       properties:
         id: { type: string }
-        state: { type: string, enum: [draft, queued, running, done, failed] }
+        look: { type: string, description: "The look the piece is made in; absent for a piece made of parts." }
+        film: { $ref: "#/components/schemas/MusicFilm" }
+        version_of:
+          type: object
+          required: [id]
+          description: "The film this one was made again from (`POST /pieces/{id}/version`), with `from` and `to` when it is an excerpt: the part of that film's song it is."
+          properties:
+            id: { type: string }
+            from: { type: number }
+            to: { type: number }
+        language: { type: string, description: "What the words of the song are heard in: the vocal language of the song in the library, or what was said in `POST .../transcribe`. Absent when Whisper detects it." }
+        excerpt:
+          type: object
+          required: [from, to]
+          description: "There when the song of the piece is a part of a whole song: an excerpt, and whatever is made again from one (the other format, a version of that version, a part of the part, its editable copy). Seconds of the whole song, unlike `version_of.from`, which counts in the song of the piece it was cut from and is only there in the piece that was cut. A piece made before this was kept may not say it."
+          properties:
+            from: { type: number }
+            to: { type: number }
+        state: { type: string, enum: [draft, queued, running, done, failed], description: "A piece whose film is being made is `running`, and `failed` when the film failed and nothing was drawn since." }
         progress: { type: integer, description: "0 to 100." }
         title: { type: string }
         adult: { type: boolean, description: "The piece is for adults (see `MusicPieceRequest.adult`). It becomes true by itself when the piece keeps a background that is: a video copied from a generation marked `adult`, or uploaded with `?adult=true`." }
@@ -13071,6 +14284,7 @@ components:
         run_id: { type: string }
         estimate: { $ref: "#/components/schemas/MusicEstimate" }
         video: { type: string, description: "The video's address, when done." }
+        outdated: { type: boolean, description: "True when what is saved (the script, the design, the words and, in a film, its plan) is not what the video there is was drawn from, so drawing it again would change it. False without a video, and for a video drawn by a server that did not keep this." }
         error: { type: string }
         size_bytes: { type: integer, format: int64 }
         design: { $ref: "#/components/schemas/MusicDesignStored" }
@@ -13083,6 +14297,7 @@ components:
         device: { type: string, description: "The storyline's device (absent without a plan)." }
         hook: { type: string, description: "The storyline's hook (absent without a plan)." }
         reference: { type: string, description: "The reference the piece follows the rhythm of, when it names one." }
+        from_film: { type: string, description: "The piece in a look this one was copied from (`POST /pieces/{id}/editable-copy`); its `film` says how far the drawing of its video is. Absent for any other piece." }
         own_video: { type: string, description: "The clip of the piece that is the person's own video (a lyric video made with `POST /api/projects/{id}/songs/own-video`): its item of the video track is `locked`, the rendered video has its original sound and the recipe names it as a source to bring. Absent for any other piece." }
         proposal: { $ref: "#/components/schemas/MusicProposal" }
         scenes: { $ref: "#/components/schemas/MusicSceneBatch" }
@@ -13225,6 +14440,7 @@ components:
       required: [version, pieces]
       properties:
         version: { type: integer, enum: [1] }
+        look: { type: string, description: "The look of a film: its pieces are its scenes and have no `part`; what they show is in the film plan. It cannot be changed with `PUT /script`." }
         pieces: { type: array, items: { $ref: "#/components/schemas/MusicScriptPiece" } }
         home: { type: string, description: "The part the chorus comes back to (the one every chorus piece uses): the script proposal names it, the fixed rule sets it to the part of the first chorus piece. Optional; nothing refuses a script that has none or whose chorus pieces differ." }
         video:
@@ -13300,6 +14516,7 @@ components:
         start: { type: number }
         end: { type: number }
         section: { type: string }
+        set: { type: string, description: "In a film drawn in a look, the place the scene of the piece stands in (room, street, …): how long it takes to draw depends on it." }
         part: { type: string, description: "The part of the catalog the piece is made from; empty for a 3D piece." }
         blender:
           type: object
@@ -13385,10 +14602,10 @@ components:
       type: object
       properties:
         line: { type: integer, description: "The verse number among the map's words; with it the text and timings come from the map." }
-        text: { type: string }
+        text: { type: string, description: "A line written by hand, with `start` and `end`: its words come in one by one, sharing that time by their length." }
         start: { type: number }
         end: { type: number }
-        keyword: { type: string, description: "A word of the verse." }
+        keyword: { type: string, description: "A word of the verse, painted in the accent colour. With `line` it must be one of its words; a `text` that no longer says it is drawn with no accent." }
     MusicScriptHit:
       type: object
       required: [word, at, length]
@@ -13522,6 +14739,8 @@ components:
       type: object
       required: [id, name, description, engine, available, clip_seconds, duration, audio, default]
       properties:
+        catalog_id: { type: string, description: "The entry of the catalog the option draws with when it is one model (the id `fit` and `GET /api/assets/catalog` name); absent when it is more than one or none (a scene of Blender)." }
+        fit: { $ref: "#/components/schemas/ModelFit", description: "What that model does on this machine (present with `catalog_id`)." }
         id: { type: string }
         name: { type: string }
         description: { type: string }
@@ -13573,6 +14792,7 @@ components:
         text_to_image: { type: boolean, description: "The model can draw a picture from a text alone, with no picture to start from (the reference pictures of a videoclip's cast, `POST .../chop/cast/{name}/reference` with `model`). True for every model today, the editing ones included (measured with Ideogram 4.6, FLUX.1 Kontext and Qwen-Image-Edit); a list should offer only those that have it." }
         default: { type: boolean }
         no_adult: { type: boolean, description: "The model is not used for anything labelled `adult` (Krea 2 and its fine-tunes, Ideogram 4.6): its licence or usage policy forbids it. Present and true only for those; the same flag is in the catalog entry." }
+        fit: { $ref: "#/components/schemas/ModelFit", description: "What the model does on THIS machine, as `GET /api/assets/catalog` says it for the same `id` (status and every reason, es/en)." }
         family: { type: string, description: "`ideogram4` for Ideogram 4.6 (own model set, `bin/sd-ideogram`, non-commercial licence); absent for the others. `id` is the id of the entry in `GET /api/assets/catalog`; `available` and `default` already take into account that the program is built and that the licence is accepted: a model whose licence was not accepted is `available: false` with the licence to accept in `reason`, and the next model takes its place (Krea 2 and FLUX.1 Kontext too; a picture or video labelled `adult` is never made with Krea 2 or Ideogram)." }
     GenerationOptions:
       type: object
@@ -13642,6 +14862,8 @@ components:
           type: array
           items: { $ref: "#/components/schemas/ImageEditResult" }
         error: { type: string }
+        error_code: { $ref: "#/components/schemas/ErrorCode" }
+        error_values: { $ref: "#/components/schemas/ErrorValues" }
     VideoEditSetting:
       type: object
       required: [name, kind]
@@ -13654,6 +14876,22 @@ components:
         default: { description: "The value used if it is not sent." }
         required: { type: boolean, description: "It must be sent and cannot be blank." }
         description: { type: string }
+    MotionReason:
+      type: string
+      description: "Why `motion-control` cannot be used, or refuses a request. A screen says it in its own language from this, never from the sentence."
+      enum: [memory, max_length, movement_short, movement_unknown, motion_unusable, video_short, video_unreadable, picture_unreadable, no_people, vision_unavailable, not_installed, no_card, age_model, age_unconfirmed, file_unreadable]
+    ErrorCode:
+      type: string
+      description: "Why it ended without its result, for a screen to say in its own language; absent when the error is not one of the known reasons (then `error` is all there is). `age_unconfirmed`: it cannot be confirmed that the person in `values.file` is an adult. `age_model`: the age cannot be checked here. `file_unreadable`: `values.file` cannot be read. `server_stopped`, `cancelled`, `result_gone`: the run was stopped or its files are gone. `disk_full`: there is no room left on the disk. `engine_unavailable`: a generator or a service cannot be used (`values.engine`, `values.reason`). The others are those of `MotionReason`."
+      enum: [memory, max_length, movement_short, movement_unknown, motion_unusable, video_short, video_unreadable, picture_unreadable, no_people, vision_unavailable, not_installed, no_card, age_model, age_unconfirmed, file_unreadable, server_stopped, cancelled, result_gone, disk_full, engine_unavailable]
+    ErrorValues:
+      type: object
+      additionalProperties: true
+      description: "The figures of the sentence of `error_code` (`file`, `needed_mb`...). `file` is the name the person uploaded the file with (the name alone, never a path); the name it has in the project when it was not uploaded. With `age_model`, `detector: missing` says the people detector did not look and has to be installed. `memory`: `needed_mb` and `free_mb` when known. `not_installed`: `name` (what is missing), `kind` (`program`, `model`, `service`, `voice`) and `command` when a command installs it; absent where only the sentence says what. `engine_unavailable`: `engine` and `reason` (`not_running`, `not_built`, `no_gpu`, `no_weights`, `key_missing`, `licence_not_accepted`, `unreachable` and the others of an engine's availability)."
+    NoteCode:
+      type: string
+      description: "What a note of a result says."
+      enum: [extend_short_clip, extended_times, quality_fallback, interpolation_filter, interpolation_failed, centred_no_vision, centred_no_person, no_person_in_video, no_person_in_frames, framing_unread, join_shortened, turns_back, body_unmeasured, body_from_picture, movement_travels, far_shortened, leaves_picture, figure_smaller, figure_moved, movement_slowed, kept_movement_used, motion_used, video_motion_used, source_people_shortened, source_people_in_clip, small_model, joined_pieces]
     VideoEditTool:
       type: object
       required: [id, name, description, available, needs_image, settings]
@@ -13663,8 +14901,51 @@ components:
         description: { type: string }
         available: { type: boolean }
         reason: { type: string, description: "Why it is not available (only with `available: false`): a file, a binary, the vision service or card memory is missing." }
+        reason_code: { $ref: "#/components/schemas/MotionReason" }
+        reason_values:
+          type: object
+          description: "`motion-control` only: the figures of `reason` (`needed_mb` and `total_mb` with `no_card`)."
+          properties:
+            needed_mb: { type: integer }
+            total_mb: { type: integer }
         needs_image: { type: boolean, description: "Whether it needs a reference image." }
         accepts_motion: { type: boolean, description: "Whether it can take a motion from the library instead of a video (`motion-control`)." }
+        accepts_gesture: { type: boolean, description: "Whether it can take a kept written movement instead of a video (`motion-control`)." }
+        cards:
+          type: array
+          description: "`motion-control` only: what each card that can run it makes."
+          items:
+            type: object
+            required: [gpu, card, engine, free_mb, lengths, measured_runs]
+            properties:
+              gpu: { type: string, description: "The card's index (PCI order)." }
+              card: { type: string }
+              engine: { type: string, enum: [wan2.2-vace-fun-14b, wan2.1-vace-1.3b] }
+              free_mb: { type: integer, description: "The video memory the card has free now, in MB." }
+              worse: { type: boolean, description: "The card only takes the small model, which comes out worse." }
+              measured_runs: { type: integer, description: "How many runs of the tool on this card the times come from (0: from the reference card)." }
+              lengths:
+                type: array
+                items:
+                  type: object
+                  required: [seconds, expected_seconds]
+                  properties:
+                    seconds: { type: integer, description: "The clip's length. Longer than one run of the model is made in pieces joined together." }
+                    expected_seconds: { type: integer, description: "How long it should take to make." }
+                    needed_mb: { type: integer, description: "The free video memory this length needs on this card, in MB (absent for the 1.3B, not measured)." }
+                    reason: { type: string, description: "Why this card cannot make this length now: the sentence a `422` of `POST /api/video-edits` would carry, from the same account. Absent when it can, and when the card is held by a run (a request then waits its turn). When no card has `chosen` or is held for a length, the request is refused with the reason of the card with most memory free." }
+                    reason_code: { $ref: "#/components/schemas/MotionReason" }
+                    chosen: { type: boolean, description: "With more than one card: a run of this length would take this card now." }
+        sources:
+          type: object
+          description: "`motion-control` only: which sources of a movement can be used now (`video`, `motion`, `gesture`)."
+          additionalProperties:
+            type: object
+            required: [available]
+            properties:
+              available: { type: boolean }
+              reason: { type: string }
+              reason_code: { $ref: "#/components/schemas/MotionReason" }
         notes: { type: array, items: { type: string }, description: "Limits the client should show (for example «human silhouettes only», «33 frames», «quality drops with each extension»)." }
         settings:
           type: array
@@ -13683,12 +14964,16 @@ components:
         `settings` carries the tool's settings, with the names from `GET /api/video-edits/options`:
         `scale` {factor: 2|4, engine: fast|quality}; `interpolate` {fps: 24|30|60}; `reframe` {aspect_ratio: 16:9|9:16|1:1|4:5,
         mode: crop|pad, color}; `remove-background` {background (color, default #00ff00), alpha}; `depth` with no settings;
-        `extend` {seconds: 2 to 10, prompt (required), engine: minimax-h3|ltx}; `motion-control` {prompt, strength: 0.2 to 1 (default 0.6), guidance: 1 to 10 (default 4; lower burns the highlights less but follows the prompt less),
-        start (seconds, default 0, only with `motion`)}.
+        `extend` {seconds: 2 to 10, prompt (required), engine: minimax-h3|ltx}; `motion-control` {prompt, strength: 0.2 to 1 (default 0.6), guidance: 1 to 10 (default 6, only the 1.3B model), seconds: 2 to 18 (the ones each card makes are in `cards[].lengths`; longer than one run of the model is made in pieces joined together), framing: auto|full|knees|half,
+        body: auto|slim|medium|broad (how broad the figure of a kept movement is; `auto` measures the person of the picture),
+        start (seconds, default 0: where in the video or the movement the clip begins)}. The figure of a kept movement starts facing the camera unless its sentence
+        asks otherwise, is moved or made smaller to stay inside the picture and is slowed where the head would move too fast; `result.notes` says what was done.
       properties:
         tool: { type: string, enum: [scale, interpolate, reframe, remove-background, depth, extend, motion-control] }
         settings: { type: object, additionalProperties: true }
         motion: { type: string, description: "`motion-control` only: the identifier of a `ready` motion from the library, instead of the `video` part." }
+        gesture: { type: string, description: "`motion-control` only: the identifier of a kept written movement, instead of the `video` part. The vision service is not needed." }
+        expected_seconds: { type: integer, readOnly: true, description: "Set by the server on a request of `motion-control` it accepted." }
         client: { type: string, pattern: '^[a-z0-9-]{1,32}$', description: "The name of the dashboard making the request, as in `POST /api/generations`. Without it, `unknown` applies; if it does not match the pattern, `422` and nothing is created." }
     VideoEditResult:
       type: object
@@ -13703,6 +14988,15 @@ components:
         duration: { type: number, description: "Seconds." }
         engine: { type: string, description: "What it was made with, when there are alternatives (`fast`/`quality`, the interpolation network or the fallback filter)." }
         notes: { type: array, items: { type: string }, description: "Run warnings, for example that the fallback filter was used or that nobody was found." }
+        note_codes:
+          type: array
+          description: "The notes as codes, one for each and in the same order: a screen says each in its own language."
+          items:
+            type: object
+            required: [code]
+            properties:
+              code: { $ref: "#/components/schemas/NoteCode" }
+              values: { type: object, additionalProperties: true, description: "The figures of the sentence (seconds, percentages, `why`...)." }
         extended_times: { type: integer, description: "`extend` only: how many times the video has been extended since its original." }
     VideoEdit:
       type: object
@@ -13717,8 +15011,11 @@ components:
         run_id: { type: string }
         created_at: { type: string, format: date-time }
         size_bytes: { type: integer, format: int64, description: "What its files take up on disk." }
+        expected_seconds: { type: integer, description: "`motion-control`: how long the server forecast the run to take." }
         result: { $ref: "#/components/schemas/VideoEditResult" }
         error: { type: string }
+        error_code: { $ref: "#/components/schemas/ErrorCode" }
+        error_values: { $ref: "#/components/schemas/ErrorValues" }
     MotionRequest:
       type: object
       description: "All fields are optional; the `video` or `source` part is required."
@@ -13913,6 +15210,8 @@ components:
         finished_at: { type: string, format: date-time }
         artifact: { type: string }
         error: { type: string }
+        error_code: { $ref: "#/components/schemas/ErrorCode" }
+        error_values: { $ref: "#/components/schemas/ErrorValues" }
     Download:
       type: object
       required: [id, state, kind, name, files, source, bytes, created_at]
@@ -13948,14 +15247,76 @@ components:
         present: { type: boolean }
         path: { type: string }
         version: { type: string }
-        fix: { type: string, description: "How to install it, if missing (or why it is no good: Blender too old)." }
+        fix: { type: string, description: "How to install it, if missing (or why it is no good: it is there but does not start, or Blender too old)." }
         devices: { type: array, items: { type: string }, description: "Devices it renders on, if it has several (Blender: those of Cycles, e.g. \"OPTIX NVIDIA GeForce RTX 4070\")." }
+        broken: { type: boolean, description: "The program is on the disk (`path`) and does not start: that is not \"missing\", and installing it again does not fix it (`setup` is then absent). `present` is false while it is broken." }
+        problem: { type: string, description: "With `broken`: what the system said, in one line (the one that tells the cause)." }
+        libs: { type: array, items: { type: string }, description: "With `broken`: the shared libraries of the system it cannot find (`libSM.so.6`, `libICE.so.6`)." }
+        packages: { type: array, items: { type: string }, description: "With `broken`: the packages of Debian or Ubuntu that bring those libraries (`libsm6`). A library with no known package has none here." }
+        install_command: { type: string, description: "With `broken`: what to type to install `packages`, on a system whose package manager is known (`sudo apt install libsm6`)." }
+        setup:
+          type: object
+          description: "How the installer page (`veritmo setup`, served at `/setup/`) brings this program on the system the server runs on: the features that install it, with the titles the page shows (`3D scenes (Blender)`), or that it comes with every install. Absent when the page does not install it there (the NVIDIA driver, the second build of sd, ffmpeg on Linux, where the system's is used); `fix` is what to do then. Present whether the program is installed or not."
+          properties:
+            features:
+              type: array
+              description: "Ticking any of them installs it. Same ids and titles as `GET /api/machine`."
+              items:
+                type: object
+                required: [id, title]
+                properties:
+                  id: { type: string, description: "A row of the capability table, e.g. `3d.blender`, `motion.chrome`." }
+                  title: { type: object, required: [es, en], properties: { es: { type: string }, en: { type: string } } }
+            base: { type: boolean, description: "It comes with every install, whatever is ticked (ffmpeg and ffprobe, where the system has a build for the page to download)." }
+            manifest: { type: string, enum: [release, program], description: "Which manifest the answer comes from. `release`: the one the page installs from (the components.json of the archive, or the release `components.lock` names), so the answer is what the page will do. `program`: the components.json this program was built with, because the page's own is not at hand (a program run without its archive, before the page has downloaded its manifest); a release older than the program may not have what it says." }
+    ModelFit:
+      type: object
+      required: [status, reasons]
+      description: What a model does on this machine. One calculation for the API, `/setup/` and Crear.
+      properties:
+        status: { type: string, enum: [ready, tight, unfit, unknown] }
+        reasons:
+          type: array
+          items:
+            type: object
+            required: [code, severity, text]
+            properties:
+              code: { type: string, enum: [missing_program, missing_files, incomplete_files, no_age_judge, no_ram, ram_advised, no_vram, tight_vram, slow, experimental, unknown_requirements, licence_unaccepted] }
+              severity: { type: string, enum: [blocks, warn, info] }
+              text: { type: object, required: [es, en], properties: { es: { type: string }, en: { type: string } } }
+              detail: { type: object, additionalProperties: true }
+    ModelsSummary:
+      type: object
+      description: What the models of a folder do on this machine, counted, with the detail.
+      required: [total, ready, tight, need_program, incomplete, unfit, unknown, others, text, items]
+      properties:
+        total: { type: integer }
+        ready: { type: integer }
+        tight: { type: integer }
+        need_program: { type: integer }
+        incomplete: { type: integer }
+        unfit: { type: integer }
+        unknown: { type: integer }
+        others: { type: integer, description: "Files that belong to no model of the catalog." }
+        text: { type: object, properties: { es: { type: string }, en: { type: string } }, description: "«38 modelos: 25 listos, 6 justos, 4 necesitan otro programa, 3 no caben»." }
+        items:
+          type: array
+          items:
+            type: object
+            properties:
+              id: { type: string }
+              name: { type: string }
+              name_en: { type: string }
+              fit: { $ref: "#/components/schemas/ModelFit" }
     AssetEntry:
       type: object
       required: [name, size]
       properties:
         name: { type: string }
         size: { type: integer, format: int64, description: "Bytes (the sum of its files, for an adapter folder)." }
+        catalog_id: { type: string, description: "The catalog entry the file belongs to (`GET /api/assets`); absent for a file of the person's own. A file that several entries share (the VAE of Wan) names the one with the best status here. In the kinds that are one package (`heartmula`, `diffrhythm2`) every file names the package." }
+        part_of: { type: string, description: "In a package kind: the catalog entry the file is part of when it is not the one that carries the status. The package says what it does here once, in its first file (`catalog_id` and `fit`); the others have `part_of` and no `fit`." }
+        fit: { $ref: "#/components/schemas/ModelFit" }
         origin: { type: string, description: "Where the file came from when Veritmo recorded it: `comfyui` for a model downloaded from the address a ComfyUI workflow named. Omitted for any other file." }
         licence: { type: string, description: "The licence a model with an `origin` is published under, as read when it was downloaded." }
         licence_url: { type: string }
@@ -13981,6 +15342,223 @@ components:
         speed_samples: { type: integer }
         low_vram: { type: boolean, description: Little free memory is left for a render. }
         warnings: { type: array, items: { type: string } }
+    FolderRole:
+      type: string
+      enum: [models, media]
+      description: "`models`: the model files. `media`: the projects (what Veritmo makes), kept in the media folder."
+    FolderSource:
+      type: string
+      enum: [choice, flag, env, user-file, install, default]
+      description: "Where the folder comes from: `choice` (what the person chose, kept next to the database and the one that wins), `flag` (`--models-dir`, `--media-dir`), `env` (`MODELS_DIR`, `MEDIA_DIR`, which includes `/etc/veritmo/env`), `user-file` (`~/.config/veritmo/models-dir`), `install` (inside the installation, nothing chosen) or `default`."
+    Folder:
+      type: object
+      required: [role, dir, source, locked, available]
+      properties:
+        role: { $ref: "#/components/schemas/FolderRole" }
+        dir: { type: string, description: "Absolute path, as the server sees it." }
+        source: { $ref: "#/components/schemas/FolderSource" }
+        locked: { type: boolean, description: "Fixed from outside: the change is refused." }
+        locked_by: { type: string, description: "What fixes it (`VERITMO_FOLDERS_LOCK=1`, `--lock-folders`)." }
+        layout: { type: string, enum: [inside, links, whole], description: "Of `media`: `inside` (projects in the installation), `links` (a media folder with links into it) or `whole` (the projects folder moved as it is, where links cannot be made)." }
+        available: { type: boolean }
+        problem: { type: string, description: "Why it is not available (in English)." }
+        problem_code: { type: string, enum: [not_found, not_a_folder, not_writable, not_mounted, no_answer], description: "The code of `problem`: `not_mounted` is a disk or a network folder that is not there (a NAS that is off), `no_answer` one that does not answer in time." }
+        network: { type: boolean }
+        free_bytes: { type: integer, format: int64 }
+        total_bytes: { type: integer, format: int64 }
+        used_bytes: { type: integer, format: int64, description: "What Veritmo keeps in it." }
+        shared_by: { type: array, items: { $ref: "#/components/schemas/FolderUser" }, description: "Other installations that use the same folder." }
+        previous: { type: string, description: "The folder before the last change; `POST /api/folders/change` with it goes back." }
+        old_folder: { $ref: "#/components/schemas/OldFolder" }
+    FolderUser:
+      type: object
+      required: [host, install_dir, last_seen]
+      properties:
+        host: { type: string }
+        install_dir: { type: string }
+        last_seen: { type: string, format: date-time }
+    OldFolder:
+      type: object
+      description: "What the last change left behind. It is never deleted by the change."
+      required: [dir, bytes, verified, can_delete]
+      properties:
+        dir: { type: string }
+        bytes: { type: integer, format: int64, description: "How much it holds." }
+        files: { type: integer }
+        verified: { type: boolean, description: "The copy was checked." }
+        can_delete: { type: boolean }
+        blockers: { type: array, items: { type: string, enum: [not_verified, job_running, references, shared, in_use, not_copied, removing] } }
+        references: { type: integer, description: "Absolute paths into this folder that remain." }
+        shared_by: { type: array, items: { $ref: "#/components/schemas/FolderUser" } }
+        removal: { $ref: "#/components/schemas/FolderRemoval", description: "Present while the old folder is being deleted." }
+    FolderRemoval:
+      type: object
+      description: "The deletion of an old folder, a job in the background."
+      required: [role, state, files_total, files_done, bytes_total, bytes_done, removed_files, removed_bytes, left, can_resume]
+      properties:
+        role: { $ref: "#/components/schemas/FolderRole" }
+        state: { type: string, enum: [running, done, failed, cancelled, interrupted] }
+        phase: { type: string, enum: [checking, deleting], description: "While it runs." }
+        files_total: { type: integer }
+        files_done: { type: integer, description: "Files looked at (compared with their copy)." }
+        bytes_total: { type: integer, format: int64 }
+        bytes_done: { type: integer, format: int64 }
+        current_file: { type: string }
+        removed_files: { type: integer, description: "Deleted so far, with what a cut run deleted before." }
+        removed_bytes: { type: integer, format: int64 }
+        left: { type: array, items: { type: string }, description: "What stayed in the old folder and why (a few names; `left_more` counts the rest)." }
+        left_more: { type: integer }
+        can_resume: { type: boolean, description: "Cut, interrupted or failed: asking again goes on." }
+        error: { type: object, properties: { code: { type: string }, message: { type: string } } }
+        started_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+    FolderRestart:
+      type: object
+      required: [pending, how]
+      properties:
+        pending: { type: boolean, description: "A change is switched and the server has not restarted: no runs and no downloads until then." }
+        how: { type: string, enum: [none, automatic, manual], description: "`automatic`: it runs as a service and restarts itself. `manual`: it has to be stopped and started again." }
+        text: { type: object, properties: { es: { type: string }, en: { type: string } } }
+        command: { type: string, description: "The command, when it is known." }
+    Folders:
+      type: object
+      required: [folders, restart, locked]
+      properties:
+        folders: { type: array, items: { $ref: "#/components/schemas/Folder" } }
+        locked: { type: boolean }
+        locked_by: { type: string }
+        job: { $ref: "#/components/schemas/FolderJob" }
+        restart: { $ref: "#/components/schemas/FolderRestart" }
+        container: { type: string, description: "`lxc`, `docker` or another manager's name when the server runs in a container; absent outside one." }
+        removal: { $ref: "#/components/schemas/FolderRemoval", description: "The last deletion of an old folder: it stays after the old folder is gone, until the next change." }
+        notes:
+          type: array
+          description: "What the links of the last start did not do and the person should know (`code` `link_note`, `message` says which folder and why): a folder that stays in the install, with nothing linked and nothing set aside, because what it holds is not all in the new folder. Made again at every start; absent when there is nothing to say. `veritmo folders` prints them as `NOTE:`. `detail` has the parts for the screen to word in its own language: `reason` (`not_whole`: the folder has files the destination does not; `real_folder`: a real folder where the link goes, left as it is; `leads_elsewhere`: a link of the person's to somewhere else; `error`), `folder` (the folder of the install that stays), `target` (where its link would lead), `current` (where it leads now, `leads_elsewhere`) and `first_missing` (the first file `folder` has that `target` does not, `not_whole`)."
+          items: { $ref: "#/components/schemas/FolderProblem" }
+        choice_problem: { $ref: "#/components/schemas/FolderProblem", description: "Present while `folders-choice.json` cannot be read (`code` `choice_unreadable`, `detail.path` the file): the folders in use are what the flags and the variables say, which may not be what the person chose. The server holds every write (no runs, no downloads: `409` `folders_busy`) until the person chooses the folders again with `POST /api/folders/change` (the folder in use can be chosen too) and the server restarts." }
+    FolderCheckRequest:
+      type: object
+      required: [role, dir]
+      properties:
+        role: { $ref: "#/components/schemas/FolderRole" }
+        dir: { type: string, description: "An absolute path. A leading `~` is the home folder of whoever runs the server." }
+        mode: { type: string, enum: [use, copy], default: copy, description: "What the room is measured for: `copy` needs what the current folder holds." }
+    FolderProblem:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string, enum: [not_absolute, root, system, nested, program, not_writable, no_room, not_mounted, no_links, not_found, not_a_folder, same, in_use_by_other, foreign_files, missing_projects, created_since, references, not_visible_in_container, container_disk, no_answer, conflicting_files, not_copied, unreadable, choice_unreadable], description: "A refusal or a warning, by code; a screen says it in its own words." }
+        message: { type: string, description: "In English." }
+        detail:
+          type: object
+          description: "What the code has: `needed_bytes` and `free_bytes` of `no_room`; `other` (the other folder) of `nested`; `count` (all of them) and `examples` (up to 10 names, relative to the folder) of `foreign_files`, `missing_projects`, `created_since`, `conflicting_files`, `references`, `not_copied` and `unreadable`; `not_copied` is a warning (links that lead nowhere are not copied: `accept` it to go on) and `unreadable` a problem (files that cannot be read cannot be copied, whatever is accepted); `command` of `not_visible_in_container` and `not_mounted`. `conflicting_files` are files of the destination with the name of a file that is copied and other content: nothing is overwritten unless `accept` names it, and then the file that was there is kept beside it as `<name>.replaced-by-veritmo`."
+          properties:
+            needed_bytes: { type: integer, format: int64 }
+            free_bytes: { type: integer, format: int64 }
+            other: { type: string }
+            count: { type: integer }
+            examples: { type: array, items: { type: string } }
+            command: { type: string, description: "Only what is pasted in a terminal, never an explanation, with `<markers>` for what only the person knows. In `not_visible_in_container`: the line that puts the folder in the container, like `pct set <CTID> -mp<N> <host-path>,mp=/srv/models` (lxc) or the volume `<host-path>:/srv/models` (docker). `not_mounted` has none." }
+            container: { type: string, description: "With the command (and in `not_mounted` inside a container): the kind of container, `lxc` or `docker`." }
+            run_on: { type: string, enum: [host, inside], description: "Where the command is run: `host` is the machine that holds the container." }
+            path: { type: string, description: "A file or folder the problem is about when that is not a command: the file of the choice in `choice_unreadable`; the mount point of the disk that is not mounted in `not_mounted` inside a container." }
+            mount_at: { type: string, description: "Where the server will see the folder inside the container (the `mp=` of the command)." }
+            change: { type: string, enum: [mount_point, bind_mount, mount_disk], description: "What has to be changed: a mount point of the container (`pct set` on the Proxmox host), a bind mount of the service (Docker), or the disk that is not mounted." }
+            fill_in: { type: array, items: { type: string }, description: "The names of the `<markers>` of `command` that the person replaces: `CTID`, `N` (a mount point number that is free, 0 to 255) and `host-path` for lxc; `host-path` for docker." }
+    FolderVerdict:
+      type: object
+      required: [ok, dir, problems, warnings]
+      properties:
+        ok: { type: boolean, description: "No problem (warnings may remain: `accept` must name them in the change)." }
+        dir: { type: string, description: "The path as it was understood (absolute, clean)." }
+        models_summary: { $ref: "#/components/schemas/ModelsSummary" }
+        problems: { type: array, items: { $ref: "#/components/schemas/FolderProblem" } }
+        warnings: { type: array, items: { $ref: "#/components/schemas/FolderProblem" } }
+        needed_bytes: { type: integer, format: int64, description: "What a copy would still write: what is in the folder already, equal to its source, is not counted (a copy that was cut, or a folder filled by hand, does not ask for the room twice)." }
+        total_bytes: { type: integer, format: int64, description: "All that the copy would hold in the folder (`needed_bytes` + `already_bytes`)." }
+        already_bytes: { type: integer, format: int64, description: "What is in the folder already, with the size and the time of its source." }
+        free_bytes: { type: integer, format: int64, description: "Free on the disk of `dir`, with the other folder's need added when both are on one disk (`same_disk`)." }
+        same_disk: { type: boolean }
+        network: { type: boolean }
+        layout: { type: string, enum: [links, whole], description: "Of `media`: how the projects would be kept there (`whole` where the system cannot make links)." }
+        verify_seconds: { type: integer, description: "A guess at how long the check of the copy takes, for the screen to say before starting." }
+        container: { type: string }
+    FolderChangeRequest:
+      type: object
+      required: [role, dir, mode]
+      properties:
+        role: { $ref: "#/components/schemas/FolderRole" }
+        dir: { type: string }
+        mode: { type: string, enum: [use, copy] }
+        accept:
+          type: array
+          description: "The warnings the person accepts, by code: `foreign_files`, `missing_projects`, `created_since`, `references`, `in_use_by_other`, `conflicting_files`, `not_copied`, `container_disk` (a folder on the container's own disk). A code that is not a warning of the folder is ignored, never refused."
+          items: { type: string, enum: [foreign_files, missing_projects, created_since, references, in_use_by_other, conflicting_files, not_copied] }
+    FolderDeleteOldRequest:
+      type: object
+      required: [role, confirm]
+      properties:
+        role: { $ref: "#/components/schemas/FolderRole" }
+        confirm: { type: string, description: "The old path, typed." }
+        accept: { type: array, items: { type: string, enum: [shared] } }
+    FolderJob:
+      type: object
+      required: [id, role, from, to, mode, state, verified]
+      properties:
+        id: { type: string }
+        role: { $ref: "#/components/schemas/FolderRole" }
+        from: { type: string }
+        to: { type: string }
+        mode: { type: string, enum: [use, copy] }
+        state: { type: string, enum: [checking, waiting, copying, verifying, switching, restart-pending, done, failed, cancelled, interrupted], description: "`restart-pending`: switched, applied after the restart. `interrupted`: the server stopped while it ran; it goes on with resume." }
+        files_total: { type: integer }
+        files_done: { type: integer }
+        bytes_total: { type: integer, format: int64 }
+        bytes_done: { type: integer, format: int64 }
+        rate_bytes_per_second: { type: integer, format: int64 }
+        eta_seconds: { type: integer }
+        current_file: { type: string }
+        verified: { type: boolean, description: "Every file was checked against its source." }
+        writes_blocked: { type: boolean, description: "Nothing writes in the projects now." }
+        can_resume: { type: boolean }
+        started_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }
+        error: { type: object, properties: { code: { type: string }, message: { type: string } }, description: "Why it failed; the folders are as they were." }
+        missing_projects: { type: array, items: { type: string }, description: "Of `use` on the projects: the projects the database knows that are not in the new folder." }
+        references: { type: array, items: { $ref: "#/components/schemas/FolderReference" }, description: "Absolute paths into the old folder that were found." }
+        left_in_old: { type: array, items: { type: string }, description: "What the person has in the old folder that was not copied (a few names)." }
+        not_copied: { type: array, items: { type: string }, description: "The links that lead nowhere that were left out (they were accepted with `not_copied`)." }
+        conflicts: { type: array, items: { type: string }, description: "Of a change that stopped with `error.code` `conflicting_files`: files of the destination with the name of a file that is to be copied and other content (up to 10)." }
+    FolderReference:
+      type: object
+      required: [where, count]
+      properties:
+        where: { type: string, description: "A file, a settings folder or `database:<table>.<column>`." }
+        count: { type: integer }
+        example: { type: string }
+    FolderRefused:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string }
+            reason: { type: string, description: "`busy`, `locked`, `job_running`, `folders_busy`, `not_verified`, `shared`, `references`, `in_use`." }
+        problems: { type: array, items: { $ref: "#/components/schemas/FolderProblem" } }
+        warnings: { type: array, items: { $ref: "#/components/schemas/FolderProblem" } }
+        busy:
+          type: array
+          description: "What has to end first."
+          items:
+            type: object
+            required: [kind]
+            properties:
+              kind: { type: string, enum: [run, download, generation, job] }
+              id: { type: string }
+              project: { type: string }
     ModelsDirectory:
       type: object
       description: "Only if the server has a models folder (`--models-dir`, `MODELS_DIR` or `~/.config/veritmo/models-dir`). The repository's `models/` is a link to it, so models are installed and read there. If the disk is not mounted `available` is false and nothing is installed (nothing is written to the local disk); it is not the same as having no models."
@@ -13991,10 +15569,13 @@ components:
         linked: { type: boolean, description: "The repository's `models/` leads to this folder. If false and `available` is true, `veritmo models migrate` needs to be run." }
         reason: { type: string, description: "Why it is not available, or what is missing." }
         disk: { $ref: "#/components/schemas/DiskReport" }
+        source: { $ref: "#/components/schemas/FolderSource" }
+        locked: { type: boolean, description: "Fixed from outside (see `GET /api/folders`)." }
     DiskReport:
       type: object
       required: [free_bytes, total_bytes, warn_below_bytes, low]
       properties:
+        dir: { type: string, description: The folder whose disk this is. }
         free_bytes: { type: integer, format: int64 }
         total_bytes: { type: integer, format: int64 }
         warn_below_bytes: { type: integer, format: int64 }
@@ -14078,9 +15659,9 @@ components:
         finished_at: { type: string, format: date-time }
     EnvironmentReport:
       type: object
-      required: [edition, content_mode, binaries, models, retouch, voices, loras, music, music_adapters, music_engines, transcription, separation, dictation, install, gpus, ollama, tokens, token_sources]
+      required: [edition, content_mode, binaries, models, retouch, voices, loras, music, music_adapters, music_engines, transcription, separation, gestures, dictation, install, gpus, ollama, tokens, token_sources]
       properties:
-        edition: { type: string, enum: [private, public] }
+        edition: { type: string, enum: [public] }
         content_mode: { type: string, enum: [censored, strict, all] }
         notices: { type: array, items: { type: string }, description: "One-line things the person should know about this server as it is set up: today, that Ideogram 4.6 is installed and the server answers to other hosts (`--allowed-host`), which its licence does not allow without a written agreement (programmatic access for other people). Absent when there is none. Show them as they come." }
         models_dir: { $ref: "#/components/schemas/ModelsDirectory" }
@@ -14094,6 +15675,7 @@ components:
         music_engines: { type: object, additionalProperties: { type: array, items: { $ref: "#/components/schemas/AssetEntry" } }, description: "The installed files of each audio.cpp music generator (`ace-music`, `yue2` and `stable-audio`), each from its own folder of `models/music`. Empty lists where nothing is installed." }
         transcription: { type: array, items: { $ref: "#/components/schemas/AssetEntry" }, description: The Whisper models. }
         separation: { type: array, items: { $ref: "#/components/schemas/AssetEntry" }, description: The weights of the voice separator (demucs.cpp) of `models/demucs/`; empty when it is not installed. }
+        gestures: { type: array, items: { $ref: "#/components/schemas/AssetEntry" }, description: "The motion model and the text encoder of `models/gestures/`, which make the movements written for the figure (kimodo.cpp); empty when they are not installed." }
         install:
           type: object
           description: >-

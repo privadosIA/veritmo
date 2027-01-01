@@ -83,7 +83,11 @@ func (h *Handler) handleDictation(w http.ResponseWriter, r *http.Request) {
 		api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, "the voice reader is not installed: run `bash scripts/get-whisper.sh` (whisper-cli and the model in models/whisper)")
 		return
 	}
-	if !h.needFFmpeg(w) || !h.whisperFits(w, modelSize) {
+	if _, err := h.host.LookPath("ffmpeg"); err != nil {
+		api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, "the voice reader is not installed: ffmpeg is missing, install ffmpeg with your system's package manager")
+		return
+	}
+	if !h.whisperFits(w, modelSize) {
 		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), transcribeTimeout)

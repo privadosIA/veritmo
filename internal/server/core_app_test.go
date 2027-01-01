@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"veritmo/internal/platform/folders"
 	"veritmo/internal/setup"
 )
 
@@ -133,4 +134,37 @@ func TestOnListeningGivesTheRealAddress(t *testing.T) {
 	}
 	cancel()
 	<-done
+}
+
+// Inside the app a change of folder asks the person to close the app and open it again, never to run a command in a terminal.
+func TestFoldersRestartInTheAppSaysToCloseTheAppAndHasNoCommand(t *testing.T) {
+	r := foldersRestartInApp()
+	if r.How != "manual" || r.Command != "" || r.Text == nil {
+		t.Fatalf("restart = %+v: want manual, with no command and with a text", r)
+	}
+	if !strings.Contains(r.Text.ES, "Cierra la app") || !strings.Contains(r.Text.EN, "Close the app") {
+		t.Errorf("text = %+v: it must say to close the app", r.Text)
+	}
+	for _, w := range []string{"veritmo serve", "docker", "servidor", "server"} {
+		if strings.Contains(strings.ToLower(r.Text.ES+r.Text.EN), w) {
+			t.Errorf("the text names %q, which is not what a person inside the app does: %+v", w, r.Text)
+		}
+	}
+}
+
+func TestTheServerOfTheAppUsesTheRestartOfTheApp(t *testing.T) {
+	for _, inApp := range []bool{true, false} {
+		s, err := New(Config{Addr: "127.0.0.1:0", ProjectsDir: t.TempDir(), DBPath: t.TempDir() + "/orchestrator.db", InApp: inApp})
+		if err != nil {
+			t.Fatalf("New: %v", err)
+		}
+		t.Cleanup(s.Close)
+		var restart func() folders.Restart
+		s.folders.Bind(func(h *folders.Host) { restart = h.Restart })
+		r := restart()
+		says := r.Text != nil && strings.Contains(r.Text.ES, "Cierra la app")
+		if says != inApp || (inApp && r.Command != "") {
+			t.Errorf("InApp=%v: restart = %+v", inApp, r)
+		}
+	}
 }

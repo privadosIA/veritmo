@@ -110,7 +110,7 @@ func (c *Catalog) runScale(ctx context.Context, job Job) (Result, error) {
 			why = err.Error()
 		}
 		job.Warn("the quality engine could not be used (" + why + "): scaled with the lanczos filter")
-		res.Notes = append(res.Notes, "asked for the quality engine; made with the fast one (lanczos) because "+why)
+		res.addNote(NoteQualityFallback, Values{"why": why}, "asked for the quality engine; made with the fast one (lanczos) because %s", why)
 	}
 	filter, _, _ := scaleFilter(info, Float(job.Settings, "factor"))
 	if err := runFFmpeg(ctx, ffmpegArgs(job.Video, filter, filepath.Join(job.OutDir, ResultName), true)); err != nil {
@@ -137,14 +137,14 @@ func (c *Catalog) runInterpolate(ctx context.Context, job Job) (Result, error) {
 	}
 	res := Result{Engine: "minterpolate"}
 	if ok, reason := c.RIFEInstalled(); !ok {
-		res.Notes = append(res.Notes, "made with a filter (minterpolate) because "+reason+" ("+upscalerHint+")")
+		res.addNote(NoteInterpolationFilter, Values{"why": reason}, "made with a filter (minterpolate) because %s (%s)", reason, upscalerHint)
 		job.Warn("the interpolation network is not available (" + reason + "): the frames in between are made with a filter")
 	} else if r, err := c.interpolateWithNetwork(ctx, job, info, target); err == nil {
 		return c.finish(ctx, job, r, ResultName, "mp4")
 	} else if ctx.Err() != nil {
 		return Result{}, ctx.Err()
 	} else {
-		res.Notes = append(res.Notes, "made with a filter (minterpolate) because the network could not be used: "+err.Error())
+		res.addNote(NoteInterpolationFailed, Values{"why": err.Error()}, "made with a filter (minterpolate) because the network could not be used: %s", err)
 		job.Warn("the interpolation network could not be used (" + err.Error() + "): the frames in between are made with a filter")
 	}
 	// The sound is dropped: the tool is meant for a picture that will be used on its own, and the spec lists the
@@ -220,15 +220,16 @@ func (c *Catalog) runReframe(ctx context.Context, job Job) (Result, error) {
 	if mode == "crop" {
 		// The window follows the person when the vision service can say where they are; otherwise it stays centred
 		// and the result says why.
-		follow, note, err := c.followFilter(ctx, job, info, ratio)
+		follow, note, why, err := c.followFilter(ctx, job, info, ratio)
 		switch {
 		case err != nil:
 			return Result{}, err
 		case follow != "":
 			filter, res.Engine = follow, "crop-follow"
-		case note != "":
-			job.Warn(note)
-			res.Notes = append(res.Notes, note)
+		case note == NoteCentredNoVision:
+			job.Warn(res.addNote(note, Values{"why": why}, "the window is centred: %s", why))
+		case note == NoteCentredNoPerson:
+			job.Warn(res.addNote(note, nil, "the window is centred: no person was found in the video"))
 		}
 	}
 	if err := runFFmpeg(ctx, ffmpegArgs(job.Video, filter, filepath.Join(job.OutDir, ResultName), true)); err != nil {

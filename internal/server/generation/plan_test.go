@@ -418,3 +418,14 @@ func TestAnEntryFitsInTheLowModeOnlyByItsMeasuredFigure(t *testing.T) {
 		t.Error("a machine without the RAM does not fit")
 	}
 }
+
+// The reason a model does not fit says what it needs and what there is.
+func TestNeedsTextSaysWhatThereIs(t *testing.T) {
+	got := needsText(catalogEntry{Name: "H3", VRAMMB: 16384, MinRAMGB: 64}, planMachine{VRAMMB: 12282, RAMGB: 32})
+	if want := "H3 does not fit this machine: it needs 16 GB of VRAM and 64 GB of RAM, and there is 12 GB of VRAM and 32 GB of RAM"; got != want {
+		t.Fatalf("%q", got)
+	}
+	if got := needsText(catalogEntry{Name: "X", VRAMMB: 8192}, planMachine{VRAMMB: 6144}); got != "X does not fit this machine: it needs 8 GB of VRAM, and there is 6 GB of VRAM" {
+		t.Fatalf("%q", got)
+	}
+}

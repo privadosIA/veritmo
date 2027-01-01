@@ -6,7 +6,7 @@ name: Dashboard bundle
 # never needs Node. It starts with the release tag, by hand ("Run workflow") and when the pin or the build changes.
 #
 # dashboards-labs is a repository of its own: if it is private, give this repository a secret DASHBOARDS_READ_TOKEN that can read it.
-# Runs only in the public repository on GitHub; in the Gitea of the house this file does nothing.
+# Runs only in the public repository on GitHub.
 
 on:
   push:

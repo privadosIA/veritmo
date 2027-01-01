@@ -430,7 +430,7 @@ func (l *llmWriter) Write(ctx context.Context, system, user string, maxTokens in
 		maxTokens *= remoteTokenFactor
 	}
 	resp, err := l.res.Provider.Chat(ctx, llm.Request{Model: l.model, System: system, User: user, MaxTokens: maxTokens, Temperature: 0.4,
-		Local: &llm.LocalOptions{KeepAlive: "0"}})
+		Local: &llm.LocalOptions{KeepAlive: "0", NumCtx: contextTokens(ctx)}})
 	if err != nil {
 		return "", err
 	}
@@ -438,6 +438,13 @@ func (l *llmWriter) Write(ctx context.Context, system, user string, maxTokens in
 		return "", fmt.Errorf("%s ran out of its %d tokens before writing the page (a model that thinks spends them first)", l.res.Name, maxTokens)
 	}
 	return resp.Text, nil
+}
+
+type contextKey struct{}
+
+// WithContextTokens makes the writers ask a local model for a context of this many tokens (see llm.LocalOptions.NumCtx); 0 changes nothing.
+func WithContextTokens(ctx context.Context, tokens int) context.Context {
+	return context.WithValue(ctx, contextKey{}, tokens)
 }
 
 type modelKey struct{}
@@ -453,4 +460,9 @@ func WithModel(ctx context.Context, model string) context.Context {
 func modelFrom(ctx context.Context) string {
 	m, _ := ctx.Value(modelKey{}).(string)
 	return m
+}
+
+func contextTokens(ctx context.Context) int {
+	n, _ := ctx.Value(contextKey{}).(int)
+	return n
 }

@@ -14,8 +14,9 @@ import (
 // Features are what this server supports beyond the base script format; the catalog lists them. "svg" and "plan" are not
 // script features: they say the server can write an SVG from a description (POST /api/assist/svg) and a plan from one
 // sentence (POST /api/assist/plan). "word-timing" says the words can be timed on the separated voice (`separate` on the piece
-// and its transcribe route), carry heard and confidence, and can be moved by hand (PATCH .../words).
-var Features = []string{"animate", "layers", "svg", "plan", "dataset", "blender", "blender-motion", "blender-models", "examples", "scene", "theme", "review", "reference-breakdown", "word-timing", "video-background", "video-track", "verse-legibility", "lipsync", "shot_prompt_writer", "shot_prompt_from_video"}
+// and its transcribe route), carry heard and confidence, and can be moved by hand (PATCH .../words). "written-gestures" says a movement of the figure
+// can be asked for with a sentence (POST /api/music-motion/gestures) where the engine is installed, which the environment says.
+var Features = []string{"animate", "layers", "svg", "plan", "dataset", "blender", "blender-motion", "blender-models", "examples", "scene", "theme", "review", "reference-breakdown", "word-timing", "video-background", "video-track", "verse-legibility", "lipsync", "shot_prompt_writer", "shot_prompt_from_video", "film-looks", "written-gestures", "vertical-films"}
 
 // Eases are the names a keyframe may give for how the value travels towards the next one.
 var Eases = []string{"linear", "in", "out", "in-out", "step"}

@@ -1,6 +1,6 @@
 // Package store is the data layer of the server: the one database connection of the process (SQLite, MySQL or
 // Postgres, the engine chosen in Settings), the registry of the tables, the versioned migrations, the repositories, the
-// importer of the state that was kept in files, the listing helper and the export. See openspec/changes/add-data-layer.
+// importer of the state that was kept in files, the listing helper and the export. See openspec/specs/data-store.
 package store
 
 import (

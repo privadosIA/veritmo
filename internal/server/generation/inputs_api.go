@@ -47,6 +47,8 @@ type genInput struct {
 	// Owned says Path is a temporary file this request removes; a reused file is only copied.
 	Owned   bool
 	Seconds float64
+	// Original is what the person called the file they sent.
+	Original string
 }
 
 func removeInputs(in []genInput) {
@@ -131,7 +133,7 @@ func readGenerationInputs(w http.ResponseWriter, r *http.Request) ([]genInput, b
 			n, err := io.Copy(tmp, io.LimitReader(f, config.MaxSourceBytes+1))
 			_ = f.Close()
 			_ = tmp.Close()
-			in := genInput{Kind: p.kind, Name: name, Path: tmp.Name(), Owned: true}
+			in := genInput{Kind: p.kind, Name: name, Path: tmp.Name(), Owned: true, Original: hdr.Filename}
 			out = append(out, in)
 			switch {
 			case err != nil || n == 0:

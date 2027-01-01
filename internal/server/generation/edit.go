@@ -65,6 +65,9 @@ type imageEditView struct {
 	SizeBytes int64             `json:"size_bytes"`
 	Results   []imageEditResult `json:"results,omitempty"`
 	Error     string            `json:"error,omitempty"`
+	// ErrorCode and ErrorValues are Error for a screen to say in its language.
+	ErrorCode   string         `json:"error_code,omitempty"`
+	ErrorValues map[string]any `json:"error_values,omitempty"`
 }
 
 // editResolution is the size an edit is made at: the picture's own shape in about the pixels the entry was
@@ -224,10 +227,10 @@ func (h *Handler) handleImageEditCreate(w http.ResponseWriter, r *http.Request) 
 	}
 	body, _ := json.Marshal(req)
 	info := &managedInfo{ID: id, Kind: kindImageEdit, CreatedAt: time.Now().UTC(), Request: body}
-	rec, lerr := h.ws.CreateManaged(info, yml, pic.data, pic.name)
+	rec, lerr := h.ws.CreateManaged(info, yml, pic.data, pic.name, pic.original)
 	if lerr != nil {
 		if lerr.Reason != "" {
-			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason}})
+			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason, Values: lerr.Values}})
 			return
 		}
 		api.WriteError(w, lerr.Status, lerr.Code, lerr.Msg)
@@ -244,6 +247,7 @@ func (h *Handler) imageEditViewOf(info *managedInfo, run *Run) imageEditView {
 	_ = json.Unmarshal(info.Request, &req)
 	state, msg := StateOf(run)
 	v := imageEditView{ID: info.ID, State: state, Progress: h.ProgressOf(run, imagePhases), Request: req, Client: clientShown(req.Client), RunID: run.ID, CreatedAt: info.CreatedAt, Error: msg}
+	v.ErrorCode, v.ErrorValues = errorCodeOf(run)
 	v.SizeBytes = h.ws.ProjectSize(info.ID)
 	if state != GenDone {
 		return v
@@ -254,7 +258,7 @@ func (h *Handler) imageEditViewOf(info *managedInfo, run *Run) imageEditView {
 		err = json.Unmarshal(raw, &man)
 	}
 	if err != nil || len(man.Images) == 0 {
-		v.State, v.Error = GenFailed, "the pictures are not there any more"
+		v.State, v.Error, v.ErrorCode = GenFailed, "the pictures are not there any more", workspace.EndResultGone
 		return v
 	}
 	for _, e := range man.Images {

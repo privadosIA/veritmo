@@ -1,7 +1,6 @@
-// Package openapidoc turns the OpenAPI description of the server (internal/server/openapi.yaml) into the one of the running edition. The file is the
-// private edition's: what only that edition has is between `# private:start` and `# private:end` lines, a line that ends in `# [private-line]` is
-// its own, and a line that starts with `# [public-line] ` is a comment there and the line itself in the public edition. These are the rules
-// scripts/sync-public.sh applies to the files that use `#` comments, so a public build made from the private tree and the exported tree say the same.
+// Package openapidoc turns the OpenAPI description of the server (internal/server/openapi.yaml) into the one of the running build. The description
+// can carry markers in its comments: the lines between `# private:start` and `# private:end`, and the lines that end in `# [private-line]`, are left
+// out of this build's, and a line that starts with `# [public-line] ` is kept without that mark. A file without markers is served as it is.
 package openapidoc
 
 import (
@@ -18,8 +17,7 @@ var (
 	publicLine = regexp.MustCompile(`^(\s*)# \[public-line\] `)
 )
 
-// ForEdition is the description of the running edition: the private one keeps the bytes as they are (the markers are comments), the public one loses
-// the private blocks and lines and takes the markers off its own.
+// ForEdition is the description of the running build: the markers are applied or, where the build hides nothing, the bytes are kept as they are.
 func ForEdition(raw []byte) []byte { return ForEditionOf(raw, edition.Private()) }
 
 // ForEditionOf is ForEdition for an edition given.

@@ -7,6 +7,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"veritmo/internal/platform/agegate"
 )
 
 // The engines `extend` can make its new clip with: those that take a first frame. These are the names of the API.
@@ -141,6 +143,11 @@ func (c *Catalog) runExtend(ctx context.Context, job Job) (Result, error) {
 	if err != nil {
 		return Result{}, err
 	}
+	// The clip is looked at whole before anything goes on from it.
+	gate := agegate.Current()
+	if _, err := gate.Files(ctx, job.Video); err != nil {
+		return Result{}, err
+	}
 	dir, err := workDir(job, "extend")
 	if err != nil {
 		return Result{}, err
@@ -149,6 +156,7 @@ func (c *Catalog) runExtend(ctx context.Context, job Job) (Result, error) {
 	if err := runFFmpeg(ctx, lastFrameArgs(job.Video, last)); err != nil {
 		return Result{}, err
 	}
+	gate.Same(job.Video, last)
 	seconds := Float(job.Settings, "seconds")
 	clip, err := maker.MakeClip(ctx, ClipRequest{
 		Engine: engine, Prompt: prompt, Picture: last, Seconds: seconds, Width: info.Width, Height: info.Height,
@@ -160,12 +168,11 @@ func (c *Catalog) runExtend(ctx context.Context, job Job) (Result, error) {
 	times := ExtendedTimes(info) + 1
 	res := Result{Engine: engine, ExtendedTimes: times}
 	if clip.Seconds > 0 && clip.Seconds < seconds-0.25 {
-		msg := fmt.Sprintf("the engine's clip lasts %.1f s: the video is %.1f s longer, not the %g asked for", clip.Seconds, clip.Seconds, seconds)
-		job.Warn(msg)
-		res.Notes = append(res.Notes, msg)
+		job.Warn(res.addNote(NoteExtendShortClip, Values{"clip_seconds": clip.Seconds, "asked_seconds": seconds},
+			"the engine's clip lasts %.1f s: the video is %.1f s longer, not the %g asked for", clip.Seconds, clip.Seconds, seconds))
 	}
 	if times > 1 {
-		res.Notes = append(res.Notes, fmt.Sprintf("this video has been extended %d times: the quality drops with each extension", times))
+		res.addNote(NoteExtendedTimes, Values{"times": times}, "this video has been extended %d times: the quality drops with each extension", times)
 	}
 	if err := runFFmpeg(ctx, joinArgs(job.Video, clip.File, filepath.Join(job.OutDir, ResultName), info, times)); err != nil {
 		return Result{}, err

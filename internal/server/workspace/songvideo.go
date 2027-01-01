@@ -11,6 +11,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"veritmo/internal/platform/fsutil"
 	"veritmo/internal/project/config"
 	"veritmo/internal/project/export"
 )
@@ -90,8 +91,11 @@ func (h *Handler) CheckSongVideo(v SongVideo) (status int, err error) {
 		if !ok {
 			return 422, fmt.Errorf("the clip %q is not in the sources of project %q", name, v.Source)
 		}
-		if err := os.Symlink(src, filepath.Join(sources, name)); err != nil {
-			return 500, err
+		dst := filepath.Join(sources, name)
+		if err := os.Symlink(src, dst); err != nil { // a network folder (SMB) takes no links: the clip is copied
+			if err := fsutil.CopyFile(src, dst); err != nil {
+				return 500, err
+			}
 		}
 	}
 	h.linkSharedAssets(dir)

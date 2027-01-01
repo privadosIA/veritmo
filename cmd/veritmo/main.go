@@ -20,6 +20,7 @@ import (
 
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/assistant/describe"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/edition"
 	"veritmo/internal/platform/events"
 	"veritmo/internal/platform/runner"
@@ -29,6 +30,7 @@ import (
 	"veritmo/internal/project/quality"
 	"veritmo/internal/promptfetch"
 	"veritmo/internal/server"
+	"veritmo/internal/video/agecheck"
 )
 
 // loadConfig reads a scenes.yaml and gives it the catalog of parts the music motion engine keeps: the engine imports the
@@ -74,7 +76,9 @@ func main() {
 	// The settings of every command but the ones that open the database themselves (serve, data) are those of the database, opened when the
 	// first one is read.
 	if len(os.Args) < 2 || (os.Args[1] != "serve" && os.Args[1] != "data" && os.Args[1] != "machine" && os.Args[1] != "song" && os.Args[1] != "components" && os.Args[1] != "setup" && os.Args[1] != "service" && os.Args[1] != "open" && os.Args[1] != "strip" && os.Args[1] != "--version" && os.Args[1] != "version") {
-		useDatabaseSettings(defaultDB, "projects", os.Stderr)
+		lazy := useDatabaseSettings(defaultDB, "projects", os.Stderr)
+		// What a person gave is looked at before anything is made from it, by commands as by the server.
+		agegate.Install(agecheck.New(ageRecords{lazy}, musicServices(defaultDB)))
 	}
 	// Optional: where the build provides a compressor, long prompts go through it when it is turned on; otherwise nothing changes.
 	compress.Install()
@@ -120,6 +124,9 @@ func main() {
 	}
 	if len(os.Args) > 1 && os.Args[1] == "media" {
 		os.Exit(runMedia(os.Args[2:], os.Stdout, os.Stderr))
+	}
+	if len(os.Args) > 1 && os.Args[1] == "folders" {
+		os.Exit(runFolders(os.Args[2:], os.Stdout, os.Stderr))
 	}
 	if len(os.Args) > 1 && os.Args[1] == "references" {
 		os.Exit(runReferences(os.Args[2:], os.Stdout, os.Stderr))

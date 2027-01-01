@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"veritmo/internal/platform/edition"
 	"veritmo/internal/platform/licence"
 	"veritmo/internal/platform/settings"
 	"veritmo/internal/project/installplan"
@@ -31,10 +32,11 @@ func planFor(plan *recipeimport.Plan, modelsDir string) installplan.Plan {
 			fi, err := os.Stat(filepath.Join(modelsDir, filepath.FromSlash(name)))
 			return err == nil && fi.Mode().IsRegular()
 		},
-		AllowedHosts:    settings.ImportHosts(),
-		LicenceAccepted: settings.LicenceAccepted,
-		LicenceTerms:    func(id string) (licence.Terms, bool) { return workspace.LicenceTermsOf(server.Catalog(), id) },
-		Tokens:          map[string]bool{"huggingface": server.DownloadKey("huggingface") != "", "civitai": server.DownloadKey("civitai") != ""},
+		AllowedHosts:     settings.ImportHosts(),
+		CivitaiDownloads: edition.CivitaiEnabled(),
+		LicenceAccepted:  settings.LicenceAccepted,
+		LicenceTerms:     func(id string) (licence.Terms, bool) { return workspace.LicenceTermsOf(server.Catalog(), id) },
+		Tokens:           map[string]bool{"huggingface": server.DownloadKey("huggingface") != "", "civitai": server.DownloadKey("civitai") != ""},
 	}
 	return installplan.Resolve(recipeimport.NeedsOf(plan), env)
 }

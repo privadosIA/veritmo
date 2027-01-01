@@ -99,7 +99,7 @@ func TestCheckControlDir_TheSpikesControlPasses(t *testing.T) {
 }
 
 func TestWindowArgs(t *testing.T) {
-	a := strings.Join(windowArgs("v.mp4", 1.5, 832, 480, "/f"), " ")
+	a := strings.Join(windowArgs("v.mp4", 1.5, 832, 480, MotionFrames, "/f"), " ")
 	for _, want := range []string{"-ss 1.5", "fps=16", "scale=832:480:force_original_aspect_ratio=decrease", "pad=832:480", "-frames:v 33", filepath.Join("/f", "%04d.png")} {
 		if !strings.Contains(a, want) {
 			t.Errorf("args lack %q: %s", want, a)
@@ -143,7 +143,7 @@ func TestPrepareControl_RealService_LooksLikeTheSpikesControl(t *testing.T) {
 		t.Fatalf("%v: %s", err, b)
 	}
 	work := t.TempDir()
-	sum, err := PrepareControl(context.Background(), v, src, 0, 832, 480, filepath.Join(work, "frames"), filepath.Join(work, "control"))
+	sum, err := PrepareControl(context.Background(), v, src, 0, 832, 480, MotionFrames, filepath.Join(work, "frames"), filepath.Join(work, "control"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -195,7 +195,7 @@ func TestPrepareControl_RealService_NobodyIsRefusedBeforeAnythingIsMade(t *testi
 		t.Fatalf("%v: %s", err, b)
 	}
 	work := t.TempDir()
-	_, err := PrepareControl(context.Background(), v, empty, 0, 832, 480, filepath.Join(work, "f"), filepath.Join(work, "c"))
+	_, err := PrepareControl(context.Background(), v, empty, 0, 832, 480, MotionFrames, filepath.Join(work, "f"), filepath.Join(work, "c"))
 	if !errors.Is(err, ErrNoPeople) {
 		t.Errorf("err = %v, want ErrNoPeople", err)
 	}
@@ -209,7 +209,7 @@ func TestPrepareControl_RealService_ATooShortVideoSaysHowMuchItNeeds(t *testing.
 		t.Fatalf("%v: %s", err, b)
 	}
 	work := t.TempDir()
-	_, err := PrepareControl(context.Background(), v, short, 0, 832, 480, filepath.Join(work, "f"), filepath.Join(work, "c"))
+	_, err := PrepareControl(context.Background(), v, short, 0, 832, 480, MotionFrames, filepath.Join(work, "f"), filepath.Join(work, "c"))
 	if err == nil || !strings.Contains(err.Error(), "needs 33") {
 		t.Errorf("err = %v", err)
 	}
@@ -221,7 +221,7 @@ func TestPrepareControl_RealService_TheWindowStartsWhereAskedAndHasTheShapeOfThe
 	src := personClip(t, 6)
 	work := t.TempDir()
 	// the window is portrait, the shape a portrait picture asks for
-	sum, err := PrepareControl(context.Background(), v, src, 1.5, 480, 832, filepath.Join(work, "f"), filepath.Join(work, "c"))
+	sum, err := PrepareControl(context.Background(), v, src, 1.5, 480, 832, MotionFrames, filepath.Join(work, "f"), filepath.Join(work, "c"))
 	if err != nil {
 		t.Fatal(err)
 	}

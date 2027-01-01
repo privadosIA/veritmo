@@ -10,7 +10,9 @@ import (
 	"os"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
+	"sync"
 
 	"veritmo/internal/video/motion"
 )
@@ -39,15 +41,61 @@ type Drawer struct {
 // ErrLibs is returned when a block needs libraries that are not installed.
 var ErrLibs = errors.New("the HyperFrames libraries are not installed (bash scripts/get-hyperframes-libs.sh)")
 
-// Open starts a session that draws the block at the size and length it declares. The caller closes it. The block is drawn as
-// stored; html, when not empty, replaces the stored main file (the preview of an edit).
-func (d Drawer) Open(ctx context.Context, name, html string) (*motion.Session, Block, error) {
+// missingLibs is the failure of a block drawn without libraries it asks for: it names them.
+type missingLibs []string
+
+func (m missingLibs) Error() string {
+	return "the block needs libraries that are not installed (bash scripts/get-hyperframes-libs.sh): " + strings.Join(m, ", ")
+}
+
+// Unwrap makes errors.Is(err, ErrLibs) say what this failure is.
+func (m missingLibs) Unwrap() error { return ErrLibs }
+
+// Open starts a session that draws the block at the size and length it declares. The caller closes it, and asks lacked after drawing: it is the failure
+// of a page that asked for a pinned library that is not installed (what was drawn without it is not the block). The block is drawn as stored; html,
+// when not empty, replaces the stored main file (the preview of an edit).
+func (d Drawer) Open(ctx context.Context, name, html string) (sess *motion.Session, blk Block, lacked func() error, err error) {
 	blk, pg, err := d.Page(name, html, 0, nil)
 	if err != nil {
-		return nil, blk, err
+		return nil, blk, nil, err
 	}
-	sess, err := motion.Open(ctx, d.Browser, pg, d.Limits)
-	return sess, blk, err
+	var mu sync.Mutex
+	var asked missingLibs
+	libs, resource := d.libsDir(), pg.Resource
+	pg.Resource = func(u string) ([]byte, string, bool) {
+		b, ct, ok := resource(u)
+		if !ok && pinnedAndMissing(libs, u) {
+			mu.Lock()
+			if !slices.Contains(asked, u) {
+				asked = append(asked, u)
+			}
+			mu.Unlock()
+		}
+		return b, ct, ok
+	}
+	lacked = func() error {
+		mu.Lock()
+		defer mu.Unlock()
+		if len(asked) == 0 {
+			return nil
+		}
+		return slices.Clone(asked)
+	}
+	sess, err = motion.Open(ctx, d.Browser, pg, d.Limits)
+	if err != nil {
+		if l := lacked(); l != nil {
+			err = l // a page that waits for a library that is not there does not load: the library is the reason
+		}
+		return nil, blk, nil, err
+	}
+	return sess, blk, lacked, nil
+}
+
+func (d Drawer) libsDir() string {
+	if d.LibsDir == "" {
+		return LibsDir
+	}
+	return d.LibsDir
 }
 
 // UsesUpstream says whether the page with this main file is drawn with the upstream runtime. Forced by Runtime; left empty, it is the
@@ -85,10 +133,7 @@ func (d Drawer) Page(name, html string, seconds float64, vars map[string]any) (B
 	if blk.Width <= 0 || blk.Height <= 0 {
 		return blk, motion.Page{}, fmt.Errorf("%s declares no size", name)
 	}
-	libs := d.LibsDir
-	if libs == "" {
-		libs = LibsDir
-	}
+	libs := d.libsDir()
 	dur := seconds
 	if dur <= 0 {
 		dur = blk.Duration

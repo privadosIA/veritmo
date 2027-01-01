@@ -17,16 +17,20 @@ import (
 	"strings"
 	"sync"
 	"time"
+
 	"veritmo/internal/assets3d"
 	"veritmo/internal/assets3d/generate"
 	"veritmo/internal/assistant/usage"
 	"veritmo/internal/music/hyperframes"
 	"veritmo/internal/music/musicmotion"
-	"veritmo/internal/platform/media"
+	"veritmo/internal/platform/agegate"
+	"veritmo/internal/platform/machine"
 	"veritmo/internal/project/config"
 	"veritmo/internal/server/api"
+	"veritmo/internal/video/agecheck"
 	"veritmo/internal/video/videoedit"
 
+	"veritmo/internal/platform/folders"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/platform/sched"
@@ -56,6 +60,8 @@ type Config struct {
 	// MediaDir, when set, is where whole projects are kept (spec media-directory): the project folder holds links
 	// into <MediaDir>/<id>. Empty keeps projects whole inside ProjectsDir.
 	MediaDir string
+	// Folders says where each folder comes from and whether they are locked (what `serve` resolved: spec folder-choice).
+	Folders folders.Resolved
 	// ModelsDir, when set, is where the model files live (spec models-directory): models/ in the repository is a link
 	// to it. Empty leaves models/ where it is.
 	ModelsDir string
@@ -100,6 +106,17 @@ type Config struct {
 	// Setup, when set, is the setup page and its API (setup.Server.Embedded), served at /setup/. It carries no guard of its own: the server's access token
 	// (setupAccess), Host check and guard of writes from other sites cover it. Nil: the server has no setup page.
 	Setup http.Handler
+	// LinkFolders makes the folders of the install that hold models and libraries, while empty, links into the models and media directories
+	// (see openFolders). Only `serve` sets it: a test must not link the folders of the person who runs it.
+	LinkFolders bool
+	// ExitWith asks the process to end with the status once it has stopped what it runs (a change of folder that needs a restart under a service asks for 75).
+	// Nil leaves the restart to the person.
+	ExitWith func(code int)
+	// InApp says the desktop app started this server (`veritmo serve --print-address-json` or `--parent-pid`): there is no terminal and no service, so what the
+	// person has to do to apply a change of folder is to close the app and open it again.
+	InApp bool
+	// Installed says whether anything is installed yet: while it says no, the root leads to /setup/. Nil: the root is the front end's from the start.
+	Installed func() bool
 	// WebDir, when set, is a directory of static files (a built front end) served at the HTTP root. Empty serves a
 	// plain-text note that this server has no front end.
 	WebDir string
@@ -120,6 +137,8 @@ type Server struct {
 	// usage keeps the calls to the language models and the compressions, where the build has a compressor (change add-usage-costs); releaseUsage stops the meter.
 	usage        *usage.Store
 	releaseUsage func()
+	// releaseGate takes back the gate of the age check this server installed.
+	releaseGate func()
 	// motionCat is the catalog of parts of the music motion engine: the ones that come with the program and the user's, which the database keeps.
 	motionCat musicmotion.Catalog
 	// content is the normalized cfg.ContentMode.
@@ -127,8 +146,10 @@ type Server struct {
 	mux     *http.ServeMux
 	// assistant serves the prompt assistant, the descriptions, the references and the providers; workspace the
 	// projects and the runs.
-	assistant  *assistant.Handler
-	workspace  *workspace.Handler
+	assistant *assistant.Handler
+	workspace *workspace.Handler
+	// folders is where the folders of the models and of the projects are seen and changed (spec folder-choice).
+	folders    *folders.Manager
 	models     *models.Handler
 	generation *generation.Handler
 	music      *music.Handler
@@ -160,12 +181,22 @@ type Server struct {
 	// look resolves binaries (environment report and run preflight share
 	// it); envRunner executes the report's read-only queries. Both are
 	// test seams.
-	look      func(string) (string, error)
-	envRunner runner.CommandRunner
+	look func(string) (string, error)
+	// ageJudge is a test seam: whether there is somebody to check the age (describe's judge by default), kept a minute in judgeAt/judgeGone.
+	ageJudge  func(context.Context) error
+	judgeMu   sync.Mutex
+	judgeAt   time.Time
+	judgeGone bool
+	// machineOf reads this machine (a test gives its own); machineAt/machineVal keep what it read for a minute: reading it runs commands.
+	machineOf  func(ctx context.Context) machine.Machine
+	machineMu  sync.Mutex
+	machineAt  time.Time
+	machineVal machine.Machine
+	envRunner  runner.CommandRunner
 	// videoedit is the code behind the video-edit tools and the services they ask; the generation API and the runs of
 	// video-edit projects use this one.
 	videoedit *videoedit.Catalog
-	// motionModelTimeout is how long the settings wait for the provider to say which models it has (zero: 4 s). A
+	// motionModelTimeout is how long the settings wait for the provider to say which models it has (zero: modelWait). A
 	// field so the tests do not wait for a host that is not there.
 	motionModelTimeout time.Duration
 	// blenderStatus, when set, answers for Blender in the environment report instead of asking it (a test does not
@@ -195,27 +226,9 @@ func New(cfg Config) (*Server, error) {
 			return nil, fmt.Errorf("cannot create history dir: %w", err)
 		}
 	}
-	if cfg.MediaDir != "" {
-		abs, err := media.Check(cfg.MediaDir)
-		if err != nil {
-			return nil, err
-		}
-		cfg.MediaDir = abs
-		for _, id := range media.Projects(cfg.ProjectsDir) {
-			if p := media.Pending(filepath.Join(cfg.ProjectsDir, id), abs, id); len(p) > 0 {
-				slog.Warn("a project still keeps files outside the media directory: run `veritmo media migrate`", "project", id, "files", strings.Join(p, ", "))
-			}
-		}
-	}
-	if cfg.ModelsDir != "" {
-		abs, err := filepath.Abs(cfg.ModelsDir)
-		if err != nil {
-			return nil, fmt.Errorf("models directory %s: %w", cfg.ModelsDir, err)
-		}
-		cfg.ModelsDir = abs
-		if st := media.CheckModels(".", abs); !st.Available || !st.Linked {
-			slog.Warn("models directory", "dir", abs, "reason", st.Reason)
-		}
+	fm := newFoldersManager(cfg)
+	if err := openFolders(&cfg, fm); err != nil {
+		return nil, err
 	}
 	// The one database of the process: the run history and every table of the data layer live in it. The program gives it opened and
 	// checked (veritmo serve refuses to start while migrations are pending: the schema is changed by `veritmo data migrate`,
@@ -246,7 +259,9 @@ func New(cfg Config) (*Server, error) {
 		releaseBlocks = useBlockStore(st)
 	}
 	usageStore := usage.New(st)
-	s := &Server{usage: usageStore, releaseUsage: usage.Install(usageStore), store: st, ownStore: ownStore, settingsSrc: settingsSrc, releaseBlocks: releaseBlocks, motionCat: musicmotion.NewCatalog(musicmotion.NewDBParts(st)), cors: newCORSPolicy(cfg.CORSOrigins), cfg: cfg, started: time.Now(), content: content, mux: http.NewServeMux(), auth: newAuthenticator(cfg.Token)}
+	// the age check of what a person uploads: its records are in this database, its detector in the vision service this server runs
+	releaseGate := agegate.InstallIfNone(agecheck.New(agegate.NewStore(st), cfg.Services))
+	s := &Server{releaseGate: releaseGate, usage: usageStore, releaseUsage: usage.Install(usageStore), store: st, ownStore: ownStore, settingsSrc: settingsSrc, releaseBlocks: releaseBlocks, motionCat: musicmotion.NewCatalog(musicmotion.NewDBParts(st)), cors: newCORSPolicy(cfg.CORSOrigins), cfg: cfg, started: time.Now(), content: content, mux: http.NewServeMux(), auth: newAuthenticator(cfg.Token), folders: fm}
 	s.look = exec.LookPath
 	s.startUninstall = func(job setup.UninstallJob) (string, error) {
 		bin, err := os.Executable()
@@ -265,6 +280,7 @@ func New(cfg Config) (*Server, error) {
 	}, workspaceHost{s})
 	if err != nil {
 		s.releaseUsage()
+		s.releaseGate()
 		settings.ReleaseSource(settingsSrc)
 		if releaseBlocks != nil {
 			releaseBlocks()
@@ -273,6 +289,10 @@ func New(cfg Config) (*Server, error) {
 			_ = st.Close()
 		}
 		return nil, err
+	}
+	// the separated parts indexed before they said their song's generator
+	if err := s.workspace.FixPartGenerators(); err != nil {
+		slog.Warn("the generators of the song parts could not be put right", "err", err)
 	}
 	s.models = models.New(modelsHost{s})
 	s.models.SweepPartials()
@@ -299,6 +319,7 @@ func New(cfg Config) (*Server, error) {
 	s.music.SetModelLibrary(s.models3d.Library())
 	s.workspace.SetSongTiming(s.music.SongTiming) // the plan of a videoclip cuts at the words a piece of the song heard
 	s.prompts = prompts.New(promptsHost{s})
+	s.bindFolders()
 	s.routes()
 	s.videoedit.SetVision(s.models.Vision())           // the tools that read a picture with a network ask this server's service
 	s.videoedit.SetLibrary(s.generation.Library())     // `motion-control` takes the control of a motion of the library from here
@@ -308,13 +329,14 @@ func New(cfg Config) (*Server, error) {
 
 func (s *Server) handle(pattern string, h http.HandlerFunc) {
 	s.patterns = append(s.patterns, pattern)
-	s.mux.HandleFunc(pattern, api.LimitBody(s.gate(pattern, tagUsage(pattern, h))))
+	s.mux.HandleFunc(pattern, api.LimitBody(s.gate(pattern, tagUsage(pattern, s.holdWrites(pattern, h)))))
 }
 
 // routes registers every endpoint. API routes all live under /api/; the root belongs to the front end in WebDir, if
 // the operator gave one.
 func (s *Server) routes() {
 	s.handle("GET /api/health", s.handleHealth)
+	s.registerFolderRoutes()
 
 	// desktop-app: what the app that starts this server asks of it
 	s.handle("GET /api/busy", s.handleBusy)
@@ -364,7 +386,7 @@ func (s *Server) routes() {
 	s.handle("PUT /api/settings", s.dropsAvailability(s.handleSettingsPut))
 	s.handle("POST /api/settings/ollama/test", s.handleOllamaTest)
 
-	// the settings of the compression service (the private build only)
+	// the routes a build adds of its own
 	s.registerExtraRoutes()
 
 	// model-providers
@@ -395,9 +417,9 @@ func (s *Server) routes() {
 
 	// Everything outside /api/ and /setup/ belongs to the front end: the directory the operator gave, else a plain explanation.
 	if s.cfg.WebDir != "" {
-		s.mux.Handle("/", s.connectLink(webDirHandler(s.cfg.WebDir)))
+		s.mux.Handle("/", s.untilInstalled(s.connectLink(webDirHandler(s.cfg.WebDir))))
 	} else {
-		s.mux.Handle("/", s.connectLink(noFrontEndHandler()))
+		s.mux.Handle("/", s.untilInstalled(s.connectLink(noFrontEndHandler())))
 	}
 }
 
@@ -412,6 +434,9 @@ func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
 func (s *Server) Handler() http.Handler {
 	// the body check is behind the token: whoever is not let in is told so, not what is wrong with the body
 	api := s.auth.middleware(bodyNeedsPreflight(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if s.refusedWithoutFolders(w, r) {
+			return
+		}
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			s.mux.ServeHTTP(&jsonErrorWriter{ResponseWriter: w, r: r}, r)
 			return
@@ -456,6 +481,18 @@ func (s *Server) Run(ctx context.Context) error {
 		return fmt.Errorf("cannot listen on %s: %w", s.cfg.Addr, err)
 	}
 
+	// after listening, so that a second server that cannot start stops nothing
+	if s.cfg.Services != nil {
+		stopped, left := s.cfg.Services.StopOpen(ctx)
+		for _, name := range stopped {
+			slog.Warn("stopped a service started by an earlier version: it may have been listening on the network; it starts again when used", "service", name)
+		}
+		for _, l := range left {
+			slog.Warn("a service started by an earlier version may still be listening on the network and was not stopped: stop that process, or restart the computer",
+				"service", l.Name, "pid", l.PID, "port", l.Port, "why", l.Why)
+		}
+	}
+
 	srv := newHTTPServer(s.ListenHandler())
 	if s.cfg.OnListening != nil {
 		s.cfg.OnListening(ln.Addr())
@@ -487,8 +524,12 @@ func (s *Server) Run(ctx context.Context) error {
 // It is safe to call more than once.
 func (s *Server) Close() {
 	s.closeOnce.Do(func() {
+		if s.music != nil {
+			s.music.Close() // a movement being made holds the card
+		}
 		s.workspace.Shutdown()
 		s.releaseUsage()
+		s.releaseGate()
 		settings.ReleaseSource(s.settingsSrc)
 		if s.releaseBlocks != nil {
 			s.releaseBlocks()

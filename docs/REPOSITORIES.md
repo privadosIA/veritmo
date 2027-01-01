@@ -24,6 +24,6 @@ are under it too, and Veritmo never builds or installs it without your explicit 
 
 ## Keeping the tables equal
 
-The table above is the source. In the private copies of the READMEs the links go to the private repositories instead of GitHub, and the row of the repository
+The table above is the source. In each README the row of the repository
 you are in says `(this repository)`; nothing else differs. When a repository is added, renamed or changes licence, edit this table, then run
 `bash scripts/check-family-table.sh` (it compares the table of each README with this one, links aside, and says which differ) and fix the READMEs it names.

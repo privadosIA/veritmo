@@ -1,0 +1,47 @@
+
+# card by turns: GeForce RTX 4070 (0000:02:00.0) belongs to machine 100 and Veritmo (container 300) will be able to use it too, never both at once
+  - the machine keeps the card in its settings: it starts as always
+  - a hook in the machine: when it is turned on, Veritmo STOPS (whatever it was generating is cut) and the card goes to it
+  - a hook in the container: when it starts it takes the card if the machine is off; if not, it starts with the others
+  - the hooks and the script (<T>/h/sbin/veritmo-turn) go on this Proxmox's own disk (<T>/h/vz/snippets), never on a network folder
+  - machine 100 starts with Proxmox; you start Veritmo
+  - /etc/modprobe.d is not touched: when Proxmox restarts, everything is as the machine leaves it
+  - to undo it all: bash <T>/veritmo-lxc.sh --stop-sharing-gpu --id 300
++ mkdir -p <T>/h/vz/snippets
++ pvesm set local --content iso,vztmpl,backup,snippets
++ write <T>/h/sbin/veritmo-turn   (the script that hands the card over)
++ write <T>/h/etc/veritmo-lxc/turn-300.conf
+  | VM=100
+  | CT=300
+  | GPU=0000:02:00.0
+  | LANG=en
+  | LINES=0
+  | BOOT=vm
+  | VM_ONBOOT=unset
+  | CT_ONBOOT=1
+  | SNIPPETS_ADDED=1
+  | PM_WAS=0
+  | PREPARED=0
+  | UVM_CONF=0
+  | VM_HOOK=veritmo-turn-vm-100.sh
+  | CT_HOOK=veritmo-turn-ct-300.sh
++ write <T>/h/vz/snippets/veritmo-turn-vm-100.sh
+  | #!/bin/bash
+  | # Written by veritmo-lxc.sh (--share-gpu-with-vm). Undo it all with: bash veritmo-lxc.sh --stop-sharing-gpu --id 300
+  | [ "$2" = pre-start ] && exec <T>/h/sbin/veritmo-turn <T>/h/etc/veritmo-lxc/turn-300.conf hook-vm
+  | exit 0
++ write <T>/h/vz/snippets/veritmo-turn-ct-300.sh
+  | #!/bin/bash
+  | # Written by veritmo-lxc.sh (--share-gpu-with-vm). Undo it all with: bash veritmo-lxc.sh --stop-sharing-gpu --id 300
+  | [ "$2" = pre-start ] && exec <T>/h/sbin/veritmo-turn <T>/h/etc/veritmo-lxc/turn-300.conf hook-ct
+  | exit 0
++ qm set 100 --hookscript local:snippets/veritmo-turn-vm-100.sh --onboot 1
++ pct set 300 --hookscript local:snippets/veritmo-turn-ct-300.sh --onboot 0
++ add to <T>/h/pvelxc/300.conf: lxc.mount.entry: <T>/h/dev/nvidia0 dev/nvidia0 none bind,optional,create=file
+
+Done. The card GeForce RTX 4070 now goes by turns between machine 100 and Veritmo (container 300).
+  Veritmo takes it when it starts, if the machine is off. If the container was already running, stop it and start it again with the machine off (pct stop 300 && pct start 300).
+  MIND: when machine 100 is turned on, Veritmo stops and whatever it was generating is cut.
+  MIND: with two cards about 20 GB of memory are needed for them to work at once; the container has 8192 MB. Raise it with: pct set 300 --memory 20480
+  Who has the card now:  <T>/h/sbin/veritmo-turn <T>/h/etc/veritmo-lxc/turn-300.conf status
+  Undo it all:  bash <T>/veritmo-lxc.sh --stop-sharing-gpu --id 300

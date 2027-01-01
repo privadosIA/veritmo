@@ -22,6 +22,7 @@ import (
 	"veritmo/internal/music/audiomeasure"
 	"veritmo/internal/music/separate"
 	"veritmo/internal/music/transcribe"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/platform/sched"
 	"veritmo/internal/project/config"
 	"veritmo/internal/server/api"
@@ -144,7 +145,7 @@ func (h *Handler) separateVoice(ctx context.Context, bin, model, in, dir string)
 	defer cancel()
 	wav := filepath.Join(dir, "song44k.wav")
 	if _, err := h.host.Runner().Run(ctx, "ffmpeg", []string{"-y", "-v", "error", "-i", in, "-vn", "-ac", "2", "-ar", "44100", wav}); err != nil {
-		return "", fmt.Errorf("cannot read this audio: %s", api.LastLines(err.Error(), 3))
+		return "", reason.Unreadable(filepath.Base(in), fmt.Errorf("cannot read this audio: %s", api.LastLines(err.Error(), 3)))
 	}
 	vocals, err := (separate.Tool{Runner: h.host.Runner(), Binary: bin, Model: model}).Run(ctx, wav, filepath.Join(dir, "stems"))
 	_ = os.Remove(wav) // as big as the song and not needed any more
@@ -153,7 +154,7 @@ func (h *Handler) separateVoice(ctx context.Context, bin, model, in, dir string)
 	}
 	out := filepath.Join(dir, "vocals16k.wav")
 	if _, err := h.host.Runner().Run(ctx, "ffmpeg", []string{"-y", "-v", "error", "-i", vocals, "-ac", "1", "-ar", "16000", out}); err != nil {
-		return "", fmt.Errorf("cannot read the separated voice: %s", api.LastLines(err.Error(), 3))
+		return "", reason.Unreadable(filepath.Base(in), fmt.Errorf("cannot read the separated voice: %s", api.LastLines(err.Error(), 3)))
 	}
 	_ = os.RemoveAll(filepath.Dir(vocals))
 	return out, nil
@@ -253,7 +254,7 @@ func (h *Handler) handleTranscribe(w http.ResponseWriter, r *http.Request) {
 			api.WriteError(w, http.StatusGatewayTimeout, api.CodeInternal, "reading the lyrics took more than 10 minutes and was stopped")
 			return
 		}
-		api.WriteError(w, http.StatusBadGateway, api.CodeInternal, err.Error())
+		api.WriteCoded(w, http.StatusBadGateway, api.CodeInternal, err)
 		return
 	}
 	api.WriteJSON(w, http.StatusOK, res)

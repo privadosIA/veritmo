@@ -7,6 +7,8 @@
 #   ./serve.sh --stop           # stops the server started by this script
 #   ./serve.sh --show-token     # also prints the token (otherwise only the file that holds it is named)
 #
+# The server never changes the database: with a migration missing it does not start, and the command that applies it is printed.
+#
 # The token is created once and reused on every start, so the one you pasted
 # in the dashboard keeps working. It is stored outside the repo, in
 # ~/.config/veritmo/token (mode 600). Delete that file to rotate it.
@@ -17,7 +19,7 @@
 # disk: MEDIA_DIR, or the path written in ~/.config/veritmo/media-dir when the variable is not set (empty:
 # they stay whole inside PROJECTS_DIR; MEDIA_DIR=off ignores the file). The project folder only holds links into it. Projects made
 # before it are moved with: bin/veritmo-api media migrate --dry-run (then without it, with the server stopped).
-# A built front end (for example dashboards-lab: WEB_DIR=$HOME/Proyectos/dashboards-lab/dist/dashboard-full/browser) is served at the
+# A built front end (for example dashboards-labs: WEB_DIR=$HOME/Proyectos/dashboards-labs/dist/dashboard-full/browser) is served at the
 # root of the same port, so a Tailscale or a tunnel address that points at the server shows it with no CORS: WEB_DIR, or the path
 # written in ~/.config/veritmo/web-dir when the variable is not set (WEB_DIR=off ignores the file). Without it the root is a
 # plain note and the server is only the API.
@@ -122,10 +124,7 @@ fi
 VERITMO_TOKEN="$(cat "$TOKEN_FILE")"
 export VERITMO_TOKEN
 
-# The private edition is built with the tag `private`; the public tree does not
-# contain its files, so the tag is added only when they are there.
 EDITION_TAG=""
-[ -f internal/platform/edition/edition_private.go ] && EDITION_TAG="private"
 
 # The server is rebuilt on every start, so what you changed in the code (or pulled) is what runs: `go build` is
 # incremental and takes a second or two when nothing changed. NO_BUILD=1 starts the binary as it is; without the Go
@@ -137,6 +136,25 @@ BIN=bin/veritmo-api
 if [ "$CAN_BUILD" = "1" ] || [ ! -x "$BIN" ]; then
   echo "Building $BIN..."
   go build ${EDITION_TAG:+-tags "$EDITION_TAG"} -ldflags "-X veritmo/internal/platform/edition.Version=$(bash scripts/version.sh)" -o "$BIN" ./cmd/veritmo
+fi
+
+# The server never changes the database, and does not start with a migration missing: say it here, with the command, instead of under the banner of a
+# server that did not start. A database that cannot be asked is left for the server to report.
+MISSING="$("$BIN" data status --projects-dir "$PROJECTS_DIR" 2>/dev/null | grep '^migrations pending (' || true)"
+if [ -n "$MISSING" ]; then
+  MIGRATE="$BIN data migrate"
+  [ "$PROJECTS_DIR" = "projects" ] || MIGRATE="$MIGRATE --projects-dir $(printf '%q' "$PROJECTS_DIR")"
+  {
+    echo
+    echo "The server was not started: a migration of the database is missing, and it is never applied on its own."
+    echo "  $MISSING"
+    echo "Apply it with:"
+    echo
+    echo "  cd $(printf '%q' "$ROOT") && $MIGRATE"
+    echo
+    echo "and start the server again."
+  } >&2
+  exit 1
 fi
 
 if [ "$SHOW_TOKEN" = "1" ]; then TOKEN_SHOWN="$VERITMO_TOKEN"; else TOKEN_SHOWN="(hidden: read it with: cat $TOKEN_FILE, or start with --show-token)"; fi

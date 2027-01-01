@@ -8,7 +8,7 @@
 
 Re-sincroniza la boca de un clip con una voz usando MuseTalk 1.5 (el port en C# de `dotnet/musetalk`, sin Python en ejecución). En un videoclip se puede pedir para los planos en los que el cantante sale en cámara mientras se canta una línea. Está **apagado por defecto**, en todo proyecto, escena y petición.
 
-Existe porque es el único modelo de lip sync que cabe en las tarjetas de este proyecto (LongCat y Wan S2V no corren en ellas, ver [LIPSYNC_STUDY.md](LIPSYNC_STUDY.md)). Lo que hace: encuentra la cara, redibuja un recorte de 256x256 de la zona de la boca con la voz y lo pega. Espera un parche borroso en vídeo estilizado, poco movimiento en letras rápidas y ningún cambio donde no se encuentra cara.
+Existe porque es el único modelo de lip sync que cabe en las tarjetas de este proyecto (LongCat y Wan S2V no corren en ellas). Lo que hace: encuentra la cara, redibuja un recorte de 256x256 de la zona de la boca con la voz y lo pega. Espera un parche borroso en vídeo estilizado, poco movimiento en letras rápidas y ningún cambio donde no se encuentra cara.
 
 ## Instalar
 

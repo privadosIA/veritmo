@@ -10,11 +10,11 @@ import (
 	"veritmo/internal/platform/edition"
 )
 
-// What the editions change: the public one has no "more detail" descriptor and
+// noDenyList says whether this build lets every model through. This one keeps a deny list: it has no "more detail" descriptor and
 // a refusal names only the model that declined.
 const (
-	privateEdition = false
-	detailModel    = ""
+	noDenyList  = false
+	detailModel = ""
 )
 
 func TestDeniedModelIsRefusedBeforeAnyCall(t *testing.T) {
@@ -42,3 +42,6 @@ func TestDeniedModelsAreNotListedNorPicked(t *testing.T) {
 		t.Fatalf("with only a denied model it must fail as if none were installed, got %v", err)
 	}
 }
+
+// editionRule is what the edition adds to the instructions of a description.
+const editionRule = ""

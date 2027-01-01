@@ -116,11 +116,12 @@ func partsMigration() *store.Migration {
 // RegisterStore tells a registry what the music motion engine owns in the database. The server calls it when it builds the registry of its
 // database (server.DataRegistry).
 func RegisterStore(r *store.Registry, dirs Folders) {
-	r.AddModels(&partRow{}, &draftRow{}, &ratioRow{}, &libraryItemRow{}, &libraryFileRow{})
+	r.AddModels(&partRow{}, &draftRow{}, &ratioRow{}, &filmRatioRow{}, &libraryItemRow{}, &libraryFileRow{})
 	r.AddMigration(partsMigration())
 	r.AddMigration(draftsMigration())
 	r.AddMigration(draftsKindMigration())
 	r.AddMigration(historyMigration())
+	r.AddMigration(filmHistoryMigration())
 	r.AddMigration(libraryMigration())
 	r.AddImporter(partsImporter{dir: dirs.Parts})
 	r.AddImporter(draftsImporter{dir: dirs.Drafts})

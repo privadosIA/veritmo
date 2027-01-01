@@ -7,19 +7,11 @@ Reads a picture or clip the user uploaded with a local vision model (Ollama) and
 
 ### Requirement: An uploaded image or video is described as a prompt
 
-The describe step SHALL accept one image (PNG, JPEG or WebP) or one video, send it to the chosen local vision model through Ollama, and return one English prompt of about 70 to 120 words covering the subjects (apparent age range, body, hair, clothing or its absence), pose, expression, setting, light, camera framing and style. In the private edition the text SHALL be described literally and the instructions given to the model SHALL NOT ask it to omit, soften or censor visible content; in the public edition the instructions SHALL describe only the format and SHALL NOT say to describe literally or to omit nothing (see `editions`). The returned text SHALL be cleaned like the text assistant's (no reasoning blocks, no wrapping quotes, single paragraph). An empty result SHALL be an error, never an empty prompt.
+The describe step SHALL accept one image (PNG, JPEG or WebP) or one video, send it to the chosen local vision model through Ollama, and return one English prompt of about 70 to 120 words covering the subjects (apparent age range, body, hair, clothing or its absence), pose, expression, setting, light, camera framing and style. The instructions SHALL describe the format of the answer. The returned text SHALL be cleaned like the text assistant's (no reasoning blocks, no wrapping quotes, single paragraph). An empty result SHALL be an error, never an empty prompt.
 
 #### Scenario: image to prompt
 - **WHEN** the user uploads a PNG of two people on a bench and runs describe
 - **THEN** the response contains one English prompt naming the subjects, clothing, setting, light and framing
-
-#### Scenario: nothing is softened
-- **WHEN** the image shows adults in lingerie (private edition)
-- **THEN** the request's instructions do not tell the model to leave out or soften clothing or body
-
-#### Scenario: the public edition does not ask for literalness
-- **WHEN** the build is public
-- **THEN** the request's instructions carry no sentence about describing literally or about not censoring
 
 #### Scenario: empty answer
 - **WHEN** the cleaned answer is empty
@@ -63,16 +55,12 @@ The default descriptor SHALL be `gemma4:26b`. The options SHALL list the vision-
 
 ### Requirement: A refusal is reported and never replaced by an invented prompt
 
-When the model's answer is a refusal (as `IsRefusal` decides) or does not describe the image, describe SHALL return a `describe_refused` error that names the model. In the private edition the error also lists the other installed vision models, so the user can retry with one of them; in the public edition it lists nothing and suggests nothing (see `editions`). It SHALL NOT fall back to a generic or made-up prompt, and the application SHALL NOT add any content filter of its own.
+When the model's answer is a refusal (as `IsRefusal` decides) or does not describe the image, describe SHALL return a `describe_refused` error that names the model. The error lists no other model and suggests nothing. It SHALL NOT fall back to a generic or made-up prompt, and the application SHALL NOT add any content filter of its own.
 
 #### Scenario: model refuses
 - **WHEN** the model answers "I'm sorry, I can't help with that"
-- **THEN** describe returns `describe_refused` with the model's name and the alternatives
+- **THEN** describe returns `describe_refused` with the model's name
 - **AND** the scene prompt is left unchanged
-
-#### Scenario: model refuses in the public edition
-- **WHEN** the same answer arrives in a public build
-- **THEN** describe returns `describe_refused` with the model's name and no alternatives
 
 #### Scenario: retry with another model
 - **WHEN** the user retries after a refusal with another installed vision model
@@ -242,14 +230,3 @@ Describing a picture SHALL use the provider routed to `describe_image` and descr
 - **WHEN** the built-in Ollama describes with `gemma4:26b`
 - **THEN** `described_by` is `gemma4:26b`
 
-### Requirement: Refusal alternatives include other providers
-
-When describing is refused (`describe_refused`) in the private edition the alternatives SHALL list the other vision models of the provider that refused and every other provider that has a vision model, each as a choice the user can retry with by naming the provider. The retry SHALL be a new call made only when the user asks. The public edition has no alternatives.
-
-#### Scenario: a cloud refusal offers local
-- **WHEN** a cloud provider refuses a picture, a local Ollama has a vision model and the build is private
-- **THEN** the alternatives include the local Ollama and its vision model
-
-#### Scenario: a cloud refusal in the public edition
-- **WHEN** the same happens in a public build
-- **THEN** the answer carries no alternatives

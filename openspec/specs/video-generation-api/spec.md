@@ -1,18 +1,18 @@
 # video-generation-api Specification
 
 ## Purpose
-TBD - created by archiving change add-generation-api. Update Purpose after archive.
+Making a video with one API call from a prompt, pictures, references or a 3D scene. It covers listing the options and their inputs, requesting, following, listing and removing generations, reusing their inputs, and keeping them apart from the user's projects.
 
 ## Requirements
 
 ### Requirement: The server lists the ways a video can be made
 
-`GET /api/generation/options` SHALL list the options a video can be made with, in a stable order, each described well enough for a client to draw its form without knowing the engines. The first available option SHALL be marked as the default.
+`GET /api/generation/options` SHALL list the options a video can be made with, in a stable order, each described well enough for a client to draw its form without knowing the engines. The first available option other than `blender` SHALL be marked as the default.
 
 #### Scenario: listing the options
 
 - **WHEN** the options are asked for
-- **THEN** each option has a stable identifier, a name, a short description, the engine it uses, `available`, the length in seconds of the clip its engine makes by itself (`clip_seconds`), the range of durations it accepts, whether it can write audio and an estimate of the seconds a generation takes, and all identifiers are different
+- **THEN** each option has a stable identifier, a name, a short description, the engine it uses, `available`, the range of durations it accepts and whether it can write audio, an available option also has the length in seconds of the clip its engine makes by itself (`clip_seconds`) and, except `blender`, an estimate of the seconds a generation takes, and all identifiers are different
 
 #### Scenario: an option that cannot run
 
@@ -21,7 +21,7 @@ TBD - created by archiving change add-generation-api. Update Purpose after archi
 
 #### Scenario: the default
 
-- **WHEN** at least one option is available
+- **WHEN** at least one option other than `blender` is available
 - **THEN** exactly one option is marked as the default, the first available one
 
 ### Requirement: A video is requested in one call
@@ -40,7 +40,7 @@ TBD - created by archiving change add-generation-api. Update Purpose after archi
 
 #### Scenario: no prompt and no picture
 
-- **WHEN** the request has neither a prompt nor a picture
+- **WHEN** the request has neither a prompt nor a picture nor any other input, and its option is not `blender`
 - **THEN** it is refused saying a prompt or a picture is needed, and no generation exists
 
 #### Scenario: outside what the option accepts
@@ -70,7 +70,7 @@ TBD - created by archiving change add-generation-api. Update Purpose after archi
 
 ### Requirement: The duration is the length of the scene and the motion loops
 
-The duration of a request SHALL be the length of the scene (`silence_seconds`), not the length of the engine's clip. The clip an engine makes is short and fixed by its settings; the server SHALL stretch it as the clip phase already does (slowed by at most 2x, then looped, or cut), and SHALL NOT chain clips. The answer to the request and the options SHALL say the length of the clip (`clip_seconds`) so a client can tell that a longer video repeats the same motion.
+The duration of a request SHALL be the length of the scene (`silence_seconds`). When it fits in one pass of the option on this machine, the clip SHALL be that long. When it does not, the clip SHALL be as long as the option makes by its settings and the server SHALL stretch it as the clip phase already does (slowed by at most 2x, then looped, or cut), and SHALL NOT chain clips. The answer to the request SHALL say the length of the clip (`clip_seconds`), and the options the longest pass, so a client can tell that a longer video repeats the same motion.
 
 #### Scenario: a duration longer than the clip
 
@@ -79,8 +79,13 @@ The duration of a request SHALL be the length of the scene (`silence_seconds`), 
 
 #### Scenario: the cost does not follow the duration
 
-- **WHEN** the same option is estimated for 5 and for 20 seconds
+- **WHEN** the same option is estimated for 15 and for 20 seconds, both longer than one pass
 - **THEN** the time to generate the clip is the same and only the stretching changes
+
+#### Scenario: the cost of a longer pass
+
+- **WHEN** it is estimated for 2 and for 5 seconds, both within one pass
+- **THEN** the estimate of the longer one is higher, because more frames are made
 
 ### Requirement: A generation can be followed and listed
 
@@ -132,7 +137,7 @@ The duration of a request SHALL be the length of the scene (`silence_seconds`), 
 
 ### Requirement: Generations are not listed as projects
 
-A generation SHALL exist as a project the server creates and looks after, and SHALL NOT appear in `GET /api/projects`, the project statistics or the storage report as a user's project. Its disk use SHALL be reported with the generations.
+A generation SHALL exist as a project the server creates and looks after, and SHALL NOT appear in `GET /api/projects`, the project statistics or the storage report as a user's project. A client MAY ask for it: `GET /api/projects` lists it with `managed=include`, `managed=all` or `kind=generation`, and `GET /api/storage` with `managed=include` or `managed=all`, marked with its kind. Its disk use SHALL be reported with the generations.
 
 #### Scenario: the project list
 
@@ -150,12 +155,12 @@ The generation endpoints SHALL ask for the same token as the rest of `/api`, SHA
 
 ### Requirement: The options say which inputs each one accepts
 
-Each option of `GET /api/generation/options` SHALL carry an optional `inputs` object that says what the option takes besides the prompt, with its limits: `start_image` (boolean), `end_image` (boolean), `reference_images` (`{min, max}`), `reference_videos` (`{max, max_seconds}`) and `reference_audios` (`{max, max_seconds}`). An input that is missing, `false` or `0` is not accepted by the option. The limits SHALL be those measured for the memory of the card the server would use, and the options that take none of the new inputs SHALL describe only `start_image: true` and otherwise behave as before.
+Each option of `GET /api/generation/options` SHALL carry an optional `inputs` object that says what the option takes besides the prompt, with its limits: `start_image` (boolean), `end_image` (boolean), `reference_images` (`{min, max}`), `reference_videos` (`{max, max_seconds}`) and `reference_audios` (`{max, max_seconds}`). An input that is missing, `false` or `0` is not accepted by the option. The limits SHALL be those measured for the memory of the card the server would use, and the options that take none of the new inputs SHALL describe `start_image: true`, `end_image: false` and no references, and otherwise behave as before (`blender` is described below).
 
 #### Scenario: an option with a last picture
 
 - **WHEN** the options are asked for on a machine that has the first/last-frame bundle of MiniMax H3 and LTX 2.3
-- **THEN** `h3-full`, `h3-draft` and `ltx` say `start_image: true` and `end_image: true`, and the Wan and AnimateDiff options say `start_image: true` and nothing else
+- **THEN** `h3-full`, `h3-draft` and `ltx` say `start_image: true` and `end_image: true`, and the Wan and AnimateDiff options say `start_image: true`, `end_image: false` and nothing else
 
 #### Scenario: an option with references
 
@@ -317,3 +322,19 @@ A generation made with the option `blender` SHALL report its description in `inp
 #### Scenario: Repeating with a changed scene
 - **WHEN** the same request also carries `blender.description`
 - **THEN** the description sent is the one stored and reported, and the first generation is untouched
+
+### Requirement: A generation plays forward when the model can make all of it
+
+When the option can make the duration asked for in one pass on this machine, the generation SHALL ask for all of it and play it once, forward. When it cannot, the request SHALL be able to choose between going back and forth and holding the last frame, and the answer SHALL say which one is used, with a warning when half of the video will be seen in reverse.
+
+#### Scenario: Someone walking for four seconds
+- **WHEN** 4 s are asked for with an option that makes 5 s in one pass
+- **THEN** the clip is made of 4 s and no part of it is played in reverse
+
+#### Scenario: Longer than one pass
+- **WHEN** 10 s are asked for without `playback`
+- **THEN** the video goes back and forth as before, and the answer says so in `playback` and in a warning
+
+#### Scenario: Knowing it before
+- **WHEN** a client reads the options
+- **THEN** each one says the longest pass it can make on this machine

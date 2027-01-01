@@ -79,5 +79,5 @@ func (a *Assistant) memAvailable() (int64, error) {
 	if a.MemAvailable != nil {
 		return a.MemAvailable()
 	}
-	return sched.MemAvailable()
+	return HostMemAvailable()
 }

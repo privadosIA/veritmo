@@ -1,7 +1,7 @@
 # hyperframes-catalog Specification
 
 ## Purpose
-TBD - created by archiving change add-hyperframes-catalog. Update Purpose after archive.
+Keeps a catalog of HyperFrames blocks inside Veritmo, with their files, licences and check results. It covers importing, listing, checking, previewing, editing, rendering and deleting blocks, installing their libraries, and using blocks as layers of a video.
 
 ## Requirements
 
@@ -31,11 +31,15 @@ The libraries a block loads from outside SHALL be downloaded once, pinned by ver
 
 ### Requirement: Minimum checks and an import report
 
-A block SHALL pass these checks to be usable: it draws with no network request, two passes at the same moments give the same frames, no script error. It SHALL also warn, without refusing the block, when nothing changes over its length (a lower third or a backdrop may be still by design). The import SHALL write a report with one line per block (ok, or the checks that failed and why) and SHALL NOT stop at the first failure.
+A block SHALL pass these checks to be usable: every file its registry lists is there, it draws with no network request, two passes at the same moments give the same frames (at most 0.2% of the pixels differing by more than 12 levels; a third pass settles a moment where the two differ), no script error. A block that has not been checked yet is not usable either: it SHALL NOT be a layer of a video nor be rendered to a clip until it passes, while its thumbnail and its preview SHALL still be drawn. It SHALL also warn, without refusing the block, when nothing changes over its length (a lower third or a backdrop may be still by design). The import SHALL write a report with one line per block (ok, or the checks that failed and why) and SHALL NOT stop at the first failure.
 
 #### Scenario: Report of the whole registry
 - **WHEN** the 210 blocks are imported
 - **THEN** the report has 210 lines and states how many passed and the reason of each that did not
+
+#### Scenario: A block nobody checked
+- **WHEN** a block imported without checks is named by a script or asked as a clip
+- **THEN** it is refused saying that it has to be checked first and how
 
 #### Scenario: Two passes differ
 - **WHEN** a block gives different frames on two passes at the same moment
@@ -51,7 +55,7 @@ Each block SHALL have a thumbnail returned by a route. The server SHALL draw a f
 
 ### Requirement: Blocks can be listed, edited and previewed
 
-The catalog route SHALL list the blocks with name, title, tags, dimensions, duration, licence, state of the checks and thumbnail, and SHALL filter by tag and text. A block SHALL be editable (its HTML and its variables) with a preview drawn from the edited text before saving; saving SHALL run the minimum checks again and SHALL refuse a block that fails them, naming the check.
+The catalog route SHALL list the blocks with name, title, tags, dimensions, duration, licence, state of the checks and thumbnail, and SHALL filter by tag and text. A block SHALL be editable (its HTML) with a preview drawn from the edited text before saving; saving SHALL run the minimum checks again and SHALL refuse a block that fails them, naming the check; files the registry lists and does not ship are not the edit's doing and SHALL NOT refuse the save.
 
 #### Scenario: Preview before saving
 - **WHEN** an edit is previewed
@@ -103,14 +107,14 @@ The server SHALL give, with each block, its licence (as the registry names it), 
 
 ### Requirement: A block can be a layer over a verse
 
-A script of a music piece SHALL accept a block as an item of a layer, over a range of the song, with its variables. The block SHALL be drawn inside the page of every piece its range touches, over what is under it and under the layers above it, and its timeline SHALL be sought to the time since the item's own start. A block that is not usable (a check failed, libraries missing) SHALL be refused when the script is saved, naming it.
+A script of a music piece SHALL accept a block as an item of a layer, over a range of the song, with its variables. The block SHALL be drawn inside the page of every piece its range touches, over what is under it and under the layers above it, and its timeline SHALL be sought to the time since the item's own start. A block that is not usable (not checked, a check failed, libraries missing) SHALL be refused when the script is saved, naming it.
 
 #### Scenario: Block over a verse
 - **WHEN** a script has a layer item that names a block from 12 s to 18 s
 - **THEN** the frames between 12 s and 18 s show the block over the verse, and the frames outside do not
 
 #### Scenario: Block that cannot be drawn
-- **WHEN** a script names a block that is not in the catalog or has failed its checks
+- **WHEN** a script names a block that is not in the catalog, has not been checked or has failed its checks
 - **THEN** saving the script is refused naming the block and the reason
 
 ### Requirement: The record of a block is kept in the database

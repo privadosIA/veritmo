@@ -55,6 +55,24 @@ notice() { need_file "$2" "the licence of ${ID}"; cp "$2" "$STAGE/LICENSES/$1"; 
 # the first match of a glob, or fail
 first() { local f; for f in "$@"; do [[ -e "$f" ]] && { echo "$f"; return 0; }; done; return 1; }
 
+# the texts of the code that comes in a source tree without its licence file, kept here
+UP="$HERE/scripts/lib/licences/upstream"
+# ggml compiles llamafile's matrix kernels (MIT, its text in the file's header) into every engine that carries it
+ggml_extras() { notice llamafile-sgemm.txt "$UP/llamafile-sgemm.txt"; }
+
+# all_in SOURCE SKIP...: fails when the source of an engine vendors code with a licence that did not go in and is not declared as not compiled, so a
+# newer version that brings another library cannot be published without its text. SKIP are patterns of paths in SOURCE.
+all_in() {
+    local root="$1" f s n; shift
+    while IFS= read -r f; do
+        f="${f#./}"
+        for s in "$@"; do [[ "$f" == $s ]] && continue 2; done
+        for n in "$STAGE"/LICENSES/*; do cmp -s "$root/$f" "$n" && continue 2; done
+        fail "$f carries a licence that does not go into ${ID}: add it with notice, or declare it as not compiled"
+    done < <(cd "$root" && find . -type f \( -iname 'licen[cs]e*' -o -iname 'copying*' -o -iname 'notice*' \) \
+                 \( -path '*/thirdparty/*' -o -path '*/vendor/*' -o -path '*/external/*' -o -path '*/ggml/*' \) ! -path '*/.git/*' | sort)
+}
+
 # --- what goes in, per component ---------------------------------------------------------------------------------------------------
 # the source of the .NET services: dotnet/ of this repository, or the checkouts of their own repositories (VERITMO_SERVICES_SRC, as for
 # scripts/get-services.sh); the public repository has no dotnet/
@@ -66,14 +84,28 @@ case "$ID" in
         notice stable-diffusion.cpp.txt "$SRC/stable-diffusion.cpp/LICENSE"
         notice ggml.txt "$SRC/stable-diffusion.cpp/ggml/LICENSE"
         notice libwebp.txt "$SRC/stable-diffusion.cpp/thirdparty/libwebp/COPYING"
-        notice libwebm.txt "$SRC/stable-diffusion.cpp/thirdparty/libwebm/LICENSE.TXT" ;;
+        notice libwebm.txt "$SRC/stable-diffusion.cpp/thirdparty/libwebm/LICENSE.TXT"
+        # and the rest of what it vendors in thirdparty/
+        notice oniguruma.txt "$SRC/stable-diffusion.cpp/thirdparty/oniguruma/COPYING"
+        notice utf8proc.txt "$SRC/stable-diffusion.cpp/thirdparty/utf8proc/LICENSE.md"
+        notice darts-clone.txt "$SRC/stable-diffusion.cpp/thirdparty/LICENSE.darts_clone.txt"
+        notice nlohmann-json.txt "$UP/nlohmann-json.txt"
+        notice zip.txt "$UP/zip.txt"
+        # the attention kernels that ggml compiles into the CUDA builds
+        notice sageattention.txt "$SRC/stable-diffusion.cpp/ggml/src/ggml-cuda/sageattention/LICENSE"
+        ggml_extras
+        all_in "$SRC/stable-diffusion.cpp" ;;
     acestep)
         [[ -d "$BIN/acestep" ]] || fail "$BIN/acestep is not there (run scripts/build-acestep.sh)"
         mkdir -p "$STAGE/acestep"; cp -RP "$BIN/acestep/." "$STAGE/acestep/"
         for p in ace-lm ace-synth ace-server; do [[ -e "$BIN/$p" ]] && cp -P "$BIN/$p" "$STAGE/$p"; done
         LIBDIR="$STAGE/acestep"
         notice acestep.cpp.txt "$SRC/acestep.cpp/LICENSE"
-        notice ggml.txt "$SRC/acestep.cpp/ggml/LICENSE" ;;
+        notice ggml.txt "$SRC/acestep.cpp/ggml/LICENSE"
+        notice cpp-httplib.txt "$SRC/acestep.cpp/vendor/cpp-httplib/LICENSE"
+        notice yyjson.txt "$UP/yyjson.txt"
+        ggml_extras
+        all_in "$SRC/acestep.cpp" ;;
     audiocpp)
         [[ -d "$BIN/audiocpp" ]] || fail "$BIN/audiocpp is not there (run scripts/build-audiocpp.sh)"
         mkdir -p "$STAGE/audiocpp"; cp -RP "$BIN/audiocpp/." "$STAGE/audiocpp/"
@@ -89,23 +121,72 @@ case "$ID" in
         notice sentencepiece.txt "$SRC/audio.cpp/external/sentencepiece/LICENSE"
         notice utf8proc.txt "$SRC/audio.cpp/external/utf8proc/LICENSE.md"
         notice audio.cpp-server-frontends.txt "$SRC/audio.cpp/external/audio.cpp-server-frontends/LICENSE"
-        notice audio.cpp-model-licenses.md "$SRC/audio.cpp/docs/model_licenses.md" ;;
+        notice audio.cpp-model-licenses.md "$SRC/audio.cpp/docs/model_licenses.md"
+        # what sentencepiece vendors in turn, and the tokenizer taken from llama.cpp
+        for l in absl darts_clone esaxx protobuf-lite; do
+            notice "sentencepiece-$l.txt" "$SRC/audio.cpp/external/sentencepiece/third_party/$l/LICENSE"
+        done
+        notice llama.cpp.txt "$UP/llama.cpp.txt"
+        ggml_extras
+        # miniaudio (public domain) comes with the frontends and is not in the two programs
+        all_in "$SRC/audio.cpp" 'external/audio.cpp-server-frontends/external/miniaudio/*' ;;
     whisper-cli)
         need_file "$BIN/whisper-cli${EXE}" "run scripts/get-whisper.sh --build"; cp "$BIN/whisper-cli${EXE}" "$STAGE/whisper-cli${EXE}"
-        notice whisper.cpp.txt "$SRC/whisper.cpp/LICENSE" ;;
+        notice whisper.cpp.txt "$SRC/whisper.cpp/LICENSE"
+        ggml_extras
+        all_in "$SRC/whisper.cpp" ;;
     demucs)
         need_file "$BIN/demucs${EXE}" "run scripts/get-demucs.sh --build"; cp "$BIN/demucs${EXE}" "$STAGE/demucs${EXE}"
         notice demucs.cpp.txt "$SRC/demucs.cpp/LICENSE"
         notice eigen.txt "$SRC/demucs.cpp/vendor/eigen/COPYING.MPL2"
+        notice eigen-BSD.txt "$SRC/demucs.cpp/vendor/eigen/COPYING.BSD"
+        notice eigen-Apache.txt "$SRC/demucs.cpp/vendor/eigen/COPYING.APACHE"
         notice libnyquist.txt "$SRC/demucs.cpp/vendor/libnyquist/LICENSE"
-        [[ "$SYSTEM" == macos ]] && notice libomp.txt "$HERE/scripts/lib/licences/LLVM-OpenMP-LICENSE.txt" ;;
+        # the codecs libnyquist compiles in, all of them BSD: their notice has to travel with the program
+        for l in libFLAC libogg libvorbis opus opusfile wavpack musepack; do notice "$l.txt" "$UP/$l.txt"; done
+        [[ "$SYSTEM" == macos ]] && notice libomp.txt "$HERE/scripts/lib/licences/LLVM-OpenMP-LICENSE.txt"
+        # not compiled: the Python original, the tests, the benchmarks and Eigen's MINPACK part; COPYING.README only says which licence is where; minimp3
+        # is CC0; libnyquist's COPYING repeats its LICENSE
+        all_in "$SRC/demucs.cpp" 'vendor/demucs/*' 'vendor/googletest/*' 'vendor/eigen/bench/*' 'vendor/eigen/COPYING.MINPACK' 'vendor/eigen/COPYING.README' \
+            'vendor/libnyquist/third_party/minimp3/*' 'vendor/libnyquist/COPYING' ;;
+    kimodo)
+        for p in kmd-generate kmd-encode kimodo-embedded; do
+            need_file "$BIN/$p${EXE}" "run scripts/build-kimodo.sh"; cp "$BIN/$p${EXE}" "$STAGE/$p${EXE}"
+        done
+        notice kimodo.cpp.txt "$SRC/kimodo.cpp/LICENSE"
+        notice kimodo.cpp-NOTICE.txt "$SRC/kimodo.cpp/NOTICE"
+        notice ggml.txt "$SRC/kimodo.cpp/ggml/LICENSE"
+        ggml_extras
+        all_in "$SRC/kimodo.cpp" ;;
     heartmula|diffrhythm2|lionclap|videovision|triposr)
         [[ -d "$SERVICES/$ID" ]] || fail "$SERVICES/$ID is not there (run scripts/get-services.sh --publish-dir $SERVICES)"
         [[ "$VARIANT" == managed ]] || fail "the .NET services are published as 'managed' (without libtorch), not '$VARIANT'"
         cp -RP "$SERVICES/$ID/." "$STAGE/"
         repo="$ID"; [[ "$ID" == lionclap ]] && repo=lion-clap; [[ "$ID" == videovision ]] && repo=video-vision
         notice "${ID}.txt" "$SVC_SRC/$repo/LICENSE"
-        if [[ -d "$SVC_SRC/licenses" ]]; then cp "$SVC_SRC/licenses/"* "$STAGE/LICENSES/" 2>/dev/null || true; fi ;;
+        # the NOTICE of the port (Apache-2.0 asks for it to travel), the code it compiles in and what it is a port of
+        [[ -f "$SVC_SRC/$repo/NOTICE" ]] && notice "${ID}-NOTICE.txt" "$SVC_SRC/$repo/NOTICE"
+        if [[ -f "$SVC_SRC/musicgen-core/LICENSE" ]]; then
+            notice musicgen-core.txt "$SVC_SRC/musicgen-core/LICENSE"
+            [[ -f "$SVC_SRC/musicgen-core/NOTICE" ]] && notice musicgen-core-NOTICE.txt "$SVC_SRC/musicgen-core/NOTICE"
+        fi
+        case "$ID" in
+            heartmula)   notice heartlib.txt "$UP/heartlib-Apache-2.0.txt" ;;
+            diffrhythm2) notice DiffRhythm2-original.txt "$UP/DiffRhythm2-Apache-2.0.txt"
+                         notice amphion-vocabulary.txt "$SVC_SRC/$repo/src/DiffRhythm2.Net/Text/vocab.LICENSE.txt" ;;
+            lionclap)    notice LAION-CLAP.txt "$UP/LAION-CLAP-CC0-1.0.txt" ;;
+            triposr)     notice TripoSR.txt "$UP/TripoSR-MIT.txt"
+                         notice scikit-image.txt "$UP/scikit-image.txt" ;;
+        esac
+        # the pages of the API's documentation (Swagger UI), kept in the sources or inside the Swashbuckle package
+        if compgen -G "$SVC_SRC/$repo/src/*/Docs/swagger-ui" >/dev/null || compgen -G "$STAGE/Swashbuckle.AspNetCore.SwaggerUI.dll" >/dev/null; then
+            notice swagger-ui.txt "$UP/swagger-ui-Apache-2.0.txt"
+            notice swagger-ui-NOTICE.txt "$UP/swagger-ui-NOTICE.txt"
+        fi
+        # the native library of the tokenizer is Rust compiled in: its package names only the licence of the .NET wrapper
+        if compgen -G "$STAGE/*hf_tokenizers*" >/dev/null; then notice huggingface-tokenizers.txt "$UP/huggingface-tokenizers-Apache-2.0.txt"; fi
+        # every NuGet package and runtime pack inside, as the program's own list of them says
+        bash "$HERE/scripts/lib/nuget-licences.sh" "$STAGE" "$STAGE/LICENSES" || fail "a licence of a package of ${ID} is missing" ;;
     *) fail "unknown component '$ID'" ;;
 esac
 

@@ -17,6 +17,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/runner"
 
 	"veritmo/internal/assets3d"
@@ -153,6 +154,7 @@ func (h *Handler) writeSource(w http.ResponseWriter, id, name string, r io.Reade
 		api.WriteError(w, http.StatusRequestEntityTooLarge, api.CodeInvalid, fmt.Sprintf("the file is larger than %d MB", config.MaxSourceBytes>>20))
 		return false
 	}
+	_ = agegate.Called(dst, "") // a file the person names themself: nothing kept of an earlier one under this name applies
 	if err := os.Rename(tmp.Name(), dst); err != nil {
 		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
 		return false

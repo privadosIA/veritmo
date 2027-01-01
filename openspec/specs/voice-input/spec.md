@@ -1,13 +1,13 @@
 # voice-input Specification
 
 ## Purpose
-TBD - created by archiving change add-voice-dictation. Update Purpose after archive.
+Lets a person dictate a short sentence that the server transcribes, within size and length limits and without waiting for runs. It also covers documenting how to serve the dashboard over HTTPS so that the browser allows the microphone.
 
 ## Requirements
 
 ### Requirement: A spoken sentence can be transcribed on the server
 
-The server SHALL offer an endpoint that receives a short recording as the browser makes it (WebM/Opus, MP4/AAC, Ogg, WAV or MP3), transcribes it with the locally installed Whisper on the CPU and answers the text, the language it was spoken in and its duration. The recording SHALL NOT be kept after the answer and SHALL NOT leave the machine. An optional language (an ISO 639-1 code) SHALL fix the language; without it Whisper SHALL detect it. A recording without words SHALL answer success with an empty text. The text SHALL be returned as spoken: the cleaning that song transcription applies (dropping repeated lines and note-only segments) SHALL NOT be applied.
+The server SHALL offer an endpoint that receives a short recording as the browser makes it (WebM/Opus, MP4/AAC, Ogg, WAV or MP3), transcribes it with the locally installed Whisper (the build the project's script makes runs on the CPU, on macOS on Metal) and answers the text, the language it was spoken in and its duration. The recording SHALL NOT be kept after the answer and SHALL NOT leave the machine. An optional language (an ISO 639-1 code) SHALL fix the language; without it Whisper SHALL detect it. A recording without words SHALL answer success with an empty text. The text SHALL be returned as spoken: repeated lines SHALL be kept, and so SHALL a number said alone. What is not speech SHALL be left out: segments with neither letters nor digits outside brackets (a note, `[Music]`) are dropped, and the text SHALL be empty when less than 0.4 s of speech was found or when it is exactly one of the lines Whisper is known to make up for silence (such as "Thank you." or "Gracias por ver el vídeo").
 
 #### Scenario: dictating a request
 

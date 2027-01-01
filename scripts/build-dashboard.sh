@@ -44,11 +44,11 @@ fi
 HAVE="$(git -C "${SRC}" rev-parse HEAD 2>/dev/null || true)"
 [[ "${HAVE}" == "${COMMIT}" ]] || { echo "[build-dashboard] ${SRC} is at ${HAVE:-nothing}, not at the commit of web/DASHBOARD_COMMIT (${COMMIT})" >&2; exit 1; }
 
-# Only the public edition of dashboards-labs goes in a release: some sections of dashboard-full are never published, and neither are the other dashboards, the
-# compression service or the edition without censorship. A checkout that holds another dashboard or names the service is the private one, whatever commit
+# Only the published dashboard of dashboards-labs goes in a release: some sections of dashboard-full are never published, and neither are the other dashboards or the
+# compression service. A checkout that holds another dashboard or names the service is not the published one, whatever commit
 # it is at: refuse it here, before anything is built. The sections are not listed in this public file: scripts/check-bundle.sh looks for them in the built
 # dashboard when it is given their marks (CHECK_BUNDLE_MARKS).
-#   (a) apps/ holds nothing but dashboard-full (the other dashboards are apps/<name> of the private main), and the way to make more is not there either:
+#   (a) apps/ holds nothing but dashboard-full (the other dashboards are apps/<name> of another branch), and the way to make more is not there either:
 #       templates/dashboard and the generator of dashboards, scripts/new-dashboard.mjs and its test (scripts/generate-client.mjs is the API client's, it stays);
 #   (b) no text file outside node_modules, .git and dist names the compression service (any case; its two names are spelled in pieces below, because
 #       this file is public and the public text does not say them).
@@ -63,14 +63,14 @@ for rel in templates/dashboard scripts/new-dashboard.mjs scripts/new-dashboard.t
 done
 if [[ ${#OTHERS[@]} -gt 0 ]]; then
     echo "[build-dashboard] ${SRC} holds other dashboards (${OTHERS[*]}): apps/ must hold dashboard-full only, and there is no template or generator of dashboards." >&2
-    echo "[build-dashboard] pin web/DASHBOARD_COMMIT to a commit of the public branch of dashboards-labs and use a checkout of it." >&2
+    echo "[build-dashboard] pin web/DASHBOARD_COMMIT to a commit of the published branch of dashboards-labs and use a checkout of it." >&2
     exit 1
 fi
 NAMED="$(grep -rIil -e ctx''press -e llm''lingua --exclude-dir=node_modules --exclude-dir=.git --exclude-dir=dist "${SRC}" 2>/dev/null | head -5 || true)"
 if [[ -n "${NAMED}" ]]; then
     echo "[build-dashboard] ${SRC} names the compression service in:" >&2
     sed "s|^${SRC}/|    |" <<<"${NAMED}" >&2
-    echo "[build-dashboard] pin web/DASHBOARD_COMMIT to a commit of the public branch of dashboards-labs and use a checkout of it." >&2
+    echo "[build-dashboard] pin web/DASHBOARD_COMMIT to a commit of the published branch of dashboards-labs and use a checkout of it." >&2
     exit 1
 fi
 
@@ -93,6 +93,8 @@ DEST="${OUT}/web/dashboard-full"
 rm -rf "${DEST}"
 mkdir -p "${DEST}"
 cp -R "${BUILT}/." "${DEST}/"
+# the licences of what the site bundles go inside it: Angular leaves them beside the site, where the copy above does not reach
+node "${SCRIPT_DIR}/lib/dashboard-licences.mjs" "${SRC}" "${DEST}" "${SRC}/dist/dashboard-full/3rdpartylicenses.txt"
 printf '%s\n' "${COMMIT}" >"${DEST}/VERSION"
 echo "[build-dashboard] ✓  ${DEST} (dashboards-labs ${COMMIT:0:12})"
 bash "${SCRIPT_DIR}/check-bundle.sh" "${OUT}"

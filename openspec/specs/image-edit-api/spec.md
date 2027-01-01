@@ -1,7 +1,7 @@
 # image-edit-api Specification
 
 ## Purpose
-TBD - created by archiving change add-generation-api. Update Purpose after archive.
+Editing and drawing pictures with one API call, without creating a project by hand. It covers listing the image models, `POST /api/image-edits` and `POST /api/pictures`, and reading and removing their results.
 
 ## Requirements
 
@@ -21,7 +21,7 @@ TBD - created by archiving change add-generation-api. Update Purpose after archi
 
 ### Requirement: A picture is edited in one call
 
-`POST /api/image-edits` SHALL take a picture, a model, a prompt, an optional negative prompt, an optional strength, a number of variants and an optional `client` (the name of the dashboard that asks: one to 32 characters among lowercase letters, digits and hyphens; `unknown` when it is left out), create the edit as a project of its own, launch its run on the existing queue and answer `202` with its identifier and the identifier of the run. A request the model does not accept, or a `client` that does not fit that form, SHALL be refused with `422` and the reason, and nothing SHALL be created.
+`POST /api/image-edits` SHALL take a picture, a model, a prompt, an optional negative prompt, an optional strength, an optional number of variants (left out or `0` means 1) and an optional `client` (the name of the dashboard that asks: one to 32 characters among lowercase letters, digits and hyphens; `unknown` when it is left out), create the edit as a project of its own, launch its run on the existing queue and answer `202` with its identifier and the identifier of the run. A request the model does not accept, or a `client` that does not fit that form, SHALL be refused with `422` and the reason, and nothing SHALL be created.
 
 #### Scenario: an img2img edit
 
@@ -40,7 +40,7 @@ TBD - created by archiving change add-generation-api. Update Purpose after archi
 
 #### Scenario: outside the limits
 
-- **WHEN** the prompt is blank, the strength is not above 0 and at most 1, or the variants are not a whole number from 1 to the model's maximum
+- **WHEN** the prompt is blank, the strength is not above 0 and at most 1, or the variants are negative or more than the model's maximum
 - **THEN** the request is refused with `422` and the reason, and nothing is created
 
 #### Scenario: a client
@@ -55,7 +55,7 @@ TBD - created by archiving change add-generation-api. Update Purpose after archi
 
 ### Requirement: The results of an edit can be read and removed
 
-`GET /api/image-edits/{id}` SHALL give the state, the progress, its `client` (`unknown` for an edit made before clients existed), and when done the results, each with the seed that makes it again and the address of its picture. `DELETE /api/image-edits/{id}` SHALL cancel the edit when it is queued or running and remove it with its files and run history. Edits SHALL NOT appear in `GET /api/projects`.
+`GET /api/image-edits/{id}` SHALL give the state, the progress, its `client` (`unknown` for an edit made before clients existed), and when done the results, each with the seed that makes it again and the address of its picture. `DELETE /api/image-edits/{id}` SHALL cancel the edit when it is queued or running and remove it with its files and run history. Edits SHALL NOT appear in `GET /api/projects` unless the client asks for them (`managed=include`, `managed=all` or `kind=image_edit`).
 
 #### Scenario: reading the results
 

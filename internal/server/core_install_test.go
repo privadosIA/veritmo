@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"veritmo/internal/platform/machine"
 	"veritmo/internal/setup"
 )
 
@@ -90,8 +92,8 @@ func TestInstallSaysWhatIsInstalledInGroups(t *testing.T) {
 	if m := out.Groups[1].Items; len(m) != 1 || m[0].Key != "model/sd-1-5/" || m[0].Name == "model/sd-1-5/" {
 		t.Errorf("the model is named by the catalog: %+v", m)
 	}
-	if len(out.Groups[2].Items) != 2 {
-		t.Errorf("the person's own model and project: %+v", out.Groups[2].Items)
+	if len(out.Groups[2].Items) != 1 {
+		t.Errorf("the person's project (a model that was in the folder is not data, it is listed apart as found): %+v", out.Groups[2].Items)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "bin/sd")); err != nil {
 		t.Error("asking touches nothing")
@@ -246,5 +248,170 @@ func TestUninstallWaitsForARunAndForASetupThatInstalls(t *testing.T) {
 	s.installSeams.activeIn = func(string) (setup.Active, bool) { return setup.Active{}, false }
 	if code, out := postInstall(t, s, "/api/install/uninstall", req); code != 200 {
 		t.Errorf("free again: %d %v", code, out)
+	}
+}
+
+// theSmallestCatalogModel is a model of the catalog with one file of a known size, and the path of that file in a folder of models.
+func theSmallestCatalogModel(t *testing.T) (setup.Model, string, int64) {
+	t.Helper()
+	var best setup.Model
+	var rel string
+	var size int64
+	for _, m := range SetupCatalog() {
+		if len(m.Files) != 1 || m.Files[0].Size <= 0 || m.Files[0].Convert != "" || !strings.HasPrefix(m.Dest+"/", "models/") && m.Dest != "models" {
+			continue
+		}
+		if size == 0 || m.Files[0].Size < size {
+			best, size = m, m.Files[0].Size
+			rel = strings.TrimPrefix(strings.TrimPrefix(m.Dest, "models"), "/")
+			rel = filepath.Join(rel, m.Files[0].Name)
+		}
+	}
+	if size == 0 {
+		t.Skip("no catalog model of one file with a known size")
+	}
+	return best, rel, size
+}
+
+func TestInstallListsWhatWasAlreadyInTheFolderOfModelsApartAndNeverAsOwn(t *testing.T) {
+	s, dir := installedServer(t)
+	m, rel, size := theSmallestCatalogModel(t)
+	abs := filepath.Join(dir, "models", rel)
+	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(abs, 0); err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	f, err := os.Create(abs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(size); err != nil { // a sparse file: the size is the catalog's and nothing is written
+		t.Fatal(err)
+	}
+	f.Close()
+	read := func() (found map[string]any, groups []any, total float64) {
+		rec := call(s.Handler(), "GET", "/api/install", "")
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		found, _ = out["found"].(map[string]any)
+		groups, _ = out["groups"].([]any)
+		total, _ = out["total_bytes"].(float64)
+		return
+	}
+	found, groups, total := read()
+	items, _ := found["items"].([]any)
+	if len(items) != 1 || items[0].(map[string]any)["id"] != m.ID || int64(items[0].(map[string]any)["size_bytes"].(float64)) != size {
+		t.Fatalf("found: %v", found)
+	}
+	if found["others_count"].(float64) != 2 { // my-own.safetensors and the fixture's sd15.safetensors are no file of the catalog
+		t.Errorf("the others: %v", found)
+	}
+	if n, _ := found["note"].(map[string]any); n["es"] == "" || n["en"] == "" {
+		t.Errorf("the note says it in both languages: %v", found["note"])
+	}
+	for _, g := range groups { // never among what Veritmo installed
+		for _, it := range g.(map[string]any)["items"].([]any) {
+			if k, _ := it.(map[string]any)["key"].(string); k == "model/"+m.ID+"/" {
+				t.Errorf("a model that was in the folder is in the record's group: %v", g)
+			}
+		}
+	}
+	if int64(total) != int64(len("engine-engine")+len("model-model")+len("project: demo")) && total == 0 {
+		t.Errorf("total: %v", total)
+	}
+	// a file with another size is not that model
+	if err := os.Truncate(abs, size-1); err != nil {
+		t.Fatal(err)
+	}
+	found, _, _ = read()
+	if items, _ := found["items"].([]any); len(items) != 0 {
+		t.Errorf("a file of another size is not the model: %v", found)
+	}
+	if inc, _ := found["incomplete"].([]any); len(inc) != 1 {
+		t.Errorf("it is said incomplete: %v", found)
+	}
+	// and an uninstall of everything, even with the data, leaves it
+	_, plan := postInstall(t, s, "/api/install/uninstall/plan", map[string]any{"mode": "keep-programs"})
+	if code, out := postInstall(t, s, "/api/install/uninstall", map[string]any{"mode": "keep-programs", "plan_id": plan["plan_id"]}); code != 200 {
+		t.Fatalf("%d %v", code, out)
+	}
+	if _, err := os.Stat(abs); err != nil || exists(t, dir, "models/my-own.safetensors") == false {
+		t.Errorf("uninstalling the models took away one that was already there: %v", err)
+	}
+}
+
+func exists(t *testing.T, dir, rel string) bool {
+	t.Helper()
+	_, err := os.Stat(filepath.Join(dir, filepath.FromSlash(rel)))
+	return err == nil
+}
+
+// the server gives the catalog the machine it reads (total RAM, the cards) and the status of every model on it comes in GET /api/assets/catalog.
+func TestAssetsCatalogCarriesTheStatusOfEachModelOnThisMachine(t *testing.T) {
+	s := newAssetServer(t)
+	mb := 6144
+	s.machineOf = func(context.Context) machine.Machine {
+		return machine.Machine{OS: "linux", Arch: "amd64", RAMMB: 20 * 1024, GPUs: []machine.GPU{{Vendor: machine.VendorNVIDIA, Name: "RTX", VRAMMB: &mb, Backend: machine.BackendCUDA}}}
+	}
+	rec := call(s.Handler(), "GET", "/api/assets/catalog", "")
+	var out struct {
+		Entries []struct {
+			ID  string `json:"id"`
+			Fit *struct {
+				Status  string `json:"status"`
+				Reasons []struct {
+					Code   string         `json:"code"`
+					Detail map[string]any `json:"detail"`
+				} `json:"reasons"`
+			} `json:"fit"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, e := range out.Entries {
+		if e.Fit == nil {
+			t.Fatalf("%s has no fit", e.ID)
+		}
+		if e.ID == "video-minimax-h3-fl2va-q4" { // 14 GB of video memory and 24 GB of RAM (advised, not measured: ram_advised, not no_ram), on a 6 GB card and 20 GB of RAM (a container)
+			found = true
+			got := map[string]any{}
+			for _, r := range e.Fit.Reasons {
+				got[r.Code] = r.Detail
+			}
+			if e.Fit.Status != "unfit" || got["ram_advised"] == nil || got["no_ram"] != nil || got["no_vram"] == nil || got["ram_advised"].(map[string]any)["have_gb"] != float64(20) {
+				t.Errorf("%+v", e.Fit)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the entry is not in the catalog")
+	}
+}
+
+// What the page paints of a licence with conditions is read in Spanish for every model of the catalog that has one: the English line, the territory, the policy
+// and the request each have their Spanish where the English is there (the page reads these fields when it is in Spanish, and shows the English only where
+// there is no Spanish).
+func TestEveryLicenceThePageShowsHasItsSpanish(t *testing.T) {
+	seen := 0
+	for _, m := range SetupCatalog() {
+		if m.Licence == nil {
+			continue
+		}
+		seen++
+		n := setup.NoteOfLicence(*m.Licence)
+		for _, p := range []struct{ name, en, es string }{{"summary", n.Summary, n.SummaryES}, {"territory", n.Territory, n.TerritoryES}, {"policy", n.Policy, n.PolicyES}, {"request", n.Request, n.RequestES}} {
+			if p.en != "" && p.es == "" {
+				t.Errorf("%s (%s): the %s is only in English: %q", m.ID, m.Licence.Name, p.name, p.en)
+			}
+		}
+	}
+	if seen < 20 {
+		t.Errorf("only %d models with a licence with conditions: the catalog was not read", seen)
 	}
 }

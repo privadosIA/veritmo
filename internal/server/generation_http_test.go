@@ -166,3 +166,59 @@ func TestGenerations_ATokenIsNeeded(t *testing.T) {
 		}
 	}
 }
+
+// the lists a selector reads say what each model does on this machine, with the same `fit` as the catalog for the same id.
+func TestGenerationOptions_EachModelCarriesWhatItDoesOnThisMachine(t *testing.T) {
+	s := genServer(t, fullCatalog())
+	var got generation.GenerationOptions
+	if err := json.Unmarshal([]byte(get(t, s, "/api/generation/options")), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.ImageModels) == 0 {
+		t.Fatal("no image models")
+	}
+	for _, m := range got.ImageModels {
+		if m.Fit == nil || m.Fit.Status == "" {
+			t.Errorf("the image model %s has no fit: %+v", m.ID, m.Fit)
+		}
+	}
+	withModel := 0
+	for _, v := range got.Video {
+		if v.CatalogID != "" {
+			withModel++
+			if v.Fit == nil || v.Fit.Status == "" {
+				t.Errorf("the video option %s draws with %s and has no fit", v.ID, v.CatalogID)
+			}
+		}
+	}
+	if withModel == 0 {
+		t.Error("some video option names the model it draws with")
+	}
+}
+
+// an option whose model is not installed still names it and says what it would do here: that is what a selector shows next to «not installed».
+func TestGenerationOptions_AnOptionWhoseModelIsNotInstalledStillNamesItAndSaysWhatItWouldDo(t *testing.T) {
+	cat := fullCatalog()
+	for i := range cat {
+		if cat[i].Kind == "video" {
+			cat[i].Installed = false
+		}
+	}
+	s := genServer(t, cat)
+	var got generation.GenerationOptions
+	if err := json.Unmarshal([]byte(get(t, s, "/api/generation/options")), &got); err != nil {
+		t.Fatal(err)
+	}
+	named := 0
+	for _, v := range got.Video {
+		if v.ModelMissing && v.CatalogID != "" {
+			named++
+			if v.Fit == nil || v.Fit.Status == "" {
+				t.Errorf("%s names %s, which is not installed, and has no fit", v.ID, v.CatalogID)
+			}
+		}
+	}
+	if named == 0 {
+		t.Error("some option whose model is not installed names it (the catalog of this test has more than one)")
+	}
+}

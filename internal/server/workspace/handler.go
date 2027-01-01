@@ -143,8 +143,10 @@ type TokenInfo struct {
 
 // Handler serves the endpoints of the family.
 type Handler struct {
-	cfg  Config
-	host Host
+	// folderInfo says where the media and models directories come from and whether they are fixed from outside (see SetFolderInfo).
+	folderInfo func(role string) (string, bool)
+	cfg        Config
+	host       Host
 	// models3d is the library of 3D model packs (nil until the server gives it): a model of it can be added to a project's sources.
 	models3d *assets3d.Library
 	// songTiming finds the heard words of a song for the cuts of a videoclip (nil until the server gives it: every plan is then the estimate).
@@ -158,6 +160,8 @@ type Handler struct {
 	avail availabilityCache
 	// plans are the install plans answered to opened files, kept for an hour.
 	plans planStore
+	// versions are the versions the programs said (see binaryVersion), by program and file: a program that is the same file says the same.
+	versions sync.Map
 	// idx is the index of the hashes of the installed models, started on first use (see modelIdx).
 	idx     *modelindex.Index
 	idxOnce sync.Once
@@ -208,6 +212,7 @@ func New(cfg Config, host Host) (*Handler, error) {
 	h.projects.onDelete = append(h.projects.onDelete, h.songs.deleteProject)
 	suffix := newInstanceSuffix(cfg.Database.IsRemote())
 	h.rm = newRunManager(hist, cfg.ProjectsDir, cfg.Sampler)
+	h.rm.folders = h.FoldersIssue
 	h.rm.browserCheck = func() error { _, err := h.MotionBrowserFor(); return err } // the same browser the pages are drawn with, and the one a test stands in for
 	h.rm.idSuffix = suffix
 	h.rm.projects = h.projects

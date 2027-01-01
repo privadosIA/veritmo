@@ -60,6 +60,9 @@ type Scene struct {
 	// position of the song and not only of its own scene (window.__scene.song_start, song_length). Zero when there is no song.
 	SongStart  float64
 	SongLength float64
+	// Strip keeps the line of a vertical frame where the apps that show such videos lay nothing over it (add-vertical-films D3): the copy of a
+	// vertical film is drawn so.
+	Strip bool `json:"-"`
 	// Extras are parts drawn together with the main one, over it, in the order given (see MaxExtras).
 	Extras []ScenePart
 	// Layers are the items of the script's layers that show in this scene, in drawing order (see layers.go).
@@ -465,6 +468,9 @@ func BuildPage(s Scene) (string, error) {
 	if l := s.Design.VerseLayout; !l.IsDefault() {
 		b.WriteString(verseLayoutCSS(*l, size))
 	}
+	if s.Strip {
+		b.WriteString(stripCSS(s.Design.VerseLayout, s.Width))
+	}
 	if s.Background != nil {
 		b.WriteString(transparentCSS(*s.Background))
 	}
@@ -529,6 +535,9 @@ func BuildPage(s Scene) (string, error) {
 		b.WriteString(animation + "<script>" + animationScript + "</script>")
 		layers = strings.Replace(layers, "window.__seek = function(t){\n", "window.__seek = function(t){\n    window.__setAnimated(t);\n", 1)
 	}
+	if s.Strip {
+		layers += stripScript
+	}
 	b.WriteString("<script>" + layers + "</script></body></html>")
 	return b.String(), nil
 }
@@ -551,6 +560,46 @@ func (s Scene) withAssets() Scene {
 	}
 	s.Layers = layers
 	return s
+}
+
+// stripScript makes smaller, down to 44 units of a frame 720 wide, a line of a strip that would take more than its band (four rows) or a word
+// wider than it. It waits for the fonts, as a frame does.
+const stripScript = `(function(){
+  var verse = document.getElementById('verse');
+  if (!verse) return;
+  function fit(){
+    var base = parseFloat(getComputedStyle(verse).fontSize), least = window.innerWidth * 44 / 720;
+    Array.prototype.forEach.call(verse.children, function(line){
+      var shown = line.style.display, size = base;
+      line.style.display = 'block'; line.style.fontSize = '';
+      function over(){ return line.offsetHeight > window.innerHeight * 0.17 || Array.prototype.some.call(line.querySelectorAll('.w'), function(w){ return w.offsetWidth > line.clientWidth; }); }
+      while (size > least && over()) { size = Math.max(least, size - 2); line.style.fontSize = size + 'px'; }
+      line.style.display = shown;
+    });
+  }
+  fit();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fit);
+})();`
+
+// stripCSS places the line of a vertical frame as a vertical film does: clear of the top 15 %, the bottom 20 % and 12 % at each side, 60
+// units of a frame 720 wide, its rows balanced. The design says whether it is above or below the middle and how large.
+func stripCSS(l *VerseLayout, width int) string {
+	size, place := 60.0, "top:auto;bottom:21%;transform:none"
+	if l != nil {
+		switch {
+		case l.Scale != 0 && l.Scale < 1:
+			size = 48
+		case l.Scale > 1:
+			size = 72
+		}
+		switch l.Position {
+		case VersePositionTop:
+			place = "top:15%;bottom:auto;transform:none"
+		case VersePositionCenter:
+			place = "top:50%;bottom:auto;transform:translateY(-50%)"
+		}
+	}
+	return fmt.Sprintf("\n#verse{left:12%%;right:12%%;%s;font-size:%dpx;text-wrap:balance}\n", place, int(math.Round(float64(width)*size/720)))
 }
 
 // verseLayoutCSS is added to the page's own stylesheet when the design places the verse somewhere other than the bottom, in another size or

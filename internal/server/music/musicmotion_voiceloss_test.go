@@ -93,7 +93,7 @@ func TestVoiceLoss_WithoutLyricsTheMixIsNotRead(t *testing.T) {
 	out := &hearing{Heard: transcribe.Heard{Words: []transcribe.Word{{Text: "one", Start: 1, End: 1.5, Confidence: 0.9}}}}
 	mix := func() (string, error) { return "", errors.New("the mix must not be read without lyrics") }
 	hear := func(string) (transcribe.Heard, error) { return transcribe.Heard{}, errors.New("nor heard") }
-	if err := h.hearMixIfVoiceLost(out, "", mix, hear); err != nil || out.Note != "" || len(out.Heard.Words) != 1 {
+	if err := h.hearMixIfVoiceLost(out, "", mix, hear); err != nil || len(out.Note) != 0 || len(out.Heard.Words) != 1 {
 		t.Fatalf("%v %+v", err, out)
 	}
 }

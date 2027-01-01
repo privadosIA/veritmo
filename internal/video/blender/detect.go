@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"os/exec"
 	"path/filepath"
@@ -17,7 +18,9 @@ import (
 	"sync"
 	"time"
 
+	"veritmo/internal/platform/bin"
 	"veritmo/internal/platform/runner"
+	"veritmo/internal/platform/syslibs"
 )
 
 // Minimum is the oldest Blender the render is written for.
@@ -41,8 +44,36 @@ func InstallHintFor(goos string) string {
 	return "install Blender 4.2 or newer with your system package manager (for example: sudo pacman -S blender)"
 }
 
+// extraPaths is where Detect looks after the PATH (a variable so that a test can say there is none at all).
+var extraPaths = func() []string {
+	if flag.Lookup("test.v") != nil {
+		return nil // a test must not run the Blender of whoever runs it
+	}
+	return knownPaths(runtime.GOOS)
+}
+
+// knownPaths are the places Blender is when it is not on the PATH: the folder `veritmo setup` and the install scripts unpack it in, bin/blender of the
+// folder the server runs in, and where the system's installers put it on a Mac.
+func knownPaths(goos string) []string {
+	bundled := filepath.Join("bin", "blender")
+	if abs, err := filepath.Abs(bundled); err == nil {
+		bundled = abs
+	}
+	switch goos {
+	case "windows":
+		return []string{filepath.Join(bundled, "blender.exe")}
+	case "darwin":
+		return []string{filepath.Join(bundled, "Blender.app", "Contents", "MacOS", "Blender"), "/Applications/Blender.app/Contents/MacOS/Blender"}
+	}
+	return []string{filepath.Join(bundled, "blender")}
+}
+
 // ErrNotInstalled means there is no blender command on the PATH.
 var ErrNotInstalled = errors.New("Blender is not installed")
+
+// ErrCannotStart means Blender is on the disk and does not start (a library of the system is missing, for example). It is not ErrNotInstalled: installing it again
+// does not fix it.
+var ErrCannotStart = errors.New("Blender is there but does not start")
 
 // ErrTooOld means Blender is installed but older than the minimum.
 var ErrTooOld = errors.New("Blender is too old")
@@ -78,6 +109,15 @@ func Detect(ctx context.Context, r runner.CommandRunner) (Info, error) {
 func DetectWith(ctx context.Context, r runner.CommandRunner, lookPath func(string) (string, error)) (Info, error) {
 	p, err := lookPath("blender")
 	if err != nil {
+		// not on the PATH: the Blender that `veritmo setup` unpacks in bin/blender (a folder, so bin/ on the PATH does not reach it) or the one of the system
+		for _, c := range extraPaths() {
+			if bin.IsExecutable(c) {
+				p, err = c, nil
+				break
+			}
+		}
+	}
+	if err != nil {
 		return Info{}, fmt.Errorf("%w: %s", ErrNotInstalled, InstallHint)
 	}
 	if abs, err := filepath.Abs(p); err == nil {
@@ -87,6 +127,9 @@ func DetectWith(ctx context.Context, r runner.CommandRunner, lookPath func(strin
 	defer cancel()
 	out, err := r.Run(ctx, p, []string{"--version"})
 	if err != nil {
+		if syslibs.CannotStart(err.Error()) {
+			return Info{Path: p}, fmt.Errorf("%w (%s): %w", ErrCannotStart, p, err)
+		}
 		return Info{}, fmt.Errorf("cannot ask Blender (%s) for its version: %w", p, err)
 	}
 	v, major, minor, ok := parseVersion(string(out))

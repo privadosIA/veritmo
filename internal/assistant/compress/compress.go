@@ -1,6 +1,6 @@
 // Package compress is the seam between the program and the optional compression of long prompts and pages. The callers (the assistant's language-model
-// calls, the motion writers) ask for compression through the Compressor that the build provides and never check the edition: the public build provides
-// one that does nothing, the private build one that talks to a compression service.
+// calls, the motion writers) ask for compression through the Compressor that the build provides and never check how the program was built:
+// compression is whatever the build provides, and it may do nothing.
 package compress
 
 import (

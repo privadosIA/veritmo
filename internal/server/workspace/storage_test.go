@@ -9,7 +9,9 @@ import (
 	"testing"
 	"time"
 
+	platdisk "veritmo/internal/platform/disk"
 	"veritmo/internal/platform/store"
+	"veritmo/internal/project/config"
 )
 
 type storageAnswer struct {
@@ -184,7 +186,7 @@ func TestStorage_AllProjectsAndTheDisk(t *testing.T) {
 	if got["q"] != 123 || got["p"] != 6632 {
 		t.Fatalf("sizes = %v", got)
 	}
-	if a.Disk.FreeBytes <= 0 || a.Disk.TotalBytes < a.Disk.FreeBytes || a.Disk.WarnBelowBytes != 20_000_000_000 {
+	if a.Disk.FreeBytes <= 0 || a.Disk.TotalBytes < a.Disk.FreeBytes || a.Disk.WarnBelowBytes != 2_000_000_000 {
 		t.Fatalf("disk = %v", a.Disk)
 	}
 }
@@ -300,5 +302,56 @@ func TestStorage_TheListShowsTheKeptSizeAndMeasuringOneProjectUpdatesIt(t *testi
 	}
 	if got := sizeOf(); got < small+5000 {
 		t.Fatalf("after measuring: %d", got)
+	}
+}
+
+// The warning of the disk is not a fixed figure any more (it said 18.6 GB free was low next to a NAS with 1.4 TB, and read the disk of the install, not the
+// one the media go to): a floor, and above it only a run that may not fit.
+func TestLowDisk_OnlyARunThatMayNotFitWarns(t *testing.T) {
+	t.Setenv("VERITMO_MIN_FREE_GB", "") // the defaults
+	dir := t.TempDir()
+	free, _, err := platdisk.Free(dir)
+	if err != nil {
+		t.Skip("the free space of this disk cannot be read")
+	}
+	if got := lowDiskWarning(dir, 0); got != "" {
+		t.Errorf("with room to spare and no job: %q", got)
+	}
+	if got := lowDiskWarning(dir, int64(free)/100); got != "" {
+		t.Errorf("a job of a hundredth of what is free: %q", got)
+	}
+	got := lowDiskWarning(dir, int64(free)*3/4)
+	if !strings.Contains(got, "may write about") || !strings.Contains(got, "may not fit") {
+		t.Errorf("a job of three quarters of what is free: %q", got)
+	}
+	t.Setenv("VERITMO_MIN_FREE_GB", "0")
+	if got := lowDiskWarning(dir, int64(free)*3/4); got != "" {
+		t.Errorf("disabled: %q", got)
+	}
+}
+
+func TestEstimateRunBytes_CountsWhatTheScenesLeave(t *testing.T) {
+	if got := estimateRunBytes(nil); got != int64(mbUnknown)<<20 {
+		t.Errorf("no project: %d", got)
+	}
+	still := config.Scene{ID: "a"}
+	moving := config.Scene{ID: "b", Animate: true}
+	cfg := &config.Config{Scenes: []config.Scene{still, moving, moving}}
+	want := (int64(3*(mbPicture+mbVoice+mbMix)+2*mbClip) * 6 / 5) << 20
+	if got := estimateRunBytes(cfg); got != want {
+		t.Errorf("three scenes, two animated: %d, not %d", got, want)
+	}
+	if estimateRunBytes(cfg) <= estimateRunBytes(&config.Config{Scenes: []config.Scene{still}}) {
+		t.Error("more scenes must be more bytes")
+	}
+}
+
+func TestEnvironment_TheDiskIsTheOneTheMediaGoTo(t *testing.T) {
+	s, _ := newProjectsServer(t)
+	media := t.TempDir()
+	s.cfg.MediaDir = media
+	rep := getEnvironment(t, s, "")
+	if rep.Disk == nil || rep.Disk.Dir != media {
+		t.Errorf("the environment looks at %+v, not at the media directory %s", rep.Disk, media)
 	}
 }

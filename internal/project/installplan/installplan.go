@@ -90,7 +90,7 @@ type Env struct {
 	// ByHash finds an installed file by its content hash, whatever it is called (nil: no index of hashes). A hash shorter than 64 characters (8 or more) is a
 	// prefix of the SHA-256: A1111's AutoV2 is its first 10.
 	ByHash func(sha string) (name string, ok bool)
-	// CivitaiDownloads says this edition downloads from Civitai (the private one): a model that is not found and whose file gave its Civitai version id is then
+	// CivitaiDownloads says the program downloads from Civitai: a model that is not found and whose file gave its Civitai version id is then
 	// offered from there, under its licence. Without it the plan names the model, its hash and its id, says so, and nothing is fetched.
 	CivitaiDownloads bool
 	// Component says what the machine has of a component (nil: every component is taken to be there).
@@ -433,7 +433,7 @@ func (r *resolver) outside(n Need) {
 	civitai := false
 	if n.URL == "" && n.CivitaiVersionID > 0 {
 		if !r.env.CivitaiDownloads {
-			un.Reason = fmt.Sprintf("it is a Civitai model (version %d%s) that is not installed and this edition does not download from Civitai: drop the file here%s",
+			un.Reason = fmt.Sprintf("it is a Civitai model (version %d%s) that is not installed and Veritmo does not download from Civitai: drop the file here%s",
 				n.CivitaiVersionID, hashText(n), " (any file with the same content is accepted under this name)")
 			r.unres = append(r.unres, un)
 			return
@@ -462,6 +462,11 @@ func (r *resolver) outside(n Need) {
 	}
 	if !SafeFormat(n.File) {
 		un.Reason, un.Action = "its format is not .safetensors or .gguf: Veritmo does not install it", "none"
+		r.unres = append(r.unres, un)
+		return
+	}
+	if !r.env.CivitaiDownloads && HostAllowed(u.Hostname(), []string{"civitai.com"}) {
+		un.Reason = "it comes from Civitai and Veritmo does not download from Civitai: drop the file here"
 		r.unres = append(r.unres, un)
 		return
 	}

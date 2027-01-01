@@ -20,8 +20,11 @@ func TestDraftsKindMigration_FillsTheKindOfTheDraftsThereAreAndRunsTwice(t *test
 	if missing, err := st.CheckSchema(); err != nil || len(missing) > 0 {
 		t.Fatalf("the models have what the migrations do not create: %v %v", missing, err)
 	}
-	if err := st.Rollback("202612131010_mm_part_drafts_kind"); err != nil {
-		t.Fatal(err)
+	// only the last one can be undone: those that came after go first
+	for _, id := range []string{"202612251500_mm_film_ratios", "202612131010_mm_part_drafts_kind"} {
+		if err := st.Rollback(id); err != nil {
+			t.Fatal(err)
+		}
 	}
 	docs := map[string]string{
 		"d1": `{"id":"d1","scene":{"piece":"api-mm-a","script_piece":"p1"}}`,

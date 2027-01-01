@@ -21,6 +21,9 @@ var LibsDir = filepath.Join("third_party", "hyperframes-libs")
 type Lib struct {
 	URL    string
 	SHA256 string
+	// Source is where the file is downloaded from: the address a page asks for, unless the list says another (a version of a font that moves under
+	// "latest"). The file is kept under URL, which is what a page asks for.
+	Source string
 }
 
 // Manifest lists the pinned libraries.
@@ -28,10 +31,14 @@ func Manifest() []Lib {
 	var out []Lib
 	for _, line := range strings.Split(libsList, "\n") {
 		f := strings.Fields(line)
-		if len(f) != 2 || strings.HasPrefix(f[0], "#") {
+		if len(f) < 2 || len(f) > 3 || strings.HasPrefix(f[0], "#") {
 			continue
 		}
-		out = append(out, Lib{SHA256: f[0], URL: f[1]})
+		l := Lib{SHA256: f[0], URL: f[1], Source: f[1]}
+		if len(f) == 3 {
+			l.Source = f[2]
+		}
+		out = append(out, l)
 	}
 	return out
 }
@@ -73,6 +80,22 @@ func Lookup(dir, rawURL string) (string, bool) {
 		return p, true
 	}
 	return "", false
+}
+
+// pinnedAndMissing says whether the address is one of the pinned libraries and its copy is not installed under dir.
+func pinnedAndMissing(dir, rawURL string) bool {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return false
+	}
+	u.RawQuery, u.Fragment = "", ""
+	clean := u.String()
+	for _, l := range Missing(dir) {
+		if l.URL == clean {
+			return true
+		}
+	}
+	return false
 }
 
 // Missing lists the pinned libraries that are not installed under dir.

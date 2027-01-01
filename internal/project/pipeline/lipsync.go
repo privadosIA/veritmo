@@ -20,8 +20,10 @@ import (
 	"time"
 
 	"veritmo/internal/music/separate"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/events"
+	"veritmo/internal/platform/fsutil"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
 	"veritmo/internal/video/lipsync"
@@ -30,7 +32,7 @@ import (
 // Lipsyncer is the lip-sync service as the run uses it (models.Lipsync in the server): Ready says whether it can do a job now, and why not.
 type Lipsyncer interface {
 	Ready(ctx context.Context) (bool, string)
-	Lipsync(ctx context.Context, video, audio, out string) (lipsync.Result, error)
+	Lipsync(ctx context.Context, video, audio, out string, cleared agegate.Cleared) (lipsync.Result, error)
 }
 
 type lipsyncKey struct{}
@@ -97,7 +99,7 @@ func (l *lipsyncStep) apply(ctx context.Context, idx int, scene config.Scene, cl
 		if ctx.Err() != nil {
 			return clip
 		}
-		l.emitter.Warn(scene.ID, fmt.Sprintf("lip sync skipped, the scene keeps its clip: %v", err))
+		l.emitter.WarnAs(scene.ID, warnLipsyncSkipped, detail(err), fmt.Sprintf("lip sync skipped, the scene keeps its clip: %v", err))
 		return clip
 	}
 	return out
@@ -138,17 +140,30 @@ func (l *lipsyncStep) do(ctx context.Context, idx int, scene config.Scene, clip 
 
 // resync sends the clip and the voice slice to the service and puts the re-synced clip at out (project-relative), with the sound of the clip back.
 func (l *lipsyncStep) resync(ctx context.Context, scene config.Scene, clip, slice, out string) (string, error) {
+	// The clip is looked at before a mouth is redrawn in it: the person's own video first, so that it is the one a refusal names.
+	var cleared agegate.Cleared
+	gate := agegate.Current()
+	if scene.Clip != "" {
+		source := joinDir(l.base, path.Join(config.SourcesSubdir, scene.Clip))
+		if _, err := gate.Files(ctx, source); err != nil {
+			return "", err
+		}
+	}
+	abs := func(rel string) string { a, _ := filepath.Abs(joinDir(l.base, rel)); return a }
+	cleared, err := gate.Files(ctx, abs(clip))
+	if err != nil {
+		return "", err
+	}
 	l.emitter.PhaseStart(scene.ID, "lipsync")
 	synced := path.Join(cache.Dir, fmt.Sprintf("scene_%s.lipsync.raw.mp4", scene.ID))
-	abs := func(rel string) string { a, _ := filepath.Abs(joinDir(l.base, rel)); return a }
-	res, err := l.svc.Lipsync(ctx, abs(clip), abs(slice), abs(synced))
+	res, err := l.svc.Lipsync(ctx, abs(clip), abs(slice), abs(synced), cleared)
 	if errors.Is(err, lipsync.ErrBusy) {
 		select {
 		case <-ctx.Done():
 			return "", ctx.Err()
 		case <-time.After(lipsyncBusyWait):
 		}
-		res, err = l.svc.Lipsync(ctx, abs(clip), abs(slice), abs(synced))
+		res, err = l.svc.Lipsync(ctx, abs(clip), abs(slice), abs(synced), cleared)
 	}
 	if err != nil {
 		_ = os.Remove(joinDir(l.base, synced))
@@ -159,7 +174,8 @@ func (l *lipsyncStep) resync(ctx context.Context, scene config.Scene, clip, slic
 		return "", fmt.Errorf("%w: %s", lipsync.ErrUntouched, res.Reason)
 	}
 	if res.FramesWithoutFace > 0 {
-		l.emitter.Warn(scene.ID, fmt.Sprintf("lip sync: no face in %d of %d frames (%d followed the last face): they are as they were", res.FramesWithoutFace, res.Frames, res.FramesFollowed))
+		l.emitter.WarnAs(scene.ID, warnLipsyncNoFace, map[string]any{"frames": res.FramesWithoutFace, "of": res.Frames, "followed": res.FramesFollowed},
+			fmt.Sprintf("lip sync: no face in %d of %d frames (%d followed the last face): they are as they were", res.FramesWithoutFace, res.Frames, res.FramesFollowed))
 	}
 	// the service writes no sound: the clip's own audio stream (silent or the sound of the clip) goes back with the new frames, untouched
 	tmp := out + ".part.mp4"
@@ -320,7 +336,7 @@ func (l *lipsyncStep) makeVocals(ctx context.Context) (string, error) {
 	if err := os.MkdirAll(joinDir(l.base, cache.Dir), 0o755); err != nil {
 		return "", err
 	}
-	if err := os.Rename(stem, joinDir(l.base, out)); err != nil {
+	if err := fsutil.Move(stem, joinDir(l.base, out)); err != nil {
 		return "", err
 	}
 	l.emitter.PhaseEnd("_global", "vocals", out)

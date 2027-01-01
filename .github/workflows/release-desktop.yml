@@ -17,7 +17,7 @@ name: Release desktop installers
 # on the branch `desktop`, after the main branch was merged into it. The name starts with `desktop-` so that the workflows of the `v*` tags do not run again.
 #
 # Run by hand ("Run workflow") it builds the three and publishes nothing: they are left as the artifacts `desktop-<system>`, to try them before tagging.
-# Runs only in the public repository on GitHub; in the Gitea of the house this file does nothing (the trial there is .gitea/workflows/desktop-windows.yml).
+# Runs only in the public repository on GitHub.
 #
 # dashboards-labs is a repository of its own: if it is private, give this repository a secret DASHBOARDS_READ_TOKEN that can read it.
 

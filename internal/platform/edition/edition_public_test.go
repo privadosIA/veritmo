@@ -42,6 +42,6 @@ func TestProviderHostsComeFromPresets(t *testing.T) {
 
 func TestPublicEdition(t *testing.T) {
 	if Private() || Name != "public" || DescribeLiteral() != "" || MergeLiteral() != "" || DetailModel() != "" || RefusalAdvice() || CivitaiEnabled() {
-		t.Fatal("the public edition must be the safe one")
+		t.Fatal("this build must be the safe one")
 	}
 }

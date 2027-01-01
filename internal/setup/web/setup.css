@@ -53,7 +53,7 @@ a { color: var(--lab-accent); }
 .can, .cannot { margin: 6px 0 0; }
 .facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 16px; margin: 0; }
 .facts dt { color: var(--lab-ink-dim); }
-.facts dd { margin: 0; }
+.facts dd { margin: 0; grid-column: 2; }
 
 .row { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-top: 1px solid var(--lab-line); }
 .row:first-child { border-top: 0; }
@@ -96,7 +96,7 @@ input[type=text] { font: inherit; width: 100%; color: var(--lab-ink); background
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }
-@media (max-width: 560px) { .hero { font-size: 34px; } .facts { grid-template-columns: 1fr; } }
+@media (max-width: 560px) { .hero { font-size: 34px; } .facts { grid-template-columns: 1fr; } .facts dd { grid-column: 1; } }
 
 /* the items of an install in folds: models, files and the rest */
 .fold { border-top: 1px solid var(--lab-line); padding: 4px 0; }
@@ -228,3 +228,12 @@ input[type=text] + .meta, .dirrow + .meta { display: block; margin-top: 8px; }
 .dialog .choice { margin-top: 14px; }
 .dialog .choice button { display: block; width: 100%; text-align: left; }
 .dialog .choice .meta { margin-top: 4px; }
+
+/* the stand-in screen: the blocks of what is coming, drawn and breathing, and a line that says what is being done */
+.skeleton { display: grid; gap: 10px; padding: 18px 20px; }
+.bone { display: block; border-radius: 6px; background: linear-gradient(90deg, var(--lab-surface-high) 25%, var(--lab-line) 50%, var(--lab-surface-high) 75%); background-size: 200% 100%; animation: bone 1.4s var(--lab-ease) infinite; }
+@keyframes bone { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+.loading-line { margin: 0; font-size: var(--lab-fs-section); display: flex; align-items: center; gap: 10px; }
+.dots { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--lab-line); border-top-color: var(--lab-accent); animation: turn 0.9s linear infinite; flex: none; }
+@keyframes turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .bone { animation: none; opacity: 0.7; } .dots { animation: none; border-top-color: var(--lab-accent); border-right-color: var(--lab-accent); } }

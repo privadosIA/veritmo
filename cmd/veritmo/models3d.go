@@ -26,8 +26,8 @@ const models3dUsage = `Usage: veritmo models3d generate (--prompt "text" | --ima
 
 Makes a 3D model (a .glb) from a picture or from a text and puts it in the pack "generated" of the model library.
 With a text, the picture is made first with the best image model installed here (the text is completed to show one
-object on a plain background). The 3D service runs in a container (docker/model3d): it is started for the call and
-stopped afterwards unless it was already running. Prints the model's id ("generated/<name>") on stdout.
+object on a plain background). The 3D service (the .NET program in bin/services, or the container of docker/model3d
+where the settings say docker) is started for the call and stopped afterwards unless it was already running. Prints the model's id ("generated/<name>") on stdout.
 
 Flags:
 `

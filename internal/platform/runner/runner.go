@@ -149,6 +149,13 @@ func shortArgs(args []string) string {
 }
 
 func (r *execRunner) Run(ctx context.Context, name string, args []string, opts ...Option) ([]byte, error) {
+	if name == "nvidia-smi" && len(opts) == 0 { // see nvsmi.go: every call wakes the driver, and the server asks many times
+		return smiCache.do(args, func() ([]byte, error) { return r.run(ctx, name, args, opts...) })
+	}
+	return r.run(ctx, name, args, opts...)
+}
+
+func (r *execRunner) run(ctx context.Context, name string, args []string, opts ...Option) ([]byte, error) {
 	cfg := &runConfig{}
 	for _, o := range opts {
 		o(cfg)

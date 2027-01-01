@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"veritmo/internal/platform/agegate/gatetest"
 	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
@@ -37,7 +38,7 @@ func TestRedrawWithRunsSdOnceOnTheFreestCardWithTheSeedAndTheInstruction(t *test
 	cfg := &config.Config{Defaults: config.Defaults{Sampler: "euler", FPS: 30, Resolution: "512x512", Steps: 20, Retouch: retouch}}
 	view, scene := cfg.RetouchView(config.Scene{ID: "costume", Speed: 1, Prompt: "Redraw her in a yellow raincoat", Retouch: ref})
 	gpus := []workspace.GPUStatus{{Index: 0, FreeVRAMMB: 4000}, {Index: 1, FreeVRAMMB: 11000}}
-	got, err := redrawWith(context.Background(), fr, gpus, scene, view.Defaults, 77)
+	got, err := redrawWith(context.Background(), fr, gpus, scene, view.Defaults, 77, gatetest.Everything())
 	if err != nil {
 		t.Fatal(err)
 	}

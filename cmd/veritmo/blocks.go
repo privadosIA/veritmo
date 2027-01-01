@@ -283,13 +283,16 @@ func blockFrame(ctx context.Context, store hyperframes.Store, args []string, run
 		fmt.Fprintf(stderr, "blocks frame: %v\n", err)
 		return 1
 	}
-	sess, _, err := hyperframes.Drawer{Store: store, Browser: browser.Path, Runtime: runtime, Limits: motion.Limits{Load: 60 * time.Second, Frame: 60 * time.Second}}.Open(ctx, args[0], "")
+	sess, _, lacked, err := hyperframes.Drawer{Store: store, Browser: browser.Path, Runtime: runtime, Limits: motion.Limits{Load: 60 * time.Second, Frame: 60 * time.Second}}.Open(ctx, args[0], "")
 	if err != nil {
 		fmt.Fprintf(stderr, "blocks frame: %v\n", err)
 		return 1
 	}
 	defer sess.Close()
 	png, err := sess.Frame(ctx, t)
+	if err == nil {
+		err = lacked()
+	}
 	if err != nil {
 		fmt.Fprintf(stderr, "blocks frame: %v\n", err)
 		return 1

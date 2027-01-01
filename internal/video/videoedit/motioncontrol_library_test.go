@@ -15,8 +15,13 @@ import (
 
 type storeLibrary struct{ st *motionlib.Store }
 
-func (l storeLibrary) Window(id string, start float64) (motionlib.Window, error) {
-	return l.st.WindowAt(id, start)
+func (l storeLibrary) Window(id string, start float64, frames int) (motionlib.Window, error) {
+	return l.st.WindowAt(id, start, frames)
+}
+
+func (l storeLibrary) Pictures(id string) (int, error) {
+	m, err := l.st.Ready(id)
+	return m.Frames, err
 }
 
 // readyMotion puts a motion of `frames` control frames into a library: the frame k is a grey of 3k in a 832x480
@@ -62,7 +67,8 @@ func greyAt(t *testing.T, path string, x, y int) float64 {
 }
 
 func TestMotionControl_AMotionOfTheLibraryGivesItsWindowFittedToThePictureWithoutVisionWork(t *testing.T) {
-	c := NewCatalog()
+	c := motionCatalog()
+	withModels(t)
 	st, id := readyMotion(t, 64) // 4 s
 	withLibrary(c, storeLibrary{st})
 	v, sd := &stubVision{ready: true, people: true}, &sdStandIn{frames: 33}
@@ -96,8 +102,12 @@ func TestMotionControl_AMotionOfTheLibraryGivesItsWindowFittedToThePictureWithou
 	if !controlHasSize(control, 480, 832) || arg(sd.args, "-W") != "480" || arg(sd.args, "-H") != "832" {
 		t.Errorf("the shape follows the picture: %v", sd.args)
 	}
-	if len(res.Notes) != 1 || !strings.Contains(res.Notes[0], "1.0 to 3.1 s") || !strings.Contains(res.Notes[0], id) {
+	if len(res.Notes) != 2 || !strings.Contains(res.Notes[0], "1.0 to 3.1 s") || !strings.Contains(res.Notes[0], id) {
 		t.Errorf("notes = %v: the result says which window was used", res.Notes)
+	}
+	// and each note has its code with the figures, for a screen
+	if len(res.NoteCodes) != 2 || res.NoteCodes[0].Code != NoteMotionUsed || res.NoteCodes[0].Values["motion"] != id || res.NoteCodes[1].Code != NoteSmallModel {
+		t.Errorf("note codes = %+v", res.NoteCodes)
 	}
 	if res.Engine != "wan2.1-vace-1.3b" || res.FPS != 16 {
 		t.Errorf("res = %+v", res)
@@ -125,7 +135,8 @@ func TestMotionControl_AMotionOfTheLibraryGivesItsWindowFittedToThePictureWithou
 }
 
 func TestMotionControl_AWindowPastTheEndOrAMotionThatIsNotReadyIsRefused(t *testing.T) {
-	c := NewCatalog()
+	c := motionCatalog()
+	withModels(t)
 	st, id := readyMotion(t, 64) // 4 s: the window of 2.06 s fits from 0 to 1.9 s
 	withLibrary(c, storeLibrary{st})
 	withStubs(c, &stubVision{ready: true, people: true}, &sdStandIn{frames: 33})

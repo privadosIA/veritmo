@@ -122,26 +122,36 @@ if [[ -e "${REPO_DIR}" && ! -d "${REPO_DIR}/.git" ]]; then
     echo "[build-sd] ${REPO_DIR} holds no repository (a restored build cache): cloning around it."
     mkdir -p "$(dirname "${REPO_DIR}")"
     tmp_clone="${REPO_DIR}.clone"; rm -rf "${tmp_clone}"
-    git clone --recursive "${REPO_URL}" "${tmp_clone}"
+    git clone "${REPO_URL}" "${tmp_clone}"
     if [[ -d "${REPO_DIR}/build" ]]; then mv "${REPO_DIR}/build" "${tmp_clone}/build"; fi
     rm -rf "${REPO_DIR}"
     mv "${tmp_clone}" "${REPO_DIR}"
 fi
 
+# The clone is NOT recursive: the submodules are those of SD_REF, not of the head of the repository. A recursive clone brings the ones the head has (thirdparty/cutlass,
+# thirdparty/opus, with their own licences), the checkout of SD_REF, which does not have them, leaves them in the tree as untracked leftovers, and the packaging of
+# sd finds their licences in it ("carries a licence that does not go into sd"). So: clone, check out the pin, clear what it does not track, and only then
+# bring the submodules it does name.
+ref=()
 if [[ -d "${REPO_DIR}/.git" ]]; then
     echo "[build-sd] Repo already present at ${REPO_DIR} — fetching."
     git -C "${REPO_DIR}" fetch --tags --force origin
 else
-    echo "[build-sd] Cloning ${REPO_URL} (recursive) …"
+    echo "[build-sd] Cloning ${REPO_URL} …"
     mkdir -p "$(dirname "${REPO_DIR}")"
     # a variant borrows the objects of the first clone when it is there: it is a few hundred MB less to download
-    ref=()
     if [[ -n "${SD_VARIANT}" && -d "${BUILD_ROOT}/third_party/stable-diffusion.cpp/.git" ]]; then ref=(--reference "${BUILD_ROOT}/third_party/stable-diffusion.cpp"); fi
-    git -c submodule.alternateErrorStrategy=info clone --recursive ${ref[@]+"${ref[@]}"} "${REPO_URL}" "${REPO_DIR}"
+    git clone ${ref[@]+"${ref[@]}"} "${REPO_URL}" "${REPO_DIR}"
 fi
 echo "[build-sd] Pinning to ${SD_REF}"
 git -C "${REPO_DIR}" checkout --detach "${SD_REF}"
-git -C "${REPO_DIR}" submodule update --init --recursive
+# what an earlier run left (the submodules of another revision, a folder of a build that stopped half-way) is not part of this revision; the build folder is kept
+git -C "${REPO_DIR}" clean -ffd -e build
+if [[ ${#ref[@]} -gt 0 ]]; then
+    git -C "${REPO_DIR}" -c submodule.alternateLocation=superproject -c submodule.alternateErrorStrategy=info submodule update --init --recursive
+else
+    git -C "${REPO_DIR}" submodule update --init --recursive
+fi
 
 # ── 2. Verify the toolchain of the backend ───────────────────────────────────
 if [[ "${BACKEND}" == "cpu" ]]; then

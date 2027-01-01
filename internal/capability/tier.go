@@ -149,7 +149,7 @@ func summary(t Table, verdict map[string]string) (can, cannot Text) {
 	}
 	can = Text{ES: "Funciona: " + list(yes, true) + ".", EN: "It runs: " + list(yes, false) + "."}
 	if len(no) == 0 {
-		return can, Text{ES: "No se queda nada fuera.", EN: "Nothing is left out."}
+		return can, Text{ES: "Ninguna de las áreas se queda fuera (que algún modelo grande no quepa es otra cosa).", EN: "No area is left out (a big model that does not fit is another matter)."}
 	}
 	return can, Text{ES: "No cabe: " + list(no, true) + ".", EN: "It does not fit: " + list(no, false) + "."}
 }

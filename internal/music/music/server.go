@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 	"veritmo/internal/platform/httpclient"
+	"veritmo/internal/platform/proc"
 	"veritmo/internal/platform/runner"
 )
 
@@ -518,18 +519,20 @@ func startProcess(ctx context.Context, o StartOptions) (*Process, error) {
 	cmd.Env = append(os.Environ(), o.Env...)
 	tail := &runner.TailBuffer{Max: logTail}
 	cmd.Stdout, cmd.Stderr = tail, tail
-	if err := cmd.Start(); err != nil {
+	// in its own group (Unix) or job (Windows), as the other programs of a run: stopping it ends what it started too
+	tree, err := proc.Start(cmd)
+	if err != nil {
 		return nil, fmt.Errorf("ace-server: cannot start %s: %w", o.Binary, err)
 	}
 	exited := make(chan struct{})
-	go func() { _ = cmd.Wait(); close(exited) }()
+	go func() { _ = cmd.Wait(); tree.Close(); close(exited) }()
 	stop := func() error {
 		select {
 		case <-exited:
 			return nil
 		default:
 		}
-		_ = cmd.Process.Kill()
+		_ = tree.Kill()
 		<-exited
 		return nil
 	}

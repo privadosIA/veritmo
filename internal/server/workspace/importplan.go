@@ -127,7 +127,7 @@ func (s *planStore) replaceUsed(id string, p installplan.Plan, used map[string]b
 
 // componentProgram is the program on the PATH that stands for a component of the manifest; a component that is not here is taken to be installed (the
 // plan does not claim what it cannot check).
-var componentProgram = map[string]string{"sd": "sd", "acestep": "ace-server", "whisper-cli": "whisper-cli", "demucs": "demucs", "piper": "piper"}
+var componentProgram = map[string]string{"sd": "sd", "acestep": "ace-server", "whisper-cli": "whisper-cli", "demucs": "demucs", "piper": "piper", "kimodo": "kmd-generate"}
 
 // componentOfKind is the program a catalog entry of that kind runs on.
 func componentOfKind(kind string) []string {
@@ -140,6 +140,8 @@ func componentOfKind(kind string) []string {
 		return []string{"piper"}
 	case "transcription":
 		return []string{"whisper-cli"}
+	case "gesture":
+		return []string{"kimodo"}
 	case "heartmula", "diffrhythm2":
 		return []string{kind}
 	case "ace-music", "yue2", "stable-audio":

@@ -151,7 +151,7 @@ func TestImporter_TheRecordsOfTheMotionsBecomeRowsAndTheirFilesStay(t *testing.T
 			t.Fatal(err)
 		}
 	}
-	if w, err := s.WindowAt(ready.ID, 0); err != nil || w.Dir != s.ControlDir(ready.ID) {
+	if w, err := s.WindowAt(ready.ID, 0, WindowFrames); err != nil || w.Dir != s.ControlDir(ready.ID) {
 		t.Fatalf("%+v %v", w, err)
 	}
 	// a second import creates nothing and overwrites nothing

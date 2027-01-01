@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"veritmo/internal/platform/agegate/gatetest"
 	"veritmo/internal/platform/cache"
 
 	"veritmo/internal/platform/runner"
@@ -69,8 +70,8 @@ func TestRun_UsesUnsetSeedSentinelWhenSceneSeedIsNil(t *testing.T) {
 	scene := config.Scene{ID: "s1", Prompt: "a cat"}
 	defaults := config.Defaults{Model: "model.safetensors", Resolution: "512x512", Sampler: "euler", Steps: 20}
 
-	if err := Run(context.Background(), fr, scene, defaults, "out.png", nil); err != nil {
-		t.Fatalf("Run() error = %v, want nil", err)
+	if err := Run(context.Background(), fr, scene, defaults, "out.png", nil, gatetest.Everything()); err != nil {
+		t.Fatalf("Run(, gatetest.Everything()) error = %v, want nil", err)
 	}
 
 	calls := fr.Calls()
@@ -99,8 +100,8 @@ func TestRun_PassesEnvOverrides(t *testing.T) {
 	scene := config.Scene{ID: "s1", Prompt: "a cat"}
 	defaults := config.Defaults{Model: "model.safetensors", Resolution: "512x512", Sampler: "euler", Steps: 20}
 
-	if err := Run(context.Background(), fr, scene, defaults, "out.png", []string{"CUDA_VISIBLE_DEVICES=1"}); err != nil {
-		t.Fatalf("Run() error = %v, want nil", err)
+	if err := Run(context.Background(), fr, scene, defaults, "out.png", []string{"CUDA_VISIBLE_DEVICES=1"}, gatetest.Everything()); err != nil {
+		t.Fatalf("Run(, gatetest.Everything()) error = %v, want nil", err)
 	}
 
 	calls := fr.Calls()
@@ -115,8 +116,8 @@ func TestRun_PropagatesRunnerError(t *testing.T) {
 	scene := config.Scene{ID: "s1", Prompt: "a cat"}
 	defaults := config.Defaults{Model: "m", Resolution: "512x512", Sampler: "euler", Steps: 1}
 
-	if err := Run(context.Background(), fr, scene, defaults, "out.png", nil); err == nil {
-		t.Fatal("Run() error = nil, want non-nil")
+	if err := Run(context.Background(), fr, scene, defaults, "out.png", nil, gatetest.Everything()); err == nil {
+		t.Fatal("Run(, gatetest.Everything()) error = nil, want non-nil")
 	}
 }
 
@@ -154,7 +155,7 @@ const sdLoadOutput = "[I] loading tensors completed, taking 0.20s (read: 0.04s)\
 func TestRunVariant_ReportsTheModelLoadSdSays(t *testing.T) {
 	fr := runner.NewFakeRunner()
 	fr.Script(runner.ScriptedResult{Stdout: []byte(sdLoadOutput)})
-	res, err := RunVariant(context.Background(), fr, config.Scene{ID: "a", Prompt: "a cat"}, config.Defaults{Model: "m.safetensors", Resolution: "512x512", Sampler: "euler", Steps: 5}, 0, 1, "a.png", nil)
+	res, err := RunVariant(context.Background(), fr, config.Scene{ID: "a", Prompt: "a cat"}, config.Defaults{Model: "m.safetensors", Resolution: "512x512", Sampler: "euler", Steps: 5}, 0, 1, "a.png", nil, gatetest.Everything())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -165,7 +166,7 @@ func TestRunVariant_ReportsTheModelLoadSdSays(t *testing.T) {
 
 func TestRunVariant_LoadIsZeroWhenSdSaysNothing(t *testing.T) {
 	fr := runner.NewFakeRunner()
-	res, err := RunVariant(context.Background(), fr, config.Scene{ID: "a", Prompt: "a cat"}, config.Defaults{Model: "m.safetensors", Resolution: "512x512", Sampler: "euler", Steps: 5}, 0, 1, "a.png", nil)
+	res, err := RunVariant(context.Background(), fr, config.Scene{ID: "a", Prompt: "a cat"}, config.Defaults{Model: "m.safetensors", Resolution: "512x512", Sampler: "euler", Steps: 5}, 0, 1, "a.png", nil, gatetest.Everything())
 	if err != nil || res.LoadMs != 0 {
 		t.Errorf("res = %+v, err = %v; want LoadMs 0 and no error", res, err)
 	}
@@ -177,7 +178,7 @@ func TestRunVariant_AddsTheLoadOfEveryAttemptWhenTheCardRunsOut(t *testing.T) {
 		runner.ScriptedResult{Stdout: []byte("[I] loading tensors completed, taking 1.00s\n"), Err: errors.New("sd: CUDA error: out of memory")},
 		runner.ScriptedResult{Stdout: []byte("[I] loading tensors completed, taking 2.00s\n")},
 	)
-	res, err := RunVariant(context.Background(), fr, config.Scene{ID: "a", Prompt: "a cat"}, config.Defaults{Model: "m.safetensors", Resolution: "1024x1024", Sampler: "euler", Steps: 5}, 0, 1, "a.png", nil)
+	res, err := RunVariant(context.Background(), fr, config.Scene{ID: "a", Prompt: "a cat"}, config.Defaults{Model: "m.safetensors", Resolution: "1024x1024", Sampler: "euler", Steps: 5}, 0, 1, "a.png", nil, gatetest.Everything())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -231,7 +232,7 @@ func TestRunVariant_LoRAsAreTagsInThePromptWithTheirTriggersFirstAndTheirFolder(
 	scene := config.Scene{ID: "s1", Prompt: "a cat"}
 	defaults := config.Defaults{Model: "model.safetensors", Resolution: "512x512", Sampler: "euler", Steps: 20,
 		LoRAs: []config.LoRA{{File: "models/loras/a.safetensors", Trigger: "ohwx"}, {File: "models/loras/b.safetensors", Weight: &w}}}
-	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 5, "out.png", nil); err != nil {
+	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 5, "out.png", nil, gatetest.Everything()); err != nil {
 		t.Fatal(err)
 	}
 	args := fr.Calls()[0].Args
@@ -250,7 +251,7 @@ func TestRunVariant_LoRAsAreTagsInThePromptWithTheirTriggersFirstAndTheirFolder(
 	// the scene's own list replaces the project's
 	scene.LoRAs = []config.LoRA{{File: "models/loras/c.safetensors"}}
 	fr2 := runner.NewFakeRunner()
-	if _, err := RunVariant(context.Background(), fr2, scene, defaults, 0, 5, "out.png", nil); err != nil {
+	if _, err := RunVariant(context.Background(), fr2, scene, defaults, 0, 5, "out.png", nil, gatetest.Everything()); err != nil {
 		t.Fatal(err)
 	}
 	for i, a := range fr2.Calls()[0].Args {
@@ -265,7 +266,7 @@ func TestRunVariant_LoRAsInTwoFoldersAreRefused(t *testing.T) {
 	defaults := config.Defaults{Model: "model.safetensors", Resolution: "512x512", Sampler: "euler", Steps: 20,
 		LoRAs: []config.LoRA{{File: "models/loras/a.safetensors"}, {File: "models/other/b.safetensors"}}}
 	fr := runner.NewFakeRunner()
-	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 5, "out.png", nil); err == nil || !strings.Contains(err.Error(), "different folders") {
+	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 5, "out.png", nil, gatetest.Everything()); err == nil || !strings.Contains(err.Error(), "different folders") {
 		t.Fatalf("err = %v", err)
 	}
 	if len(fr.Calls()) != 0 {
@@ -278,7 +279,7 @@ func TestRunVariant_AnIdeogramEditRunsItsOwnBinaryWithEveryReferenceInOrder(t *t
 	scene := config.Scene{ID: "s1", Prompt: "the girl of the first image and the man of the second on a stage", InitImage: "marina.png", RetouchRefs: []string{"ana.png", "luis.png"}}
 	defaults := config.Defaults{Resolution: "1024x576", Sampler: "euler", Steps: 12,
 		ModelSet: &config.ModelSet{Ideogram: true, Edit: true, DiffusionModel: "models/ideogram.gguf", LLM: "models/qwen3vl.gguf", VAE: "models/flux2-vae.safetensors"}}
-	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 5, "out.png", nil); err != nil {
+	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 5, "out.png", nil, gatetest.Everything()); err != nil {
 		t.Fatal(err)
 	}
 	call := fr.Calls()[0]
@@ -308,7 +309,7 @@ func TestRunVariant_OtherModelsKeepTheStableBinary(t *testing.T) {
 	fr := runner.NewFakeRunner()
 	scene := config.Scene{ID: "s1", Prompt: "a cat"}
 	defaults := config.Defaults{Model: "model.safetensors", Resolution: "512x512", Sampler: "euler", Steps: 20}
-	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 5, "out.png", nil); err != nil {
+	if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 5, "out.png", nil, gatetest.Everything()); err != nil {
 		t.Fatal(err)
 	}
 	if got := fr.Calls()[0].Name; got != Binary {
@@ -335,7 +336,7 @@ func TestRunVariant_OnlyAnIdeogramEditWrapsThePrompt(t *testing.T) {
 		fr := runner.NewFakeRunner()
 		scene := config.Scene{ID: "s1", Prompt: "a cat"}
 		defaults := config.Defaults{Resolution: "512x512", Sampler: "euler", Steps: 12, ModelSet: set}
-		if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 5, "out.png", nil); err != nil {
+		if _, err := RunVariant(context.Background(), fr, scene, defaults, 0, 5, "out.png", nil, gatetest.Everything()); err != nil {
 			t.Fatal(err)
 		}
 		if strings.Contains(strings.Join(fr.Calls()[0].Args, " "), "<|im_start|>") {

@@ -295,7 +295,7 @@ func findFile(ctx context.Context, file string, sources []string, civitai, adult
 			found, note = findHuggingFace(ctx, file)
 		case SourceCivitai:
 			if !civitai {
-				note = "this edition does not download from Civitai, so it is not searched"
+				note = "Veritmo does not download from Civitai, so it is not searched"
 			} else {
 				found, note = findCivitai(ctx, file, adult)
 			}

@@ -17,30 +17,60 @@ import (
 // ModelsSettingFile is the user file that names the models directory when neither the flag nor MODELS_DIR does.
 const ModelsSettingFile = "models-dir"
 
+// Elsewhere is dir when it names a folder other than the install's own models/ (relative to the working directory), and "" when it names that one:
+// an install whose models are inside it has no models directory to watch, also when it is named (`--models-dir models`).
+func Elsewhere(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	a, err1 := filepath.Abs(dir)
+	b, err2 := filepath.Abs("models")
+	if err1 == nil && err2 == nil && a == b {
+		return ""
+	}
+	return dir
+}
+
 // ResolveModelsDir gives the models directory: the flag, else MODELS_DIR, else the first line of
 // <config dir>/veritmo/models-dir. "" means none (models/ stays where it is); MODELS_DIR=off ignores the file.
 func ResolveModelsDir(flagValue string, getenv func(string) string, configDir string) string {
+	dir, _ := ResolveModelsDirSource(flagValue, getenv, configDir)
+	return dir
+}
+
+// The places ResolveModelsDirSource says a models directory came from.
+const (
+	SourceFlag     = "flag"
+	SourceEnv      = "env"
+	SourceUserFile = "user-file"
+)
+
+// ResolveModelsDirSource is ResolveModelsDir with the place the answer comes from ("" when there is none).
+func ResolveModelsDirSource(flagValue string, getenv func(string) string, configDir string) (dir, source string) {
 	if v := strings.TrimSpace(flagValue); v != "" {
-		return v
+		return v, SourceFlag
 	}
 	if v, ok := lookup(getenv, "MODELS_DIR"); ok {
 		switch strings.ToLower(strings.TrimSpace(v)) {
 		case "off", "none", "0":
-			return ""
+			return "", ""
 		}
 		if strings.TrimSpace(v) != "" {
-			return strings.TrimSpace(v)
+			return strings.TrimSpace(v), SourceEnv
 		}
 	}
 	if configDir == "" {
-		return ""
+		return "", ""
 	}
 	b, err := os.ReadFile(filepath.Join(legacyname.Dir(configDir), ModelsSettingFile))
 	if err != nil {
-		return ""
+		return "", ""
 	}
 	line, _, _ := strings.Cut(string(b), "\n")
-	return strings.TrimSpace(line)
+	if line = strings.TrimSpace(line); line != "" {
+		return line, SourceUserFile
+	}
+	return "", ""
 }
 
 func lookup(getenv func(string) string, key string) (string, bool) {

@@ -1,7 +1,7 @@
 # release Specification
 
 ## Purpose
-TBD - created by archiving change prepare-release-0-1. Update Purpose after archive.
+What a published version of Veritmo must carry and respect. It covers versioning and changelog, the two published images and what they may not contain, licence display and acceptance (including Stable Fast 3D), the project site, the stated hardware requirements and the description of the repository family.
 
 ## Requirements
 
@@ -11,11 +11,11 @@ The binary SHALL carry a version set at build time from the release tag (`dev` w
 
 #### Scenario: A release build
 - **WHEN** the binary is built from the tag `v0.1.0`
-- **THEN** `--version` prints `veritmo 0.1.0 (public edition)` and the info metric has `version="0.1.0"`
+- **THEN** `--version` prints a line with `veritmo 0.1.0` and the info metric has `version="0.1.0"`
 
 ### Requirement: Every release has a changelog entry
 
-`CHANGELOG.md` SHALL follow the Keep a Changelog format with a dated section per version, grouped by what a user can do, and an `[Unreleased]` section; the GitHub release of a tag SHALL carry that version's section as its notes; `docs/RELEASING.md` SHALL list the steps of a release, including adding a line to `[Unreleased]` when a change is archived.
+`CHANGELOG.md` SHALL follow the Keep a Changelog format with a dated section per version, grouped by what a user can do, and an `[Unreleased]` section; the GitHub release of a tag SHALL carry that version's section as its notes.
 
 #### Scenario: The first release
 - **WHEN** `v0.1.0` is published
@@ -23,7 +23,7 @@ The binary SHALL carry a version set at build time from the release tag (`dev` w
 
 ### Requirement: Only the server and tools images are published, and they hold no model
 
-A `v*` tag on the public repository SHALL build and push `ghcr.io/privadosia/veritmo-server` and `ghcr.io/privadosia/veritmo-tools` for `linux/amd64` with the version, its major and minor, and `latest`. No other image of the project SHALL be published by it. Before pushing, each image SHALL be checked and the release SHALL fail, naming the paths, when it holds a file with a model extension (`.gguf`, `.safetensors`, `.ckpt`, `.pt`, `.pth`, `.onnx`, or `.bin` over 10 MB), any file over 200 MB, or the source of Stable Fast 3D. Each published image SHALL carry the project's `LICENSE`, `NOTICE` and `THIRD_PARTY.md`, and `docs/IMAGES.md` SHALL list every component of it with its licence. `compose.yaml` SHALL name the published images and keep their `build:` blocks.
+A `v*` tag on the public repository SHALL build and push `ghcr.io/privadosia/veritmo-server` and `ghcr.io/privadosia/veritmo-tools` for `linux/amd64` with the version, its major and minor, and `latest`. No other image of the project SHALL be published by it. Before pushing, each image SHALL be checked and the release SHALL fail, naming the paths, when it holds a file with a model extension (`.gguf`, `.safetensors`, `.ckpt`, `.pt`, `.pth`, `.onnx`, or `.bin` over 10 MB), any file over 200 MB that is not a shared or static library, or the source of Stable Fast 3D. Each published image SHALL carry the project's `LICENSE`, `NOTICE` and `THIRD_PARTY.md`, and `docs/IMAGES.md` SHALL list every component of it with its licence. `compose.yaml` SHALL name the published images and keep their `build:` blocks.
 
 #### Scenario: A clean machine
 - **WHEN** after `v0.1.0`, on a machine that never built them, `compose-init.sh` and `docker compose up -d` run

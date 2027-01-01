@@ -46,7 +46,7 @@ type speechClip struct {
 // modelSpeechScenes turns a shot into its clips: one for each line (a line too long for a clip is cut at its pauses, in several) and, for a silent shot, one that
 // lasts its seconds. base is the shot's scene with its picture chosen (prompt, retouch, seed); every clip starts from that same picture. Each clip lasts what
 // the frames of the engine allow for what is said in it.
-func modelSpeechScenes(anim *config.Animate, base config.Scene, s Shot, t Treatment, movement string) ([]speechClip, error) {
+func modelSpeechScenes(anim *config.Animate, base config.Scene, s Shot, t Treatment, language, movement string) ([]speechClip, error) {
 	clip := func(id string, secs float64, prompt string) (config.Scene, float64, error) {
 		fit, err := anim.FitClip(secs, modelClipSeconds)
 		if err != nil {
@@ -82,7 +82,7 @@ func modelSpeechScenes(anim *config.Animate, base config.Scene, s Shot, t Treatm
 			id = fmt.Sprintf("%s-%d", base.ID, i+1)
 		}
 		secs := float64(len(strings.Fields(l.Text)))/modelWordsPerSecond + modelSpeechLead
-		sc, length, err := clip(id, secs, SpeechPrompt(t, l, movement))
+		sc, length, err := clip(id, secs, SpeechPrompt(t, l, language, movement))
 		if err != nil {
 			return nil, err
 		}
@@ -99,9 +99,14 @@ func modelSpeechScenes(anim *config.Animate, base config.Scene, s Shot, t Treatm
 // and to speak to the lens. It is short, because the model follows the end of a prompt less the longer it is.
 const SteadyActing = "The face keeps the same features all along. Calm, natural acting: one gesture at most, never repeated, and the eyes stay on the person spoken to."
 
-// SpeechPrompt is what the video model is asked for a line: the movement of the shot and who says what, in Spanish and with feeling. The speaker is named with
+// spokenNames are the languages a line can be asked for by name.
+var spokenNames = map[string]string{"es": "Spanish", "en": "English", "fr": "French", "de": "German", "it": "Italian", "pt": "Portuguese",
+	"ca": "Catalan", "nl": "Dutch", "pl": "Polish", "ru": "Russian", "ja": "Japanese", "zh": "Chinese", "ko": "Korean"}
+
+// SpeechPrompt is what the video model is asked for a line: the movement of the shot and who says what, in the story's language (a code such as "es" or
+// "en_US"; one with no name here is not named, and the model reads it from the words) and with feeling. The speaker is named with
 // what the story says of them (the man, the woman), because the shot may show two people and the model must know whose mouth moves.
-func SpeechPrompt(t Treatment, l Line, movement string) string {
+func SpeechPrompt(t Treatment, l Line, language, movement string) string {
 	who := l.Who
 	switch t.Genders[l.Who] {
 	case GenderFemale:
@@ -109,7 +114,12 @@ func SpeechPrompt(t Treatment, l Line, movement string) string {
 	case GenderMale:
 		who = "The man " + l.Who
 	}
-	said := fmt.Sprintf(`%s says clearly in Spanish, with feeling: "%s"`, who, strings.ReplaceAll(strings.TrimSpace(l.Text), `"`, "'"))
+	code, _, _ := strings.Cut(strings.ReplaceAll(strings.ToLower(strings.TrimSpace(language)), "-", "_"), "_")
+	in := ""
+	if name := spokenNames[code]; name != "" {
+		in = " in " + name
+	}
+	said := fmt.Sprintf(`%s says clearly%s, with feeling: "%s"`, who, in, strings.ReplaceAll(strings.TrimSpace(l.Text), `"`, "'"))
 	movement = strings.TrimSpace(movement)
 	if movement == "" {
 		return said + " " + SteadyActing

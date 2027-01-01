@@ -7,6 +7,7 @@ package musicmotion
 import (
 	"math"
 
+	"veritmo/internal/music/musicmotion/looks"
 	"veritmo/internal/platform/fsutil"
 )
 
@@ -57,7 +58,15 @@ func raw(s Script, parts map[string]Part, fps, width, height int) (seconds float
 	if area <= 0 {
 		area = 1
 	}
-	s, _ = s.WithTrack() // a piece's `background` counts as the item it becomes
+	s, _ = s.WithTrack()                      // a piece's `background` counts as the item it becomes
+	if info, ok := looks.InfoOf(s.Look); ok { // a film is drawn scene by scene at the measured cost of its look
+		for _, p := range s.Pieces {
+			n := int(math.Round((p.End - p.Start) * float64(fps)))
+			seconds += (p.End-p.Start)*info.SecondsIn(p.Set)*area + perSceneOverheadSeconds
+			frames += n
+		}
+		return seconds, frames
+	}
 	for _, p := range s.Pieces {
 		n := int(math.Round((p.End - p.Start) * float64(fps)))
 		if p.Blender != nil {

@@ -69,7 +69,14 @@ func TestCatalogAnimateDiff_InstalledWhenTheModuleIsInModelsVideo(t *testing.T) 
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
 	}
+	// the file has the size the catalog gives (sparse): a file of another size is not the module
 	if err := os.WriteFile(filepath.Join(dir, "mm_sd15_v3.safetensors"), []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if installed() {
+		t.Fatal("a file of one byte is not the module")
+	}
+	if err := os.Truncate(filepath.Join(dir, "mm_sd15_v3.safetensors"), 836618008); err != nil {
 		t.Fatal(err)
 	}
 	if !installed() {

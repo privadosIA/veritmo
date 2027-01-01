@@ -11,6 +11,16 @@ import (
 	"veritmo/internal/platform/sched"
 )
 
+// A deploy that still sets the variable by its former name is heard.
+func TestTheDeviceIsAskedAlsoByTheFormerNameOfItsVariable(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	t.Setenv("VERITMO_ASSISTANT_DEVICE", "")
+	t.Setenv("MO_ASSISTANT_DEVICE", DeviceCPU)
+	if got := DeviceFromEnv(); got != DeviceCPU {
+		t.Errorf("MO_ASSISTANT_DEVICE=cpu gives %q", got)
+	}
+}
+
 func TestChooseDevice(t *testing.T) {
 	free := func(gib int64) func() (int64, error) { return func() (int64, error) { return gib * sched.GiB, nil } }
 	for _, tc := range []struct {

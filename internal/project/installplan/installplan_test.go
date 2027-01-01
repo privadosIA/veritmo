@@ -40,8 +40,9 @@ func testEnv(installed ...string) Env {
 			}
 			return ComponentState{Installed: true, Version: "1.0.0"}
 		},
-		AllowedHosts: []string{"huggingface.co", "civitai.com"},
-		Tokens:       map[string]bool{},
+		AllowedHosts:     []string{"huggingface.co", "civitai.com"},
+		CivitaiDownloads: true,
+		Tokens:           map[string]bool{},
 	}
 }
 
@@ -389,5 +390,14 @@ func TestResolve_OutsideLicences(t *testing.T) {
 	env.LicenceAccepted = func(id string) bool { return id == "hf:b/closed" }
 	if p2 := Resolve([]Need{{File: "closed.safetensors", URL: "https://huggingface.co/b/closed/resolve/main/closed.safetensors"}}, env); p2.Install[0].Licence != "" || len(p2.Licences) != 0 {
 		t.Errorf("an accepted licence is not asked again: %+v", p2)
+	}
+}
+
+// An address of Civitai that a file recorded is not proposed where the edition does not download from it, even when the host is on the list.
+func TestACivitaiAddressIsNotProposedWithoutCivitai(t *testing.T) {
+	env := Env{AllowedHosts: []string{"civitai.com"}, Installed: func(string) bool { return false }}
+	p := Resolve([]Need{{File: "x.safetensors", URL: "https://civitai.com/api/download/models/1"}}, env)
+	if len(p.Install) != 0 || len(p.Unresolved) != 1 || !strings.Contains(p.Unresolved[0].Reason, "does not download from Civitai") {
+		t.Errorf("install %+v, unresolved %+v", p.Install, p.Unresolved)
 	}
 }

@@ -106,15 +106,15 @@ func TestWindowAt(t *testing.T) {
 	eachStore(t, func(t *testing.T, newStore func(dir string) *Store) {
 		st := newStore(t.TempDir())
 		m, _ := st.Create("x", nil)
-		if _, err := st.WindowAt(m.ID, 0); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "being prepared") {
+		if _, err := st.WindowAt(m.ID, 0, WindowFrames); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "being prepared") {
 			t.Errorf("processing: %v", err)
 		}
 		m.State, m.Error = StateFailed, "no person"
 		_ = st.Save(m)
-		if _, err := st.WindowAt(m.ID, 0); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "no person") {
+		if _, err := st.WindowAt(m.ID, 0, WindowFrames); !errors.Is(err, ErrNotReady) || !strings.Contains(err.Error(), "no person") {
 			t.Errorf("failed: %v", err)
 		}
-		if _, err := st.WindowAt("mot-20260101-000000-abcdef", 0); !errors.Is(err, ErrNotFound) {
+		if _, err := st.WindowAt("mot-20260101-000000-abcdef", 0, WindowFrames); !errors.Is(err, ErrNotFound) {
 			t.Errorf("unknown: %v", err)
 		}
 		// ten seconds: 160 frames
@@ -130,7 +130,7 @@ func TestWindowAt(t *testing.T) {
 			{0, true, 0, 0, ""}, {4, true, 64, 4, ""}, {7.9, true, 126, 7.875, ""},
 			{8, false, 0, 0, "does not fit"}, {9.5, false, 0, 0, "does not fit"}, {-1, false, 0, 0, "does not fit"},
 		} {
-			w, err := st.WindowAt(m.ID, tc.start)
+			w, err := st.WindowAt(m.ID, tc.start, WindowFrames)
 			if tc.ok {
 				if err != nil || w.First != tc.first || w.From != tc.from || w.To != tc.from+float64(WindowFrames)/FPS || w.Dir != st.ControlDir(m.ID) {
 					t.Errorf("start %g: %+v, %v", tc.start, w, err)

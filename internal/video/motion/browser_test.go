@@ -98,7 +98,8 @@ func TestKnownBrowserPaths(t *testing.T) {
 	if mac := knownPaths("darwin", env); len(mac) < 2 || !strings.Contains(strings.Join(mac, "|"), "/Applications/Google Chrome.app") {
 		t.Errorf("macOS looks at /Applications: %v", mac)
 	}
-	if lin := knownPaths("linux", env); len(lin) != 0 {
-		t.Errorf("Linux finds its browser on the PATH (the launcher of get-chrome.sh is bin/chromium): %v", lin)
+	// Linux finds the browsers of its package manager on the PATH; the Chrome for Testing that `veritmo setup` unpacks has no launcher there, so its own folder is looked in
+	if lin := knownPaths("linux", env); len(lin) != 1 || !strings.HasSuffix(lin[0], filepath.Join("bin", "chrome-for-testing", "chrome-linux64", "chrome")) || !filepath.IsAbs(lin[0]) {
+		t.Errorf("Linux looks in the folder of the Chrome for Testing of setup and nowhere else: %v", lin)
 	}
 }

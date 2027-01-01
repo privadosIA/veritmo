@@ -14,6 +14,7 @@ import (
 
 	"veritmo/internal/assets3d"
 	"veritmo/internal/assets3d/generate"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/events"
 	"veritmo/internal/platform/musicsvc"
@@ -81,7 +82,7 @@ func runModels3D(ctx context.Context, cfg *config.Config, emitter *events.Emitte
 	exportDir := cfg.ExportDir()
 	manifestPath := path.Join(exportDir, "manifest.json")
 	if err := os.MkdirAll(joinDir(base, exportDir), 0o755); err != nil {
-		return "", fail(emitter, "_global", fmt.Sprintf("cannot create %s: %v", exportDir, err))
+		return "", fail(emitter, "_global", fmt.Sprintf("cannot create %s: %v", exportDir, err), err)
 	}
 	// The picture of a prompt is made with the project's image settings; a project that sets no size gets a square one.
 	pic := *cfg
@@ -112,15 +113,15 @@ func runModels3D(ctx context.Context, cfg *config.Config, emitter *events.Emitte
 		if err != nil {
 			var ue *musicsvc.UnavailableError
 			if errors.As(err, &ue) {
-				return "", fail(emitter, "_global", fmt.Sprintf("the 3D engine %s cannot be used (%s): %s", engine, ue.Reason, ue.Detail))
+				return "", fail(emitter, "_global", fmt.Sprintf("the 3D engine %s cannot be used (%s): %s", engine, ue.Reason, ue.Detail), err)
 			}
-			return "", fail(emitter, "_global", fmt.Sprintf("the 3D engine %s cannot be used: %v", engine, err))
+			return "", fail(emitter, "_global", fmt.Sprintf("the 3D engine %s cannot be used: %v", engine, err), err)
 		}
 		defer closeFn()
 		clients[engine] = c
 		v, err := c.EngineVersion(ctx, engine)
 		if err != nil {
-			return "", fail(emitter, "_global", fmt.Sprintf("the 3D engine %s cannot be used: %v", engine, err))
+			return "", fail(emitter, "_global", fmt.Sprintf("the 3D engine %s cannot be used: %v", engine, err), err)
 		}
 		versions[engine] = v
 	}
@@ -163,7 +164,7 @@ func runModels3D(ctx context.Context, cfg *config.Config, emitter *events.Emitte
 			return "", err
 		}
 		if err := flush(); err != nil {
-			return "", fail(emitter, "_global", fmt.Sprintf("export failed: %v", err))
+			return "", fail(emitter, "_global", fmt.Sprintf("export failed: %v", err), err)
 		}
 	}
 	if err := cache.SaveManifest(joinDir(base, cache.ManifestPath()), manifest); err != nil {
@@ -171,7 +172,7 @@ func runModels3D(ctx context.Context, cfg *config.Config, emitter *events.Emitte
 	}
 	emitter.PhaseStart("_global", "export")
 	if err := flush(); err != nil {
-		return "", fail(emitter, "_global", fmt.Sprintf("export failed: %v", err))
+		return "", fail(emitter, "_global", fmt.Sprintf("export failed: %v", err), err)
 	}
 	emitter.PhaseEnd("_global", "export", manifestPath)
 	return manifestPath, nil
@@ -222,8 +223,8 @@ func makeEntry(ctx context.Context, cfg *config.Config, emitter *events.Emitter,
 			continue
 		}
 		lines[i] = p.prev
-		if lines[i].Adult != e.Adult {
-			lines[i].Adult = e.Adult
+		if adult := adultModel(cfg, e); lines[i].Adult != adult {
+			lines[i].Adult = adult
 			if err := addToLibrary(base, services, p, lines[i]); err != nil {
 				emitter.Warn(e.ID, fmt.Sprintf("the mark of %s could not be changed in the library: %v", p.name, err))
 			}
@@ -247,7 +248,7 @@ func makeEntry(ctx context.Context, cfg *config.Config, emitter *events.Emitter,
 	}
 	pngs := map[string]string{}
 	if prompted {
-		if err := makePictures(ctx, cfg, emitter, execRunner, manifest, renderEnv, todo, pngs); err != nil {
+		if err := makePictures(ctx, cfg, emitter, execRunner, manifest, renderEnv, base, todo, pngs); err != nil {
 			return made(), err
 		}
 	}
@@ -273,7 +274,7 @@ func makeEntry(ctx context.Context, cfg *config.Config, emitter *events.Emitter,
 
 // makePictures draws the picture of each variant that has to be made, as the images mode does for a scene (its cache and its sd call), under one
 // "render" phase of the entry.
-func makePictures(ctx context.Context, cfg *config.Config, emitter *events.Emitter, execRunner runner.CommandRunner, manifest *cache.Manifest, renderEnv []string, todo []*modelPlan, pngs map[string]string) error {
+func makePictures(ctx context.Context, cfg *config.Config, emitter *events.Emitter, execRunner runner.CommandRunner, manifest *cache.Manifest, renderEnv []string, base string, todo []*modelPlan, pngs map[string]string) error {
 	e := todo[0].entry
 	emitter.PhaseStart(e.ID, "render")
 	loadMs := 0
@@ -282,11 +283,17 @@ func makePictures(ctx context.Context, cfg *config.Config, emitter *events.Emitt
 		key := p.scene.ID
 		_, png, _ := cache.ArtifactPaths(key)
 		if !cache.DecideImages(manifest, key, p.pictureHash, false) {
-			res, err := render.RunVariant(ctx, execRunner, p.scene, cfg.Defaults, 0, p.seed, png, renderEnv)
+			drawnFrom := render.Inputs(p.scene)
+			cleared, err := ageFiles(ctx, base, drawnFrom...)
+			if err != nil {
+				return fail(emitter, e.ID, fmt.Sprintf("render failed: %v", err), err)
+			}
+			res, err := render.RunVariant(ctx, execRunner, p.scene, cfg.Defaults, 0, p.seed, png, renderEnv, cleared)
 			loadMs += res.LoadMs
 			if err != nil {
-				return fail(emitter, e.ID, fmt.Sprintf("render failed: %v", err))
+				return fail(emitter, e.ID, fmt.Sprintf("render failed: %v", err), err)
 			}
+			ageProduced(cleared, base, png, drawnFrom...)
 			ent := manifest.Scenes[key]
 			ent.ImageHash, ent.PngPath = p.pictureHash, png
 			manifest.UpdateEntry(key, ent)
@@ -306,28 +313,39 @@ func makeModel(ctx context.Context, cfg *config.Config, emitter *events.Emitter,
 	}
 	image, err := os.ReadFile(joinDir(base, src))
 	if err != nil {
-		return export.Models3DEntry{}, fail(emitter, p.entry.ID, fmt.Sprintf("the picture of the model cannot be read: %v", err))
+		return export.Models3DEntry{}, fail(emitter, p.entry.ID, fmt.Sprintf("the picture of the model cannot be read: %v", err), err)
 	}
 	start := time.Now()
-	res, err := client.Generate(ctx, image, p.engine, p.detail, nil)
+	// the picture the model is made from: the person's own (checked, and named by a refusal) or the one drawn above
+	gate := agegate.Current()
+	cleared, err := gate.Bytes(ctx, agegate.NameOf(joinDir(base, src)), image)
+	if err != nil {
+		return export.Models3DEntry{}, fail(emitter, p.entry.ID, fmt.Sprintf("the model cannot be made: %v", err), err)
+	}
+	res, err := client.Generate(ctx, image, p.engine, p.detail, cleared, nil)
 	if err != nil {
 		if ctx.Err() != nil {
 			return export.Models3DEntry{}, ctx.Err()
 		}
-		return export.Models3DEntry{}, fail(emitter, p.entry.ID, fmt.Sprintf("the model %s could not be made: %v", p.name, err))
+		return export.Models3DEntry{}, fail(emitter, p.entry.ID, fmt.Sprintf("the model %s could not be made: %v", p.name, err), err)
 	}
 	dst := joinDir(base, p.file)
 	if err := writeFileAtomic(dst, res.GLB); err != nil {
-		return export.Models3DEntry{}, fail(emitter, p.entry.ID, fmt.Sprintf("export failed: %v", err))
+		return export.Models3DEntry{}, fail(emitter, p.entry.ID, fmt.Sprintf("export failed: %v", err), err)
 	}
 	line := export.Models3DEntry{Entry: p.entry.ID, Variant: p.variant, Name: p.name, File: p.file, Prompt: p.entry.Prompt, Picture: p.entry.Image, Engine: p.engine,
-		EngineVersion: res.EngineVersion, Detail: res.DetailUsed, Seed: p.seed, Triangles: res.Triangles, Seconds: time.Since(start).Seconds(), Adult: p.entry.Adult, Key: p.key}
+		EngineVersion: res.EngineVersion, Detail: res.DetailUsed, Seed: p.seed, Triangles: res.Triangles, Seconds: time.Since(start).Seconds(), Adult: adultModel(cfg, p.entry), Key: p.key}
 	imageSHA, _ := cache.FileSHA256(joinDir(base, src))
 	stampModel(ctx, execRunner, emitter, cfg, p.entry, line, imageSHA, base)
 	if err := addToLibrary(base, services, p, line); err != nil {
 		emitter.Warn(p.entry.ID, fmt.Sprintf("the model %s could not be added to the library: %v", p.name, err))
 	}
 	return line, nil
+}
+
+// adultModel says whether a model is for adults: its entry says so, or the whole project does.
+func adultModel(cfg *config.Config, e config.ModelEntry) bool {
+	return e.Adult || cfg.Adult != nil && *cfg.Adult
 }
 
 // addToLibrary puts the model of a manifest line in the library (replacing the one this project and entry made before).

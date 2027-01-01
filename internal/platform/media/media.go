@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync/atomic"
 	"veritmo/internal/platform/disk"
 	"veritmo/internal/platform/fsutil"
 )
@@ -39,6 +40,28 @@ var Parts = []Part{
 }
 
 const migratedSuffix = ".migrated"
+
+var localTemporaries atomic.Bool
+
+// UseLocalTemporaries keeps the tmp/ of the projects on the local disk: for a media directory that is a network folder.
+func UseLocalTemporaries(v bool) { localTemporaries.Store(v) }
+
+// LocalTemporaries says whether tmp/ stays on the local disk.
+func LocalTemporaries() bool { return localTemporaries.Load() }
+
+// kept are the parts of a project that go to the media directory.
+func kept() []Part {
+	if !localTemporaries.Load() {
+		return Parts
+	}
+	out := make([]Part, 0, len(Parts))
+	for _, p := range Parts {
+		if p.Name != "tmp" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
 
 var idPattern = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
@@ -85,19 +108,9 @@ func Check(dir string) (string, error) {
 // Folder is <media>/<id>.
 func Folder(mediaDir, id string) string { return filepath.Join(mediaDir, id) }
 
-// Available reports whether the media directory is there and can be written (a disk that is unmounted is not).
+// Available reports whether the folder is there, answers and can be written (a disk that is unmounted is not, see folders.go).
 func Available(mediaDir string) error {
-	fi, err := os.Stat(mediaDir)
-	if err != nil || !fi.IsDir() {
-		return fmt.Errorf("media directory %s is not there", mediaDir)
-	}
-	f, err := os.CreateTemp(mediaDir, ".write-check-*")
-	if err != nil {
-		return fmt.Errorf("media directory %s cannot be written: %w", mediaDir, err)
-	}
-	name := f.Name()
-	_ = f.Close()
-	return os.Remove(name)
+	return answering(mediaDir, func() error { return probe(mediaDir) })
 }
 
 // Real resolves a symbolic link at path (scenes.yaml is one) so that a writer puts its temporary and backup files
@@ -128,7 +141,7 @@ func Linked(projectDir, mediaDir, id string) bool {
 // Pending lists the parts of the project that are still real files or folders, not links into the media directory.
 func Pending(projectDir, mediaDir, id string) []string {
 	var out []string
-	for _, p := range Parts {
+	for _, p := range kept() {
 		fi, err := os.Lstat(filepath.Join(projectDir, p.Name))
 		if err != nil {
 			continue
@@ -165,7 +178,7 @@ type Result struct {
 // Needed is the number of bytes Adopt would copy for the project.
 func Needed(projectDir string) int64 {
 	var n int64
-	for _, p := range Parts {
+	for _, p := range kept() {
 		n += treeSize(filepath.Join(projectDir, p.Name))
 	}
 	for _, b := range backups(projectDir) {
@@ -205,13 +218,13 @@ func Adopt(projectDir, mediaDir, id string, dry bool) (Result, error) {
 	}
 	folder := Folder(mediaDir, id)
 	if !dry {
-		for _, sub := range []string{"config", "out", "tmp", "cache"} {
+		for _, sub := range []string{"config", "out", "cache"} {
 			if err := os.MkdirAll(filepath.Join(folder, sub), 0o755); err != nil {
 				return res, fmt.Errorf("cannot create %s: %w", filepath.Join(folder, sub), err)
 			}
 		}
 	}
-	for _, p := range Parts {
+	for _, p := range kept() {
 		src := filepath.Join(projectDir, p.Name)
 		dst := filepath.Join(folder, filepath.FromSlash(p.Target))
 		fi, err := os.Lstat(src)

@@ -3,6 +3,7 @@ package machine
 import (
 	"context"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -47,7 +48,7 @@ func detectLinux(ctx context.Context, e env, m *Machine) {
 		}
 		dev := path.Join("/sys/class/drm", c, "device")
 		v, err := e.FS.ReadFile(path.Join(dev, "vendor"))
-		if err != nil {
+		if err != nil || !deviceReached(e, dev) {
 			continue
 		}
 		vendor := pciVendor(strings.TrimSpace(string(v)))
@@ -83,6 +84,23 @@ func detectLinux(ctx context.Context, e env, m *Machine) {
 		}
 		m.GPUs = append(m.GPUs, newGPU(vendor, name, mem))
 	}
+}
+
+// deviceReached says whether the card's render node is in /dev/dri: a container sees in /sys every card of the host, also the ones that were not
+// passed to it, and it can only use a card whose node it has. A card whose node /sys does not name is taken as there.
+func deviceReached(e env, dev string) bool {
+	names, err := e.FS.ReadDir(path.Join(dev, "drm"))
+	if err != nil {
+		return true
+	}
+	for _, node := range names {
+		if !strings.HasPrefix(node, "renderD") {
+			continue
+		}
+		have, _ := e.FS.ReadDir("/dev/dri")
+		return slices.Contains(have, node)
+	}
+	return true
 }
 
 func nvidiaGPUs(ctx context.Context, e env) []GPU {

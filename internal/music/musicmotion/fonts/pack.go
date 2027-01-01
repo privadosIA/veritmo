@@ -17,16 +17,33 @@ type Font struct {
 	Family  string
 	Weights []int
 	Stack   string
+	// Adjust is the size the pages draw it at, in per cent of the size asked for, for a face whose letters are much smaller than the others';
+	// 0 is as asked.
+	Adjust int
+}
+
+// FaceSize is what the @font-face of a font of the pack says of its size; empty for one drawn as asked.
+func (f Font) FaceSize() string {
+	if f.Adjust == 0 {
+		return ""
+	}
+	return fmt.Sprintf("size-adjust:%d%%;", f.Adjust)
 }
 
 // Packed are the fonts of the pack, by the name a design uses.
 var Packed = map[string]Font{
-	"inter":            {"Inter", []int{400, 700}, `"Inter", "Helvetica Neue", Arial, "Liberation Sans", sans-serif`},
-	"space-grotesk":    {"Space Grotesk", []int{400, 700}, `"Space Grotesk", "Helvetica Neue", Arial, "Liberation Sans", sans-serif`},
-	"jetbrains-mono":   {"JetBrains Mono", []int{400, 700}, `"JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace`},
-	"playfair-display": {"Playfair Display", []int{400, 700}, `"Playfair Display", Georgia, "Times New Roman", "Liberation Serif", serif`},
-	"bebas-neue":       {"Bebas Neue", []int{400}, `"Bebas Neue", Impact, "Arial Narrow", "Liberation Sans Narrow", sans-serif`},
-	"fraunces":         {"Fraunces", []int{400, 700}, `"Fraunces", Georgia, "Times New Roman", "Liberation Serif", serif`},
+	"inter":            {"Inter", []int{400, 700}, `"Inter", "Helvetica Neue", Arial, "Liberation Sans", sans-serif`, 0},
+	"space-grotesk":    {"Space Grotesk", []int{400, 700}, `"Space Grotesk", "Helvetica Neue", Arial, "Liberation Sans", sans-serif`, 0},
+	"jetbrains-mono":   {"JetBrains Mono", []int{400, 700}, `"JetBrains Mono", "DejaVu Sans Mono", "Liberation Mono", Menlo, Consolas, monospace`, 0},
+	"playfair-display": {"Playfair Display", []int{400, 700}, `"Playfair Display", Georgia, "Times New Roman", "Liberation Serif", serif`, 0},
+	"bebas-neue":       {"Bebas Neue", []int{400}, `"Bebas Neue", Impact, "Arial Narrow", "Liberation Sans Narrow", sans-serif`, 0},
+	"fraunces":         {"Fraunces", []int{400, 700}, `"Fraunces", Georgia, "Times New Roman", "Liberation Serif", serif`, 0},
+	"caveat":           {"Caveat", []int{400, 700}, `"Caveat", "Comic Sans MS", "Segoe Print", cursive`, 135},
+	"pacifico":         {"Pacifico", []int{400}, `"Pacifico", "Brush Script MT", "Segoe Script", cursive`, 0},
+	"anton":            {"Anton", []int{400}, `"Anton", Impact, "Arial Narrow", "Liberation Sans Narrow", sans-serif`, 0},
+	"fredoka":          {"Fredoka", []int{400, 700}, `"Fredoka", "Trebuchet MS", "Helvetica Neue", Arial, "Liberation Sans", sans-serif`, 0},
+	"cinzel":           {"Cinzel", []int{400, 700}, `"Cinzel", "Trajan Pro", Georgia, "Times New Roman", "Liberation Serif", serif`, 0},
+	"press-start-2p":   {"Press Start 2P", []int{400}, `"Press Start 2P", "DejaVu Sans Mono", "Liberation Mono", monospace`, 0},
 }
 
 // Alias maps the six stack names that existed before the pack to the font of the pack that replaces their first choice;

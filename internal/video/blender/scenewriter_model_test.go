@@ -61,10 +61,10 @@ func TestWriter_AProjectWithoutModelsGetsThePromptItAlwaysHad(t *testing.T) {
 	if strings.Contains(want, "model") {
 		t.Error("the prompt of a project with no models must not mention models")
 	}
-	if strings.Contains(writerSystemPrompt(ExampleFor(120, 5)), "fit") || strings.Contains(want, "fit") {
+	if strings.Contains(writerSystemPrompt(ExampleFor(120, 5), 0, 0), "fit") || strings.Contains(want, "fit") {
 		t.Error("neither the fixed part nor the prompt of a project without models mentions fit")
 	}
-	if strings.Contains(writerSystemPrompt(ExampleFor(120, 5)), "model") {
+	if strings.Contains(writerSystemPrompt(ExampleFor(120, 5), 0, 0), "model") {
 		t.Error("the fixed part of the prompt does not mention models: only the project part does")
 	}
 }

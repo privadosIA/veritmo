@@ -37,9 +37,9 @@ Projects are rows of the database (see [DATA_STORE.md](DATA_STORE.md#the-project
 `--web-dir` (see below). See `docs/http-api.md` for every
 endpoint, the SSE event types, and the error shape.
 
-**Front end.** `--web-dir DIR` (or `WEB_DIR`; `./serve.sh` takes it from `WEB_DIR` or, if that is not set, from the path written in `~/.config/veritmo/web-dir`; `WEB_DIR=off` ignores the file) serves a built front end, for example `dashboards-lab/dist/dashboard-full/browser`, at the root of the same port. Without it, a release that carries `web/dashboard-full/` next to the binary serves that dashboard (the only one a release holds, see [web/README.md](../web/README.md)); `--web-dir`, `WEB_DIR` and `VERITMO_WEB_DIR` still choose another. A Tailscale or tunnel address that points at the server then shows the dashboard with no CORS to set up; without it the root is a plain note and the server is only the API.
+**Front end.** `--web-dir DIR` (or `WEB_DIR`; `./serve.sh` takes it from `WEB_DIR` or, if that is not set, from the path written in `~/.config/veritmo/web-dir`; `WEB_DIR=off` ignores the file) serves a built front end, for example `dashboards-labs/dist/dashboard-full/browser`, at the root of the same port. Without it, a release that carries `web/dashboard-full/` next to the binary serves that dashboard (the only one a release holds, see [web/README.md](../web/README.md)); `--web-dir`, `WEB_DIR` and `VERITMO_WEB_DIR` still choose another. A Tailscale or tunnel address that points at the server then shows the dashboard with no CORS to set up; without it the root is a plain note and the server is only the API.
 
-**Media directory.** `--media-dir DIR` (or `MEDIA_DIR`; `./serve.sh` takes it from `MEDIA_DIR` or, if that is not set, from the path written in `~/.config/veritmo/media-dir`; with neither, and with `MEDIA_DIR=off`, projects stay whole in `--projects-dir`) is where the projects really live, so the disk of the server holds only the server. Each project is a folder `DIR/<id>/` with `config/` (`scenes.yaml`, its `scenes.yaml.*` backups, `sources/`, `.reviews/`, `motion/`), `out/` and `tmp/`. In `projects/<id>/` the same names are symbolic links into it (plus the `models` and `voices` links of the install), so every path in a manifest, a run or the API (`out/<id>/manifest.json`) keeps working and nothing else needs to know. Anything that copies `projects/` must follow links (`rsync -L`), or copy `DIR` instead. The server creates and checks the directory at start and refuses to start if it cannot be written; if the disk goes away later, a run is refused (`503`) and nothing is written to the local disk. Projects made before are moved with the server stopped: `bin/veritmo-api media migrate --dry-run` lists what would move and the space it needs, and without `--dry-run` it copies, checks every file and size, and only then replaces the originals by links; it can be repeated. `GET /api/storage` gives `media.dir` and the free space of that disk, for a client that writes there too.
+**Media directory.** `--media-dir DIR` (or `MEDIA_DIR`; `./serve.sh` takes it from `MEDIA_DIR` or, if that is not set, from the path written in `~/.config/veritmo/media-dir`; with neither, and with `MEDIA_DIR=off`, projects stay whole in `--projects-dir`) is where the projects really live, so the disk of the server holds only the server. Each project is a folder `DIR/<id>/` with `config/` (`scenes.yaml`, its `scenes.yaml.*` backups, `sources/`, `.reviews/`, `motion/`), `out/` and `tmp/`. In `projects/<id>/` the same names are symbolic links into it (plus the `models` and `voices` links of the install), so every path in a manifest, a run or the API (`out/<id>/manifest.json`) keeps working and nothing else needs to know. Anything that copies `projects/` must follow links (`rsync -L`), or copy `DIR` instead. The server creates the directory the first time it is used. It starts even if the folder is not there or cannot be written (a network folder that is off): while it is not available a run is refused (`503`), nothing is written to the local disk, and `GET /api/storage` says why in `media.reason`. So that an empty mount point is not taken for the folder, the server leaves a `.veritmo-folder` mark in it (and in the models folder) and remembers it in `folders.json` next to the database: a remembered folder without the mark counts as not mounted. A folder that does not answer in 8 seconds counts as not there. What belongs to no project goes there too: at start the empty `music-kits/`, `models3d/`, `hyperframes/`, `chatbox-voices/` and the motion, reference and part-draft folders of the settings directory become links into `DIR/_library/` (a folder that already has files stays where it is). When `DIR` is a network folder (NFS or SMB; `VERITMO_LOCAL_TMP=1` or `0` says it by hand) the `tmp/` of the projects stays on the local disk and is removed when a run ends or is cut. Projects made before are moved with the server stopped: `bin/veritmo-api media migrate --dry-run` lists what would move and the space it needs, and without `--dry-run` it copies, checks every file and size, and only then replaces the originals by links; it can be repeated. `GET /api/storage` gives `media.dir` and the free space of that disk, for a client that writes there too.
 
 **The environment as the default.** A connection (the database, Ollama, the two music services, the monitoring tools, the browser origins) can be given by environment variables, as a default under what is saved in Settings; the variables, the rule and the `source` of each answer are in [DATA_STORE.md](DATA_STORE.md#the-environment-as-the-default-of-a-connection). The [Compose stack](COMPOSE.md) sets all of them for the pieces it starts (the database, Ollama, the music generators, Prometheus, Grafana, Loki and Redis), so nothing is typed in Settings.
 
@@ -105,6 +105,18 @@ Each server keeps its **own projects and files**; only the history is shared. Ev
 The **Monitoring** card keeps the address, user and key of the tools you run beside the server, so the addresses live in one place and can be tested. **The server does not depend on any of them** and does nothing with them on its own: they can be switched off, and a tool that does not answer is a normal answer of the test, not an error. Each one has an address (`host:port` or a URL; the usual port is filled in: Grafana 3000, Prometheus 9090, Loki 3100, Redis 6379), a user and a key. With a **user** the calls use Basic authentication; with **no user** the key is a token sent as a Bearer (for a Grafana service account, say). For Redis the key is the password. The key is kept in the settings file (mode 0600) and never shown again; saving again with it empty keeps the saved one while the address and the user are the same.
 
 **Test** asks each tool its health and, with a key, something that needs it: Grafana `/api/health` and `/api/org`, Prometheus `/-/healthy` and its version, Loki `/ready` and its version, Redis `PING`. It writes nothing anywhere. **Open** links to the page of Grafana, Prometheus or Loki. A ready-made Grafana dashboard over the run history is in [grafana/](grafana/README.md). `GET /api/settings/monitoring`, `PUT /api/settings/monitoring/{tool}` and `POST /api/settings/monitoring/{tool}/test` are in `docs/http-api.md`.
+
+## The age check of what is uploaded
+
+Before an engine **makes or changes a person** from a picture or a video (drawing from a picture, animating, the start, end and reference pictures, retouch, lip sync over a clip, a 3D model from a photograph, `motion-control` and `extend`), the server checks that nobody in it is, or looks, under 18.
+
+- **What Veritmo drew from text** (or only from pictures it drew from text) is its own and is not checked. What an installation already had of that kind is recorded once, when the server first starts with this version.
+- **Anything else** is looked at by a detector of people (the catalog entry `vision-age-check`, run by the video-vision service, which the server starts when it needs it). `veritmo setup` installs both with the feature *Age check of what you upload: people detector* (`pictures.age-check`, in the essential package; about 350 MB of model, on the processor). It gives each picture a score from 0 to 1 and the cut is 0.06: under it, it is sure that nobody is in the picture, and it goes on. An answer kept under another detector or another cut is looked at again. It is very cautious: many pictures without people, most photographs of landscapes among them, still count as "may be there". When somebody may be there, or there is no detector, a local model that passed the age test decides (the same as for descriptions, see [MODEL_LICENCES.md](MODEL_LICENCES.md)).
+- **What cannot be checked is not used.** A refusal names the file as the person who uploaded it does (its name alone, without a path, also in `error_values.file`) and says that it cannot be confirmed that the person is an adult; a person far away or from behind is refused too. Without an age model, a picture with somebody in it (or in doubt) is refused and the message says what to install. Without the detector (or when it does not answer) nothing can be said of any upload, not even a landscape, so it needs the age model; the refusal says to install the detector, and `error_values.detector` is `missing`.
+- **Nothing is deleted** by a refusal (`motion-control` and the descriptions keep their rule: a picture of a minor sent to them is deleted).
+- The answer is kept by the content of the file, so the same picture is not looked at twice; a refusal is asked again when the age model changes.
+
+The run that is refused ends with `error_code` `age_unconfirmed` (or `age_model`, `file_unreadable`) and `error_values.file`: see [http-api.md](http-api.md). A lip sync that is refused is a warning and the scene keeps its clip.
 
 ## Generating a video or editing a picture from another client
 
@@ -172,8 +184,11 @@ bin/veritmo serve --addr 0.0.0.0:4666 --cors-origin http://my-laptop:4200
 ```
 
 The server warns when little disk space is left (the Environment screen, the
-projects list and the launch form of Runs; a run is never refused for it): the
-threshold is 20 GB, or `VERITMO_MIN_FREE_GB` (`0` turns the warning off).
+projects list and the launch form of Runs; a run is never refused for it). It
+looks at the disk the results go to (the media directory when there is one, not
+the disk of the install). The floor is 2 GB, or `VERITMO_MIN_FREE_GB` (`0` turns
+every warning off); above it, a run only warns when what it may write (counted
+from its scenes) is more than half of what is free, and says both figures.
 
 Then open the UI's **Connection** button, enter `http://server:4666` and the
 token (or ship defaults as `{"server": "...", "token": "..."}` in a
@@ -224,12 +239,12 @@ The optional **DiffRhythm2** song generator (English lyrics only, no instrumenta
 ## A front end from a folder (`--web-dir`)
 
 This repository is the server only. The screens (**Create**, Projects, Runs, Statistics, Gallery, Library, Models,
-Environment, API and **Settings**) belong to the dashboards of the `dashboards-lab` repository, which talk to this server
+Environment, API and **Settings**) belong to the dashboards of the `dashboards-labs` repository, which talk to this server
 through its OpenAPI contract and are built there. The binary has no front end inside: point it at the folder of any built
 front end and it serves that folder at `/`:
 
 ```bash
-bin/veritmo serve --web-dir ../dashboards-lab/dist/dashboard-full/browser
+bin/veritmo serve --web-dir ../dashboards-labs/dist/dashboard-full/browser
 # or: VERITMO_WEB_DIR=/path/to/build bin/veritmo serve
 ```
 

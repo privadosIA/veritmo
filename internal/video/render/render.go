@@ -8,10 +8,12 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/cache"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
@@ -351,7 +353,11 @@ func IdeogramEditPrompt(instruction string) string {
 // RunVariant invokes sd once with an explicit effective seed and the
 // composed prompts, writing the PNG to exactly outPath. It returns the
 // metadata the manifest needs for that variant.
-func RunVariant(ctx context.Context, r runner.CommandRunner, scene config.Scene, defaults config.Defaults, variantIndex int, effectiveSeed int64, outPath string, env []string) (VariantResult, error) {
+func RunVariant(ctx context.Context, r runner.CommandRunner, scene config.Scene, defaults config.Defaults, variantIndex int, effectiveSeed int64, outPath string, env []string, cleared agegate.Cleared) (VariantResult, error) {
+	// Nothing is drawn from a picture that did not go through the age check.
+	if err := cleared.Covers(Inputs(scene)...); err != nil {
+		return VariantResult{}, fmt.Errorf("render: scene %q: %w", scene.ID, err)
+	}
 	prompt := ComposePositive(defaults.SubjectPrompt, scene.Prompt)
 	negative := ComposeNegative(scene.NegativePrompt, defaults.NegativePrompt)
 	// The LoRAs of the picture: the triggers lead the prompt and every LoRA is a tag in it; sd finds them in the folder they share.
@@ -432,13 +438,13 @@ func RunVariant(ctx context.Context, r runner.CommandRunner, scene config.Scene,
 // RenderVariants invokes sd once per variant, strictly sequentially (never
 // in parallel, to bound VRAM on the render GPU). seeds and outPaths must
 // have one entry per variant; seeds[i] is the effective seed for variant i.
-func RenderVariants(ctx context.Context, r runner.CommandRunner, scene config.Scene, defaults config.Defaults, seeds []int64, outPaths []string, env []string) ([]VariantResult, error) {
+func RenderVariants(ctx context.Context, r runner.CommandRunner, scene config.Scene, defaults config.Defaults, seeds []int64, outPaths []string, env []string, cleared agegate.Cleared) ([]VariantResult, error) {
 	if len(seeds) != len(outPaths) {
 		return nil, fmt.Errorf("render: scene %q: %d seeds for %d output paths", scene.ID, len(seeds), len(outPaths))
 	}
 	results := make([]VariantResult, 0, len(seeds))
 	for i := range seeds {
-		res, err := RunVariant(ctx, r, scene, defaults, i, seeds[i], outPaths[i], env)
+		res, err := RunVariant(ctx, r, scene, defaults, i, seeds[i], outPaths[i], env, cleared)
 		if err != nil {
 			return results, err
 		}
@@ -451,8 +457,8 @@ func RenderVariants(ctx context.Context, r runner.CommandRunner, scene config.Sc
 // resolution, sampler and step count) into a PNG at outPath. env carries
 // per-invocation overrides such as CUDA_VISIBLE_DEVICES, letting the caller
 // pin generation to a specific GPU.
-func Run(ctx context.Context, r runner.CommandRunner, scene config.Scene, defaults config.Defaults, outPath string, env []string) error {
-	_, err := RunVariant(ctx, r, scene, defaults, 0, scene.ResolvedSeed(), outPath, env)
+func Run(ctx context.Context, r runner.CommandRunner, scene config.Scene, defaults config.Defaults, outPath string, env []string, cleared agegate.Cleared) error {
+	_, err := RunVariant(ctx, r, scene, defaults, 0, scene.ResolvedSeed(), outPath, env, cleared)
 	return err
 }
 
@@ -483,4 +489,26 @@ func EditResolution(pictureW, pictureH int, asked string) (string, error) {
 	h := snap(math.Sqrt(budget / ratio))
 	w := snap(float64(h) * ratio)
 	return fmt.Sprintf("%dx%d", w, h), nil
+}
+
+// Inputs are the files a scene's picture is drawn from, as sd reads them in the project's folder: nil for one drawn from its prompt alone. They are what
+// the age check looks at before the picture is drawn.
+func Inputs(scene config.Scene) []string {
+	if scene.InitImage == "" {
+		return nil
+	}
+	source := func(name string) string {
+		if filepath.IsAbs(name) { // a picture the server redraws outside a project
+			return name
+		}
+		return filepath.Join(config.SourcesSubdir, name)
+	}
+	in := []string{source(scene.InitImage)}
+	for _, name := range scene.RetouchRefs {
+		in = append(in, source(name))
+	}
+	if scene.Frame != "" {
+		in = append(in, scene.Frame)
+	}
+	return in
 }

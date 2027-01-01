@@ -376,13 +376,14 @@ il_check() {
             [[ -s "$IL_ROOT/third_party/hyperframes-runtime/hyperframe.runtime.iife.js" ]] && IL_STATE=ok ;;
         hfblocks)
             local bd="${HYPERFRAMES_DIR:-$IL_ROOT/hyperframes}/blocks" n=0 f
-            for f in "$bd"/*/block.json; do [[ -s "$f" ]] && n=$((n + 1)); done
+            # every block keeps the registry's description of it; its record is a row of the database or, without one, block.json beside it
+            for f in "$bd"/*/; do [[ -s "${f}registry-item.json" || -s "${f}block.json" ]] && n=$((n + 1)); done
             [[ $n -gt 0 ]] && { IL_STATE=ok; IL_VER="$n blocks"; } ;;
         hflibs)
             # every file of the pinned list (internal/music/hyperframes/libs.txt) is there
             local list="$IL_ROOT/internal/music/hyperframes/libs.txt" h u n=0 miss=0
             if [[ -f "$list" ]]; then
-                while read -r h u; do
+                while read -r h u _; do
                     [[ -z "$h" || "$h" == \#* ]] && continue
                     n=$((n + 1)); [[ -s "$IL_ROOT/third_party/hyperframes-libs/${u#https://}" ]] || miss=$((miss + 1))
                 done <"$list"

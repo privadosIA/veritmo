@@ -34,6 +34,8 @@ const (
 const (
 	DepthFile = "depth-anything-v2-small.onnx"
 	MaskFile  = "u2net_human_seg.onnx"
+	// PeopleFile is the detector of the age check (CLIP). It is not one the service needs to be ready: the video tools work without it.
+	PeopleFile = "clip-vit-base-patch32-vision.onnx"
 )
 
 // Missing returns the model files, among the ones given (all of them when none is), that are not in dir.
@@ -52,7 +54,7 @@ func Missing(dir string, needs ...string) []string {
 
 var spec = musicsvc.Spec{
 	Name: "Video vision", Version: Version, Container: Container, WeightsDir: WeightsDir,
-	MinFreeMB: MinFreeMB, Sends: "video frames",
+	MinFreeMB: MinFreeMB, CPUOK: true, Sends: "video frames",
 	Missing: func(dir string) []string { return Missing(dir) },
 	Service: musicsvc.ServiceSpec{Dir: "videovision", DLL: "videovision-service.dll", Prefix: "VIDEOVISION"},
 }
@@ -75,6 +77,18 @@ func (e Engine) Core() *musicsvc.Engine {
 		Spec:    spec,
 		Local:   musicsvc.Local{Spec: spec, Runner: e.Runner, Models: e.Models, Services: e.Services},
 		NoStart: true,
+	}
+}
+
+// Detector is the engine of the age check: it asks for the file of the people detector alone, so that an install that has no video tools has its
+// detector, and takes the service that answers as ready. It starts the service when it is not running.
+func (e Engine) Detector() *musicsvc.Engine {
+	s := spec
+	s.Missing = func(dir string) []string { return Missing(dir, PeopleFile) }
+	return &musicsvc.Engine{
+		Spec:           s,
+		Local:          musicsvc.Local{Spec: s, Runner: e.Runner, Models: e.Models, Services: e.Services},
+		AnswersIsReady: true,
 	}
 }
 
@@ -133,4 +147,26 @@ func Depth(ctx context.Context, c *musicsvc.Client, framesDir, outDir string) (S
 // the mask grown by dilate pixels (POST /control).
 func Control(ctx context.Context, c *musicsvc.Client, framesDir, outDir string, dilate int) (Summary, error) {
 	return job(ctx, c, "/control", jobRequest{FramesDir: framesDir, OutDir: outDir, Dilate: dilate})
+}
+
+// PeopleVersion is the version of the detector the program is made for (dotnet/video-vision, People.Version).
+const PeopleVersion = "clip-b32-people-1"
+
+// People asks how likely each picture of a folder shows a person (POST /people), in the order of the file names.
+func People(ctx context.Context, c *musicsvc.Client, framesDir string) (version string, scores map[string]float64, err error) {
+	var out struct {
+		Version string `json:"version"`
+		Frames  []struct {
+			Name  string  `json:"name"`
+			Score float64 `json:"score"`
+		} `json:"frames"`
+	}
+	if _, err := c.Call(ctx, http.MethodPost, "/people", jobRequest{FramesDir: framesDir}, &out, jobTimeout); err != nil {
+		return "", nil, fmt.Errorf("the %s service: %w", c.Service, err)
+	}
+	scores = map[string]float64{}
+	for _, f := range out.Frames {
+		scores[f.Name] = f.Score
+	}
+	return out.Version, scores, nil
 }

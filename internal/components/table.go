@@ -8,9 +8,9 @@ import (
 	"veritmo/internal/capability"
 )
 
-// SupportEngines are programs that serve every feature rather than one row of the capability table (the table has no row for them):
+// SupportEngines are programs that serve every feature rather than one row of the capability table (the table has no row for them; yt-dlp has its own, optional):
 // their entries need no engine in the table.
-var SupportEngines = []string{"ffmpeg", "ffprobe", "yt-dlp"}
+var SupportEngines = []string{"ffmpeg", "ffprobe"}
 
 // LocalEngines are engines of the capability table that are built on the machine and never in the manifest (Ideogram 4.6's own build of sd,
 // scripts/build-sd.sh with SD_VARIANT=ideogram): the table lists them, the manifest needs no entry for them.

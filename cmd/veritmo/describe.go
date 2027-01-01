@@ -29,7 +29,7 @@ func (dp deps) describe(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	model := fs.String("model", "", "vision model installed in Ollama (default: "+describe.DefaultModel+", else the first one installed)")
 	detail := new(bool)
-	if dm := edition.DetailModel(); dm != "" { // the public edition has no "more detail" descriptor
+	if dm := edition.DetailModel(); dm != "" { // there may be no "more detail" descriptor
 		detail = fs.Bool("detail", false, "use the more detailed model ("+dm+")")
 	}
 	provider := fs.String("provider", "", "provider for this run instead of the one routed to describing (a remote one needs the acknowledgement given in Settings)")

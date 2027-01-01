@@ -54,6 +54,8 @@ type LocalOptions struct {
 	CPUOnly bool
 	// KeepAlive says how long Ollama keeps the model loaded ("30s", "5m"); empty leaves Ollama's default.
 	KeepAlive string
+	// NumCtx is the context Ollama loads the model with, in tokens; 0 leaves its default, which goes by the card (4096 under 24 GB).
+	NumCtx int
 }
 
 // Response is the answer of a chat call.

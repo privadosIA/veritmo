@@ -113,12 +113,13 @@ func (m *motionRun) sliceFor(ctx context.Context, cfg *config.Config, scene conf
 	song, err := m.song, m.songErr
 	m.mu.Unlock()
 	if err != nil {
-		emitter.Warn(scene.ID, fmt.Sprintf("the song cannot be read, the scene keeps a fixed tempo: %v", err))
+		emitter.WarnAs(scene.ID, warnFixedTempo, detail(err), fmt.Sprintf("the song cannot be read, the scene keeps a fixed tempo: %v", err))
 		return nil, 0, 0
 	}
 	start, end := songSpan(cfg, scene.ID)
 	if start >= song.Duration {
-		emitter.Warn(scene.ID, fmt.Sprintf("the scene starts at %.1f s and the song lasts %.1f s: the scene keeps a fixed tempo", start, song.Duration))
+		emitter.WarnAs(scene.ID, warnFixedTempo, map[string]any{"start_seconds": start, "song_seconds": song.Duration},
+			fmt.Sprintf("the scene starts at %.1f s and the song lasts %.1f s: the scene keeps a fixed tempo", start, song.Duration))
 		return nil, 0, 0
 	}
 	if !scene.IsSilent() {

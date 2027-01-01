@@ -29,12 +29,12 @@ type runState struct {
 // afterwards (their subprocesses were cancelled) still emit an error event
 // so every phase_start stays paired, but say they were stopped, and the run
 // keeps returning the first failure.
-func (s *runState) fail(sceneID, msg string) error {
+func (s *runState) fail(sceneID, msg string, cause ...error) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.first == nil {
-		s.first = fmt.Errorf("%s", msg)
-		s.emitter.Error(sceneID, msg)
+		s.first = failure(msg, cause)
+		s.emitter.Fail(sceneID, msg, s.first)
 		return s.first
 	}
 	s.emitter.Error(sceneID, fmt.Sprintf("stopped: %v", s.first))

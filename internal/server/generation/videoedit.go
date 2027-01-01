@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"time"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/store"
 	"veritmo/internal/server/workspace"
 
@@ -36,22 +37,28 @@ type videoEditRequest struct {
 	Settings map[string]any `json:"settings,omitempty"`
 	// Motion is a motion of the library, instead of the video part (motion-control only).
 	Motion string `json:"motion,omitempty"`
+	// Gesture is a kept written movement, instead of the video part (motion-control only).
+	Gesture string `json:"gesture,omitempty"`
+	// ExpectedSeconds is set by the server when it accepts a request of motion control: how long the clip should take.
+	ExpectedSeconds int `json:"expected_seconds,omitempty"`
 	// Client is the dashboard that asks (see generationRequest).
 	Client *string `json:"client,omitempty"`
 }
 
 // videoEditResult is what a finished edit made, as the API shows it.
 type videoEditResult struct {
-	Video         string   `json:"video"`
-	Format        string   `json:"format"`
-	HasAudio      bool     `json:"has_audio"`
-	Width         int      `json:"width,omitempty"`
-	Height        int      `json:"height,omitempty"`
-	FPS           float64  `json:"fps,omitempty"`
-	Duration      float64  `json:"duration,omitempty"`
-	Engine        string   `json:"engine,omitempty"`
-	Notes         []string `json:"notes,omitempty"`
-	ExtendedTimes int      `json:"extended_times,omitempty"`
+	Video    string   `json:"video"`
+	Format   string   `json:"format"`
+	HasAudio bool     `json:"has_audio"`
+	Width    int      `json:"width,omitempty"`
+	Height   int      `json:"height,omitempty"`
+	FPS      float64  `json:"fps,omitempty"`
+	Duration float64  `json:"duration,omitempty"`
+	Engine   string   `json:"engine,omitempty"`
+	Notes    []string `json:"notes,omitempty"`
+	// NoteCodes are the notes as codes, one for each, in the same order.
+	NoteCodes     []videoedit.NoteCode `json:"note_codes,omitempty"`
+	ExtendedTimes int                  `json:"extended_times,omitempty"`
 }
 
 // videoEditView is an edit as the API shows it.
@@ -65,8 +72,13 @@ type videoEditView struct {
 	RunID     string           `json:"run_id"`
 	CreatedAt time.Time        `json:"created_at"`
 	SizeBytes int64            `json:"size_bytes"`
-	Result    *videoEditResult `json:"result,omitempty"`
-	Error     string           `json:"error,omitempty"`
+	// ExpectedSeconds is how long the server forecast the run to take (motion control).
+	ExpectedSeconds int              `json:"expected_seconds,omitempty"`
+	Result          *videoEditResult `json:"result,omitempty"`
+	Error           string           `json:"error,omitempty"`
+	// ErrorCode and ErrorValues are Error for a screen to say in its language.
+	ErrorCode   string         `json:"error_code,omitempty"`
+	ErrorValues map[string]any `json:"error_values,omitempty"`
 }
 
 // videoEditToolView is a tool of GET /api/video-edits/options.
@@ -74,6 +86,12 @@ type videoEditToolView struct {
 	videoedit.Tool
 	Available bool   `json:"available"`
 	Reason    string `json:"reason,omitempty"`
+	// ReasonCode and ReasonValues are Reason for a screen to say in its language; only motion control gives them.
+	ReasonCode   string           `json:"reason_code,omitempty"`
+	ReasonValues videoedit.Values `json:"reason_values,omitempty"`
+	// Cards and Sources are of motion control: what each card makes with it, and which sources of a movement can be used now.
+	Cards   []motionCardView            `json:"cards,omitempty"`
+	Sources map[string]motionSourceView `json:"sources,omitempty"`
 }
 
 // GET /api/video-edits/options
@@ -82,15 +100,19 @@ func (h *Handler) handleVideoEditOptions(w http.ResponseWriter, r *http.Request)
 		Tools []videoEditToolView `json:"tools"`
 	}{Tools: []videoEditToolView{}}
 	for _, t := range videoedit.Tools() {
-		ok, reason := h.host.VideoEdit().AvailabilityOf(t.ID)
-		v := videoEditToolView{Tool: t, Available: ok}
+		unavailable := h.host.VideoEdit().Unavailable(t.ID)
+		v := videoEditToolView{Tool: t, Available: unavailable == nil}
 		// what the tool has beyond ffmpeg and is not installed (the networks of scale and interpolate)
 		v.Notes = append(append([]string(nil), t.Notes...), h.host.VideoEdit().EngineNotes(t.ID)...)
 		if v.Settings == nil {
 			v.Settings = []videoedit.Setting{} // a tool without settings lists none, not null
 		}
-		if !ok {
-			v.Reason = reason
+		if unavailable != nil {
+			v.Reason = unavailable.Error()
+			v.ReasonCode, v.ReasonValues = videoedit.ReasonOf(unavailable)
+		}
+		if t.ID == videoedit.MotionControl {
+			v.Cards, v.Sources = h.motionCards(), h.motionSources()
 		}
 		out.Tools = append(out.Tools, v)
 	}
@@ -101,6 +123,8 @@ func (h *Handler) handleVideoEditOptions(w http.ResponseWriter, r *http.Request)
 type upload struct {
 	path string
 	name string
+	// original is what the person called the file.
+	original string
 }
 
 func (u *upload) remove() {
@@ -165,7 +189,7 @@ func readVideoEditRequest(w http.ResponseWriter, r *http.Request, out *videoEdit
 			api.WriteError(w, http.StatusRequestEntityTooLarge, api.CodeInvalid, fmt.Sprintf("the %s part is larger than %d MB", part, config.MaxSourceBytes>>20))
 			return nil, false
 		}
-		return &upload{path: tmp.Name(), name: name}, true
+		return &upload{path: tmp.Name(), name: name, original: hdr.Filename}, true
 	}
 	var good bool
 	if video, good = read("video", "origen", config.ValidClipName, "an .mp4, .mov, .webm or .mkv file"); !good {
@@ -186,10 +210,6 @@ func checkEditAgainstVideo(tool string, settings map[string]any, info videoedit.
 		if float64(info.Width)*factor > maxEditSide || float64(info.Height)*factor > maxEditSide {
 			return fmt.Errorf("a %dx%d video scaled by %g would pass %d pixels in a side", info.Width, info.Height, factor, maxEditSide)
 		}
-	case videoedit.MotionControl:
-		if start := videoedit.Float(settings, "start"); info.Duration > 0 && info.Duration < start+videoedit.MotionSeconds-0.1 {
-			return fmt.Errorf("the video lasts %.1f s: motion control needs %.1f s from %g s on", info.Duration, videoedit.MotionSeconds, start)
-		}
 	case videoedit.Interpolate:
 		if target := videoedit.Float(settings, "fps"); target <= math.Round(info.FPS) {
 			return fmt.Errorf("the video has %.4g frames per second: a target of %g is not above it", info.FPS, target)
@@ -201,7 +221,7 @@ func checkEditAgainstVideo(tool string, settings map[string]any, info videoedit.
 // prepareMotionControl makes the control of a motion-control request in a temporary folder and returns it (the folder
 // of the control; its parent is the one to remove). Without the vision service ready it makes nothing: the tool says
 // it is not available before it gets here, and a run that finds no control makes it itself.
-func (h *Handler) prepareMotionControl(ctx context.Context, video, image *upload, settings map[string]any) (string, int, error) {
+func (h *Handler) prepareMotionControl(ctx context.Context, video, image *upload, settings map[string]any, seconds int) (string, int, error) {
 	v := h.host.VideoEdit().VisionOf()
 	if v == nil {
 		return "", 0, nil
@@ -218,7 +238,7 @@ func (h *Handler) prepareMotionControl(ctx context.Context, video, image *upload
 		return "", http.StatusInternalServerError, err
 	}
 	control := filepath.Join(work, "control")
-	_, err = videoedit.PrepareControl(ctx, v, video.path, videoedit.Float(settings, "start"), pw, ph, filepath.Join(work, "frames"), control)
+	_, err = videoedit.PrepareControl(ctx, v, video.path, videoedit.Float(settings, "start"), pw, ph, videoedit.FramesFor(seconds), filepath.Join(work, "frames"), control)
 	switch {
 	case errors.Is(err, videoedit.ErrNoPeople):
 		return control, http.StatusUnprocessableEntity, err
@@ -251,6 +271,9 @@ func copyDir(src, dst string) error {
 // planVideoEdit turns a validated request into the configuration of a project in video_edit mode.
 func planVideoEdit(id string, req videoEditRequest, settings map[string]any, video, image *upload) *config.Config {
 	ve := &config.VideoEdit{Tool: req.Tool, Motion: req.Motion, Settings: settings}
+	if req.Gesture != "" {
+		ve.Gesture = movementName
+	}
 	if video != nil {
 		ve.Source = video.name
 	}
@@ -263,6 +286,12 @@ func planVideoEdit(id string, req videoEditRequest, settings map[string]any, vid
 		Defaults:  config.Defaults{Sampler: "euler", FPS: 30, Resolution: "832x480", Steps: 20},
 		VideoEdit: ve,
 	}
+}
+
+// writeRefusal answers an error with the code and the figures of its reason, when it has them.
+func writeRefusal(w http.ResponseWriter, status int, code string, err error) {
+	reason, values := videoedit.ReasonOf(err)
+	api.WriteJSON(w, status, api.APIError{Error: api.APIErrorBody{Code: code, Message: err.Error(), Reason: reason, Values: values}})
 }
 
 // POST /api/video-edits
@@ -284,7 +313,7 @@ func (h *Handler) handleVideoEditCreate(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	req.Client = &client
+	req.Client, req.ExpectedSeconds = &client, 0
 	settings, err := videoedit.ValidateSettings(req.Tool, req.Settings)
 	if err != nil {
 		api.Refuse(w, "%v", err)
@@ -294,11 +323,17 @@ func (h *Handler) handleVideoEditCreate(w http.ResponseWriter, r *http.Request) 
 	case video != nil && req.Motion != "":
 		api.Refuse(w, "send the video or a motion of the library, not both")
 		return
-	case video == nil && req.Motion == "":
-		api.Refuse(w, "the video to edit is needed: send it as the video part of a multipart request")
+	case req.Gesture != "" && (video != nil || req.Motion != ""):
+		api.Refuse(w, "send one of the video, a motion of the library and a gesture")
 		return
 	case req.Motion != "" && !tool.AcceptsMotion:
 		api.Refuse(w, "the tool %s does not take a motion of the library", tool.ID)
+		return
+	case req.Gesture != "" && !tool.AcceptsGesture:
+		api.Refuse(w, "the tool %s does not take a gesture", tool.ID)
+		return
+	case video == nil && req.Motion == "" && req.Gesture == "":
+		api.Refuse(w, "the video to edit is needed: send it as the video part of a multipart request")
 		return
 	}
 	switch {
@@ -309,14 +344,8 @@ func (h *Handler) handleVideoEditCreate(w http.ResponseWriter, r *http.Request) 
 		api.Refuse(w, "the tool %s does not take a reference picture", tool.ID)
 		return
 	}
-	if req.Motion != "" {
-		if ok, why := h.libraryMotionReady(req.Motion, videoedit.Float(settings, "start")); !ok {
-			api.Refuse(w, "%s", why)
-			return
-		}
-	}
-	if ok, why := h.host.VideoEdit().AvailabilityOf(tool.ID); !ok {
-		api.WriteError(w, http.StatusServiceUnavailable, api.CodeUnavailable, fmt.Sprintf("the tool %s cannot run now: %s", tool.ID, why))
+	if err := h.host.VideoEdit().Unavailable(tool.ID); err != nil {
+		writeRefusal(w, http.StatusServiceUnavailable, api.CodeUnavailable, fmt.Errorf("the tool %s cannot run now: %w", tool.ID, err))
 		return
 	}
 	if tool.ID == videoedit.Extend {
@@ -328,35 +357,65 @@ func (h *Handler) handleVideoEditCreate(w http.ResponseWriter, r *http.Request) 
 			}
 		}
 	}
+	if video != nil && tool.ID == videoedit.MotionControl {
+		if ok, why := h.host.VideoEdit().NeedsVision(); !ok {
+			writeRefusal(w, http.StatusServiceUnavailable, api.CodeUnavailable, videoedit.Refusef(videoedit.ReasonVision, nil, "a movement cannot be taken from a video now: %s", why))
+			return
+		}
+	}
+	videoSeconds := 0.0
 	if video != nil {
 		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		info, err := h.host.VideoEdit().Probe(ctx, video.path)
 		cancel()
 		if err != nil {
-			api.Refuse(w, "the video part is not a video this machine can read: %v", err)
+			refused := fmt.Errorf("the video part is not a video this machine can read: %w", err)
+			if tool.ID == videoedit.MotionControl {
+				refused = videoedit.Refusef(videoedit.ReasonVideoUnreadable, nil, "%w", refused)
+			}
+			writeRefusal(w, http.StatusUnprocessableEntity, api.CodeValidation, refused)
 			return
 		}
 		if err := checkEditAgainstVideo(tool.ID, settings, info); err != nil {
 			api.Refuse(w, "%v", err)
 			return
 		}
+		videoSeconds = info.Duration
+	}
+
+	var motion motionPlan
+	if tool.ID == videoedit.MotionControl {
+		plan, status, err := h.planMotion(r.Context(), req, settings, videoSeconds, image)
+		if err != nil {
+			code := api.CodeValidation
+			switch status {
+			case http.StatusServiceUnavailable:
+				code = api.CodeUnavailable
+			case http.StatusInternalServerError:
+				code = api.CodeInternal
+			}
+			writeRefusal(w, status, code, err)
+			return
+		}
+		motion, settings["seconds"], req.ExpectedSeconds = plan, float64(plan.seconds), plan.expected
 	}
 
 	// Motion control moves the movement of people: it is refused now, before anything heavy, when nobody is in the
 	// window. The control made for the check is kept in the project, so the run does not make it again.
 	var control string
 	if tool.ID == videoedit.MotionControl && video != nil {
-		dir, status, err := h.prepareMotionControl(r.Context(), video, image, settings)
+		dir, status, err := h.prepareMotionControl(r.Context(), video, image, settings, motion.seconds)
 		if dir != "" {
 			defer os.RemoveAll(filepath.Dir(dir))
 			control = dir
 		}
 		switch {
 		case errors.Is(err, videoedit.ErrNoPeople):
-			api.Refuse(w, "%v", err)
+			writeRefusal(w, http.StatusUnprocessableEntity, api.CodeValidation, videoedit.Refusef(videoedit.ReasonNoPeople, nil, "%w", err))
 			return
 		case err != nil:
-			api.WriteError(w, status, api.CodeUnavailable, err.Error())
+			// A picture that cannot be read was refused when the request was planned: what fails here is the vision service.
+			writeRefusal(w, status, api.CodeUnavailable, videoedit.Refusef(videoedit.ReasonVision, nil, "%w", err))
 			return
 		}
 	}
@@ -371,12 +430,21 @@ func (h *Handler) handleVideoEditCreate(w http.ResponseWriter, r *http.Request) 
 	}
 	body, _ := json.Marshal(req)
 	info := &managedInfo{ID: id, Kind: kindVideoEdit, CreatedAt: time.Now().UTC(), Request: body}
-	rec, lerr := h.ws.CreateManagedStaged(info, yml, func(sources string) error {
+	rec, lerr := h.ws.CreateManagedOn(info, yml, motion.gpu, func(sources string) error {
+		if motion.movement != nil {
+			if err := os.WriteFile(filepath.Join(sources, movementName), motion.movement, 0o644); err != nil {
+				return err
+			}
+		}
 		for _, u := range []*upload{video, image} {
 			if u == nil {
 				continue
 			}
-			if err := fsutil.CopyFile(u.path, filepath.Join(sources, u.name)); err != nil {
+			dst := filepath.Join(sources, u.name)
+			if err := fsutil.CopyFile(u.path, dst); err != nil {
+				return err
+			}
+			if err := agegate.Called(dst, u.original); err != nil {
 				return err
 			}
 		}
@@ -387,7 +455,7 @@ func (h *Handler) handleVideoEditCreate(w http.ResponseWriter, r *http.Request) 
 	})
 	if lerr != nil {
 		if lerr.Reason != "" {
-			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason}})
+			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason, Values: lerr.Values}})
 			return
 		}
 		api.WriteError(w, lerr.Status, lerr.Code, lerr.Msg)
@@ -405,7 +473,8 @@ func (h *Handler) videoEditViewOf(info *managedInfo, run *Run) videoEditView {
 		state = "cancelled"
 	}
 	v := videoEditView{ID: info.ID, Tool: req.Tool, State: state, Progress: h.ProgressOf(run, 1), Request: req, Client: clientShown(req.Client), RunID: run.ID, CreatedAt: info.CreatedAt, Error: msg}
-	v.SizeBytes = h.ws.ProjectSize(info.ID)
+	v.ErrorCode, v.ErrorValues = errorCodeOf(run)
+	v.SizeBytes, v.ExpectedSeconds = h.ws.ProjectSize(info.ID), req.ExpectedSeconds
 	if state != GenDone {
 		return v
 	}
@@ -415,17 +484,17 @@ func (h *Handler) videoEditViewOf(info *managedInfo, run *Run) videoEditView {
 		err = json.Unmarshal(raw, &res)
 	}
 	if err != nil || res.File == "" {
-		v.State, v.Error = GenFailed, "the result is not there any more"
+		v.State, v.Error, v.ErrorCode = GenFailed, "the result is not there any more", workspace.EndResultGone
 		return v
 	}
 	if _, err := os.Stat(filepath.Join(h.ws.ProjectDir(info.ID), "out", info.ID, res.File)); err != nil {
-		v.State, v.Error = GenFailed, "the result is not there any more"
+		v.State, v.Error, v.ErrorCode = GenFailed, "the result is not there any more", workspace.EndResultGone
 		return v
 	}
 	v.Result = &videoEditResult{
 		Video:  "/api/projects/" + info.ID + "/artifacts/out/" + info.ID + "/" + res.File,
 		Format: res.Format, HasAudio: res.HasAudio, Width: res.Width, Height: res.Height, FPS: res.FPS,
-		Duration: res.Duration, Engine: res.Engine, Notes: res.Notes, ExtendedTimes: res.ExtendedTimes,
+		Duration: res.Duration, Engine: res.Engine, Notes: res.Notes, NoteCodes: res.NoteCodes, ExtendedTimes: res.ExtendedTimes,
 	}
 	return v
 }

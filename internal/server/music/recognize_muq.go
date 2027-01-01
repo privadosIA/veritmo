@@ -14,6 +14,7 @@ import (
 
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/music/clap"
+	"veritmo/internal/platform/reason"
 	"veritmo/internal/server/api"
 )
 
@@ -64,7 +65,7 @@ func (h *Handler) readMuQ(ctx context.Context, file string) (clapReading, error)
 	defer os.RemoveAll(dir)
 	wav := filepath.Join(dir, "clip.wav")
 	if _, err := h.host.Runner().Run(ctx, "ffmpeg", []string{"-y", "-v", "error", "-t", fmt.Sprint(muqSeconds), "-i", file, "-vn", "-ac", "1", "-ar", fmt.Sprint(muqSampleRate), wav}); err != nil {
-		return clapReading{}, fmt.Errorf("cannot read this audio (does it have sound?): %s", api.LastLines(err.Error(), 3))
+		return clapReading{}, reason.Unreadable(filepath.Base(file), fmt.Errorf("cannot read this audio (does it have sound?): %s", api.LastLines(err.Error(), 3)))
 	}
 	vocab := map[string]any{}
 	for _, c := range assist.MusicTagCategories {

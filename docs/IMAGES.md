@@ -10,7 +10,7 @@ Two images are published with each release, on the GitHub Container Registry, fo
 | `ghcr.io/privadosia/veritmo-tools` | The one-shot installation step (`docker compose --profile install run --rm installer`) | `tools` |
 
 They are tagged with the version (`0.1.0`), its major and minor (`0.1`) and `latest`, and carry the version, the source address and
-`Apache-2.0` as OCI labels. [RELEASING.md](RELEASING.md) says how they are made.
+`Apache-2.0` as OCI labels. The workflow `.github/workflows/release-images.yml` builds them from the tag of the version.
 
 **What they do not hold.** No model of any kind, however small: weights, voices and LoRAs are downloaded by you, from the Models
 screen, into folders of your machine. Nothing of Stable Fast 3D (its licence has conditions; see
@@ -20,7 +20,8 @@ compression images are never published by this project; `docker compose build â€
 ([COMPOSE.md](COMPOSE.md)). `scripts/check-image.sh <image>` looks inside an image without running it and refuses all of the above;
 the release workflow runs it on both images before it pushes anything.
 
-Each image carries `LICENSE`, `NOTICE` and `THIRD_PARTY.md` in `/usr/share/doc/veritmo/`.
+Each image carries `LICENSE`, `NOTICE` and `THIRD_PARTY.md` in `/usr/share/doc/veritmo/`; the server image also carries, in `licences/` there, the texts of
+the fonts, libraries and Go modules inside the program (the build stops if one is missing).
 
 The licence of every component is below; for the full list of an image's packages, `docker run --rm --entrypoint dpkg <image> -l`,
 and for the terms of one of them, its `/usr/share/doc/<package>/copyright` inside the image.

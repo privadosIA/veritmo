@@ -394,7 +394,7 @@ tracks:
 
 Y una GPU con unos 10,5 GB libres: el orquestador elige la que tenga más memoria libre (o la que indiques con `--gpu`) y, si ninguna llega, la ejecución falla diciendo cuánta tiene cada una. **El servicio lo arrancas tú** desde la pantalla **Entorno**, panel «Servicios de música» (`vt-heartmula`, escucha solo en `127.0.0.1`), con el botón **Iniciar** y la tarjeta que prefieras, y se mantiene activo entre canciones hasta que lo detienes con **Parar**: ni una ejecución ni apagar el servidor lo detienen. Si lanzas una ejecución desde la aplicación con el servicio parado, se rechaza de inmediato (422 `engine_not_running`) y el estudio avisa, con el enlace a Entorno, y desactiva el botón de crear. Con la línea de comandos sin servidor (`veritmo escenas.yaml`) el comportamiento es el de siempre: arranca el servicio al principio de la ejecución y lo detiene al final, tanto si falla como si se cancela, salvo que ya estuviera activo. Por dentro, libera la GPU tras cada canción.
 
-**En otra máquina.** Si el ordenador no tiene GPU suficiente, ejecuta el servicio en otro (compílalo allí con `scripts/get-services.sh`) e introduce su dirección (y la clave, si lo protegiste con `HEARTMULA_TOKEN`) en **Configuración › Generador de música HeartMuLa**, con «Probar» para comprobarlo. Una dirección que no sea esta máquina es «externa»: la letra y las etiquetas de tus canciones **se envían allí**, y para guardarla tienes que marcar que aceptas enviarlas a esa dirección (se te pregunta una vez por dirección). Con una dirección guardada se usa siempre esa y no se arranca el servicio local; si esa dirección no responde, la opción desaparece del proyecto (el motivo se muestra en Configuración).
+**En otra máquina.** Si el ordenador no tiene GPU suficiente, ejecuta el servicio en otro (compílalo allí con `scripts/get-services.sh`; arráncalo con `HEARTMULA_HOST=0.0.0.0` y una clave en `HEARTMULA_TOKEN`: si no se le dice, solo escucha en su propia máquina, y sin clave no arranca en otra dirección) e introduce su dirección y la clave en **Configuración › Generador de música HeartMuLa**, con «Probar» para comprobarlo. Una dirección que no sea esta máquina es «externa»: la letra y las etiquetas de tus canciones **se envían allí**, y para guardarla tienes que marcar que aceptas enviarlas a esa dirección (se te pregunta una vez por dirección). Con una dirección guardada se usa siempre esa y no se arranca el servicio local; si esa dirección no responde, la opción desaparece del proyecto (el motivo se muestra en Configuración).
 
 **En el estudio.** El panel «Motor y ejecución» muestra el selector de **Generador** (ACE-Step o HeartMuLa) solo cuando hay uno disponible; si falta algo local (el servicio o los pesos) aparece un aviso con dónde instalarlo, y si el problema es que la dirección externa no responde no se muestra nada. Al elegir HeartMuLa, los controles del modelo de lenguaje, la calidad, el motor y los pasos desaparecen, y cada pista cambia la referencia, la tonalidad, el compás y el bpm por el campo **Etiquetas** (con un botón que las propone a partir del estilo). Una pista que ya tenía una referencia sigue mostrando ese selector, con un aviso, para que puedas quitarla.
 
@@ -439,7 +439,7 @@ tracks:
 2. Los pesos (unos 9,5 GB: el modelo, su decodificador, dos modelos MuQ y un codificador de texto) en `models/music/diffrhythm2/`, desde el panel (**Modelos**, pestaña **Música**).
 3. Una GPU con unos 8 GB libres.
 
-**En otra máquina.** Igual que con HeartMuLa: ejecuta el servicio en otro ordenador (compílalo allí con `scripts/get-services.sh`) e introduce su dirección (y la clave, si lo protegiste con `DIFFRHYTHM2_TOKEN`) en **Configuración › Generador de música DiffRhythm2**, con «Probar». Una dirección que no sea esta máquina es «externa»: la letra y el estilo de tus canciones **se envían allí**, y para guardarla tienes que aceptarlo. Con una dirección guardada no se arranca el servicio local.
+**En otra máquina.** Igual que con HeartMuLa: ejecuta el servicio en otro ordenador (compílalo allí con `scripts/get-services.sh`; arráncalo con `DIFFRHYTHM2_HOST=0.0.0.0` y una clave en `DIFFRHYTHM2_TOKEN`) e introduce su dirección y la clave en **Configuración › Generador de música DiffRhythm2**, con «Probar». Una dirección que no sea esta máquina es «externa»: la letra y el estilo de tus canciones **se envían allí**, y para guardarla tienes que aceptarlo. Con una dirección guardada no se arranca el servicio local.
 
 **En el estudio.** El selector de **Generador** ofrece DiffRhythm2 cuando está disponible (si falta algo local, un aviso dice dónde instalarlo). Al elegirlo aparece un aviso con lo anterior, y desaparecen el idioma que no sea inglés, el interruptor de instrumental, la voz, las tareas, la referencia, el bpm, la tonalidad, el compás, «Extender», «Repintar esta parte» y «Separar en instrumentos» (una línea en los resultados explica que eso lo hace ACE-Step); queda lo que sí puede usar: la onda de cada canción, las variantes, los favoritos, las mezclas con su normalización, el vídeo musical y la biblioteca. Las pistas que ya tenías y que este generador no puede hacer (en español, instrumentales, con tareas) **no se tocan**: el estudio las lista para que decidas.
 
@@ -1165,6 +1165,40 @@ Después revisas las palabras y el diseño con las rutas de siempre y renderizas
 - La receta del resultado nombra el vídeo (`own_video`: título, SHA-256 y duración), nunca lo lleva, y al abrir el archivo en otro sitio aparece como una fuente que
   hay que traer (véase [la receta](RECIPES.es.md#una-canción-que-trajiste)).
 - Una petición rechazada no escribe nada; si un paso falla, se quitan el WAV, la pista, los archivos de su ejecución y la pieza, y la respuesta dice qué paso falló.
+
+## Películas en un estilo
+
+Una pieza puede ser una **película en un estilo** en vez de un guion de piezas: una escena por cada verso cantado, dibujada en código, con un muñeco de madera sin cara de protagonista y en lugares que cambian con la canción (una calle, una habitación, un estudio, el campo, la playa, la nieve, un escenario, una mesa), con cuatro luces (día, noche, amanecer, lluvia). Se crea la pieza con `look` y se pide la película entera: `POST /api/music-motion/pieces/{id}/film`.
+
+Hay tres estilos:
+
+| `look` | Nombre | Cómo se ve |
+|---|---|---|
+| `miniature` | Miniatura | Un mundo pequeño de piezas macizas, con la cámara en movimiento |
+| `diagram` | Esquema de líneas | Dibujo de un solo trazo sobre papel, con un color de acento |
+| `comic` | Cómic | El mismo dibujo, entintado: trazo de pincel, dos colores planos, trama de puntos, el verso en una cartela y la palabra grande en mayúsculas gruesas, a doce poses por segundo |
+
+El **cómic** admite el mismo plan que el esquema de líneas (mismos lugares, cosas, actos y movimientos), así que para probarlo basta con cambiar el `look` de la pieza. Lo que elijas de la letra manda sobre lo suyo; los colores que se ofrecen son los que se leen sobre la cartela, y las letras dibujadas a mano (`drawn`) solo existen en `diagram`. En la copia editable no hay cartela: las palabras van en color crema con un halo oscuro.
+
+Retocar una escena con tus palabras, la letra, «sin figura», los movimientos escritos por ti y sus muestras y la copia editable funcionan igual en los tres. El detalle está (en inglés) en [MUSIC_MODE_MOTION.md](MUSIC_MODE_MOTION.md#films-a-look-instead-of-parts).
+
+### Película vertical, versiones y trozos
+
+Una película puede ser **vertical** para el móvil: se crea la pieza con `look` y `resolution` 1080x1920 (o 720x1280). La letra va sobre el dibujo, en la franja que las redes no tapan, y la palabra grande siempre detrás de la figura.
+
+Y de una película ya planificada se saca otra, **sin preguntar al modelo ni volver a escuchar la canción**, con lo que hayas retocado:
+
+- `POST /api/music-motion/pieces/{id}/version` con `{"format": "vertical"}` (o `"horizontal"`) la hace entera en el otro formato.
+- Con `from` y `to` (en segundos de la canción) hace un **trozo** de 15 a 60 segundos. No corta nunca una palabra: lo que pides se mueve como mucho 1,5 s hasta el principio de una frase, su final o, donde no se canta, un compás, y la respuesta dice dónde quedó.
+- `GET /api/music-motion/pieces/{id}/excerpts?seconds=30` propone hasta tres trozos: el estribillo, lo que se repite, lo más fuerte o el principio.
+
+La nueva es una pieza aparte: tocar o borrar una no cambia la otra.
+
+Una pieza que es un trozo de una canción dice cuál en `excerpt` (segundos de la canción entera), y lo conserva al rehacerla en el otro formato. Lo que pasó al hacer la película se cuenta en `film.notes` (en inglés) y en `film.coded_notes`, con un código y sus datos por cada cosa, para decirlo en el idioma de la pantalla.
+
+Una película vertical tarda más en dibujarse que una horizontal, y no lo mismo en cada estilo. Cada estilo del catálogo dice cuánto, por cada segundo de canción, en `vertical_seconds_per_second` (solo dibujar) y `vertical_total_seconds_per_second` (la película entera).
+
+Si el idioma de la canción no se reconoció bien, se indica y se vuelve a oír: `POST /api/music-motion/pieces/{id}/transcribe` con `{"language": "es"}`, y luego `POST .../film`. La pieza guarda el idioma. La película se vuelve a cortar con las palabras nuevas: las escenas que cantan lo mismo conservan lo suyo, pero se pierden los tiempos de palabras movidos a mano y las palabras corregidas en los versos.
 
 ## Importar canciones
 

@@ -69,7 +69,7 @@ func WriteAssistError(w http.ResponseWriter, err error) {
 	case errors.Is(err, assist.ErrRefused):
 		WriteError(w, http.StatusUnprocessableEntity, CodeAssistRefused, err.Error())
 	case errors.Is(err, assist.ErrUnreachable), errors.Is(err, assist.ErrNotInstalled), errors.Is(err, assist.ErrNoMemory), errors.Is(err, assist.ErrGPUBusy):
-		WriteError(w, http.StatusServiceUnavailable, CodeUnavailable, err.Error())
+		WriteCoded(w, http.StatusServiceUnavailable, CodeUnavailable, err)
 	default:
 		WriteError(w, http.StatusBadGateway, CodeInternal, err.Error())
 	}

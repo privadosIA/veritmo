@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"veritmo/internal/platform/agegate/gatetest"
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/project/config"
 )
@@ -12,7 +13,7 @@ import (
 func sdArgs(t *testing.T, scene config.Scene, d config.Defaults) string {
 	t.Helper()
 	fr := runner.NewFakeRunner()
-	if err := Run(context.Background(), fr, scene, d, "out.png", nil); err != nil {
+	if err := Run(context.Background(), fr, scene, d, "out.png", nil, gatetest.Everything()); err != nil {
 		t.Fatal(err)
 	}
 	return strings.Join(fr.Calls()[0].Args, " ")

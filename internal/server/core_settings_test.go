@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"veritmo/internal/assistant/assist"
 
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/server/api"
@@ -22,6 +23,10 @@ func isolateSettings(t *testing.T) string {
 	dir := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", dir)
 	t.Setenv("OLLAMA_HOST", "")
+	// the assistant refuses to load a model when the machine has little memory free: a test must not depend on what the machine that runs it has
+	was := assist.HostMemAvailable
+	assist.HostMemAvailable = func() (int64, error) { return 64 << 30, nil }
+	t.Cleanup(func() { assist.HostMemAvailable = was })
 	return dir
 }
 
@@ -68,6 +73,31 @@ func TestSettings_DefaultThenSaveThenRemove(t *testing.T) {
 	a = getSettings(t, s)
 	if a.Ollama.Source != "env" || a.Ollama.Host != "http://10.0.0.2:11434" || a.Ollama.Saved != "" {
 		t.Fatalf("removed: %+v", a.Ollama)
+	}
+}
+
+// An Ollama that takes the connection and says nothing: saving its address waits for it once, not once for every model the settings name.
+func TestSettings_ASilentOllamaIsAskedOnce(t *testing.T) {
+	isolateSettings(t)
+	var asked atomic.Int32
+	over := make(chan struct{})
+	silent := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		asked.Add(1)
+		select {
+		case <-r.Context().Done():
+		case <-over:
+		}
+	}))
+	defer silent.Close()
+	defer close(over)
+	s, _ := newProjectsServer(t)
+
+	rec := doJSON(t, s.Handler(), http.MethodPut, "/api/settings", map[string]string{"ollama_host": silent.URL})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	if n := asked.Load(); n != 1 {
+		t.Errorf("asked %d times", n)
 	}
 }
 

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"veritmo/internal/server/api"
@@ -50,12 +51,24 @@ func (s *Server) setupAccess(next http.Handler) http.Handler {
 			}
 		}
 		if !ok {
+			page := opensTheSetupPage(r)
+			// a person who typed the address and gave nothing yet is asked for the key: that is not a failed attempt
+			if page && r.URL.Query().Get("t") == "" && r.Header.Get("Authorization") == "" && r.Header.Get("X-Setup-Token") == "" {
+				if _, err := r.Cookie(setupCookie); err != nil {
+					writeKeyForm(w, false)
+					return
+				}
+			}
 			if s.auth.failures.failed(remoteHost(r), s.auth.now()) {
 				w.Header().Set("Retry-After", strconv.Itoa(int(failureSpan/time.Second)))
 				api.WriteError(w, http.StatusTooManyRequests, api.CodeTooManyAttempts, "too many failed attempts from this address: wait a minute")
 				return
 			}
 			w.Header().Set("WWW-Authenticate", "Bearer")
+			if page {
+				writeKeyForm(w, true)
+				return
+			}
 			api.WriteError(w, http.StatusUnauthorized, codeUnauthorized, "missing or invalid access token: open /setup/?t=<token>")
 			return
 		}
@@ -64,6 +77,51 @@ func (s *Server) setupAccess(next http.Handler) http.Handler {
 		}
 		if viaAddress {
 			http.SetCookie(w, &http.Cookie{Name: setupCookie, Value: r.URL.Query().Get("t"), Path: "/setup/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// opensTheSetupPage says whether a person's browser is asking for the page itself, not a script for something of its API.
+func opensTheSetupPage(r *http.Request) bool {
+	return (r.Method == http.MethodGet || r.Method == http.MethodHead) && (r.URL.Path == "/setup" || r.URL.Path == "/setup/") &&
+		strings.Contains(r.Header.Get("Accept"), "text/html")
+}
+
+// writeKeyForm answers 401 with a page that asks for the access token and opens the setup page with it (spec container-web-setup: an install that
+// gives the address and the key apart, as a catalog template does).
+func writeKeyForm(w http.ResponseWriter, wrong bool) {
+	note := ""
+	if wrong {
+		note = `<p class="e">That key is not right. / Esa clave no es.</p>`
+	}
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.WriteHeader(http.StatusUnauthorized)
+	fmt.Fprintf(w, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Veritmo</title>
+<style>body{font-family:system-ui,sans-serif;max-width:26rem;margin:4rem auto;padding:0 1rem}input,button{font:inherit;padding:.6rem;width:100%%;box-sizing:border-box;margin:.4rem 0}.e{color:#b00020}</style>
+<h1>Veritmo</h1>%s
+<p>Access key (the one shown when it was installed). / Clave de acceso (la que se mostró al instalar).</p>
+<form method="get" action="/setup/"><input type="password" name="t" required autofocus autocomplete="current-password"><button>Open / Abrir</button></form>
+`, note)
+}
+
+// untilInstalled sends the root to the setup page while nothing is installed (spec container-web-setup).
+func (s *Server) untilInstalled(next http.Handler) http.Handler {
+	if s.cfg.Setup == nil || s.cfg.Installed == nil {
+		return next
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if (r.URL.Path == "/" || r.URL.Path == "/index.html") && (r.Method == http.MethodGet || r.Method == http.MethodHead) && !s.cfg.Installed() {
+			to := "/setup/"
+			if r.URL.RawQuery != "" {
+				to += "?" + r.URL.RawQuery
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			http.Redirect(w, r, to, http.StatusFound)
+			return
 		}
 		next.ServeHTTP(w, r)
 	})

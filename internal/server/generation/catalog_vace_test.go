@@ -66,3 +66,46 @@ func TestCatalogVace_TheMotionControlModelIsThreeFilesTheToolReadsAndNoGeneratio
 		}
 	}
 }
+
+func TestCatalogVace_The14BIsSixFilesTheToolReadsAndNoGenerationOption(t *testing.T) {
+	e, ok := findCatalog("video-wan-vace-fun-14b-motion-control")
+	if !ok {
+		t.Fatal("the entry is not in the catalog")
+	}
+	k, ok := findKind(e.Kind)
+	if !ok {
+		t.Fatalf("kind %q is not an asset kind", e.Kind)
+	}
+	names := map[string]bool{}
+	for _, f := range e.Files {
+		names[f.Name] = true
+		if err := validateAssetName(k, f.Name); err != nil {
+			t.Errorf("%s is refused by its own kind: %v", f.Name, err)
+		}
+	}
+	for _, f := range []string{videoedit.Vace14BLow, videoedit.Vace14BHigh, videoedit.Vace14BLoRALow, videoedit.Vace14BLoRAHigh, videoedit.VaceVAE, videoedit.VaceEncoder} {
+		if !names[f] {
+			t.Errorf("the tool reads %s and the entry does not bring it", f)
+		}
+	}
+	if len(e.Files) != 6 || e.SizeBytes != 2*10552539040+2*613518320+6043068256+253815318 {
+		t.Errorf("%d files, %d bytes", len(e.Files), e.SizeBytes)
+	}
+	// a card it says it takes is one the tool gives it to
+	if engine, _ := videoedit.MotionModelFor(e.VRAMMB); engine != videoedit.EngineVace14B {
+		t.Errorf("a card of %d MB gets %q", e.VRAMMB, engine)
+	}
+	if e.License != "Apache-2.0" || e.Commercial != "yes" || e.NameEN == "" || e.DescriptionEN == "" || e.Quality != "" {
+		t.Errorf("entry = %+v", e)
+	}
+	installed := e
+	installed.Installed = true
+	cat := append(baseCatalog(), tH3FF(), tLTX(), installed)
+	for _, id := range videoOrder {
+		without, _ := findChoice(videoChoices(append(baseCatalog(), tH3FF(), tLTX()), machine(16384, 32)), id)
+		with, _ := findChoice(videoChoices(cat, machine(16384, 32)), id)
+		if without.Available != with.Available || without.Reason != with.Reason || (without.Entry == nil) != (with.Entry == nil) || (without.Entry != nil && without.Entry.ID != with.Entry.ID) {
+			t.Errorf("option %s changed when the 14B of motion control was installed: %+v -> %+v", id, without, with)
+		}
+	}
+}

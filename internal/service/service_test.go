@@ -347,3 +347,67 @@ func TestMediaDirGoesToTheEnvironmentFileAndMustBeAbsolute(t *testing.T) {
 		t.Error("a relative media folder was accepted")
 	}
 }
+
+// A change of folder that needs a restart ends the server with status 75 (spec folder-choice, R8): the unit has to start it again on that status, which
+// is a failure for systemd. If this test breaks, the panel would say "automatic" and leave the server stopped.
+func TestTheUnitStartsTheServerAgainWhenItEndsWithStatus75(t *testing.T) {
+	for _, system := range []bool{true, false} {
+		u := Unit(Options{Binary: "/opt/veritmo/veritmo", Dir: "/opt/veritmo", Addr: DefaultAddr, System: system}, "/etc/veritmo/env")
+		if !strings.Contains(u, "Restart=on-failure\n") {
+			t.Errorf("system=%v: the unit has to restart on a failure status:\n%s", system, u)
+		}
+		for _, bad := range []string{"SuccessExitStatus", "RestartPreventExitStatus", "Restart=no", "Restart=on-abnormal", "Restart=on-success"} {
+			if strings.Contains(u, bad) {
+				t.Errorf("system=%v: %s would leave the server stopped after exit 75", system, bad)
+			}
+		}
+	}
+}
+
+func TestNewTokenReplacesTheKeyAndKeepsTheRestOfTheFile(t *testing.T) {
+	env := filepath.Join(t.TempDir(), "env")
+	if err := os.WriteFile(env, []byte("# written by us\nVERITMO_ADDR=0.0.0.0:4666\nMO_TOKEN=oldkey\nMODELS_DIR=/nas/models\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	fresh, err := NewToken(env)
+	if err != nil || len(fresh) != 24 {
+		t.Fatalf("%q %v", fresh, err)
+	}
+	raw, _ := os.ReadFile(env)
+	got := string(raw)
+	if strings.Contains(got, "oldkey") || strings.Contains(got, "\nMO_TOKEN") || strings.Count(got, "TOKEN") != 1 || ReadToken(env) != fresh {
+		t.Errorf("a key under a former name is replaced, not left beside the new one:\n%s", got)
+	}
+	for _, keep := range []string{"# written by us", "VERITMO_ADDR=0.0.0.0:4666", "MODELS_DIR=/nas/models"} {
+		if !strings.Contains(got, keep) {
+			t.Errorf("%q was lost:\n%s", keep, got)
+		}
+	}
+	again, _ := NewToken(env)
+	if again == fresh {
+		t.Error("every call makes another key")
+	}
+}
+
+func TestNewTokenWithoutAServiceIsAnError(t *testing.T) {
+	if _, err := NewToken(filepath.Join(t.TempDir(), "env")); !errors.Is(err, ErrNoEnvFile) {
+		t.Errorf("%v", err)
+	}
+}
+
+func TestRestartAsksSystemdForTheUnitOfTheAccountOrOfTheMachine(t *testing.T) {
+	var seen []string
+	run := func(name string, args ...string) (string, error) {
+		seen = append(seen, name+" "+strings.Join(args, " "))
+		return "", nil
+	}
+	if err := Restart(true, run); err != nil {
+		t.Fatal(err)
+	}
+	if err := Restart(false, run); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Join(seen, "|") != "systemctl restart veritmo.service|systemctl --user restart veritmo.service" {
+		t.Errorf("%v", seen)
+	}
+}

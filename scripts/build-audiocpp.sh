@@ -10,7 +10,7 @@
 #
 # What it does
 #   1. Clones 0xShug0/audio.cpp (Apache-2.0) into third_party/ and pins it to AUDIOCPP_REF (the version the three music engines below
-#      were measured with: openspec/changes/add-cpp-music-engines, design D1).
+#      were measured with).
 #   2. Verifies nvcc and picks a host compiler nvcc accepts.
 #   3. Builds with cmake and the ggml backend of BACKEND (cuda by default), only the model families Veritmo uses (ACE Music V1 Flash,
 #      YuE2 and Stable Audio 3: AUDIOCPP_MODEL_SET=custom) and with the package specs compiled in (AUDIOCPP_DEPLOYMENT_BUILD=ON), so a
@@ -83,7 +83,7 @@ ACE_PROGRAMS=(audiocpp_cli audiocpp_server)
 
 # ── 1. Clone / pin (idempotent) ──────────────────────────────────────────────
 # The runtime is built from AUDIOCPP_REF, not from "whatever upstream has now": the request options, model families and output naming this
-# project relies on were measured on that version (openspec/changes/add-cpp-music-engines, design D1). Raising it is a deliberate change: set
+# project relies on were measured on that version. Raising it is a deliberate change: set
 # the new commit here, rebuild, and run the generators' tests and the parity examples of that change.
 AUDIOCPP_REF="${AUDIOCPP_REF:-7c0253d24a754f77484c2930a1b84e2e1435d3e8}"
 

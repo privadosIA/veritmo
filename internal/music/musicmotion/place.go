@@ -18,10 +18,13 @@ const (
 	DocProposal = "proposal"
 	DocScenes   = "scenes"
 	DocReview   = "review"
+	// DocFilmPlan is the plan of the film of a piece made in a look (looks.Plan).
+	DocFilmPlan = "film_plan"
+	DocFilmRun  = "film_run"
 )
 
 // DocKinds are all the kinds, in the order the importer reads them.
-var DocKinds = []string{DocDesign, DocScript, DocSongMap, DocProposal, DocScenes, DocReview}
+var DocKinds = []string{DocDesign, DocScript, DocSongMap, DocProposal, DocScenes, DocReview, DocFilmPlan, DocFilmRun}
 
 // DocFile is the name of the file that keeps a kind of document in a folder.
 func DocFile(kind string) string {

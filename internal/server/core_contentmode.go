@@ -137,6 +137,17 @@ var listRoutes = map[string]bool{
 	"GET /api/music-motion/pieces/counts":                             true,
 	"GET /api/music-motion/pieces/{id}":                               true,
 	"PUT /api/music-motion/pieces/{id}/design":                        true,
+	"PUT /api/music-motion/pieces/{id}/look":                          true,
+	"GET /api/music-motion/pieces/{id}/film-plan":                     true,
+	"PUT /api/music-motion/pieces/{id}/film-plan":                     true,
+	"POST /api/music-motion/pieces/{id}/film-plan":                    true,
+	"POST /api/music-motion/pieces/{id}/film-plan/preview":            true,
+	"POST /api/music-motion/pieces/{id}/film-plan/scenes/{n}/suggest": true,
+	"POST /api/music-motion/pieces/{id}/film":                         true,
+	"POST /api/music-motion/pieces/{id}/editable-copy":                true,
+	"GET /api/music-motion/pieces/{id}/excerpts":                      true,
+	"POST /api/music-motion/pieces/{id}/version":                      true,
+	"DELETE /api/music-motion/pieces/{id}/film":                       true,
 	"PUT /api/music-motion/pieces/{id}/script":                        true,
 	"POST /api/music-motion/pieces/{id}/preview":                      true,
 	"GET /api/music-motion/pieces/{id}/frame":                         true,
@@ -235,6 +246,8 @@ func routeClass(pattern string) string {
 		return classList // a generation is a hidden project: its handlers check that the content mode shows it
 	case strings.HasPrefix(path, "/api/models3d/"):
 		return classOpen // the library of 3D models is not about a project
+	case strings.HasPrefix(path, "/api/music-motion/gestures"):
+		return classOpen // nor is a movement written by the person
 	case listRoutes[pattern]:
 		return classList
 	case strings.HasPrefix(path, "/api/providers/{id}"), strings.HasPrefix(path, "/api/downloads/{id}"), strings.HasPrefix(path, "/api/music/installs/{id}"), strings.HasPrefix(path, "/api/motions/{id}"), strings.HasPrefix(path, "/api/prompts/{id}"), strings.HasPrefix(path, "/api/licences/{id}"), strings.HasPrefix(path, "/api/templates/{id}"), strings.HasPrefix(path, "/api/voices/chatbox/{id}"):

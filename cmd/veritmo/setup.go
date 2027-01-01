@@ -10,16 +10,15 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"path/filepath"
 	"runtime"
 	"strings"
 	"syscall"
 	"time"
 
 	"veritmo/internal/launcher"
+	"veritmo/internal/platform/legacyname"
 	"veritmo/internal/platform/proc"
 	"veritmo/internal/server"
-	srvmodels "veritmo/internal/server/models"
 	"veritmo/internal/setup"
 )
 
@@ -30,12 +29,13 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	dir := fs.String("dir", "", "Install folder the page starts with (default: Veritmo in your home folder)")
 	port := fs.Int("port", 0, "Port of the page on 127.0.0.1 (0: a free one)")
+	showKey := fs.Bool("show-key", false, "Print the address of the page with its key even when the output is not a terminal (what the dashboard reads from a pipe); by default the key is only written where a person sees it")
 	noBrowser := fs.Bool("no-browser", false, "Do not open the browser: print the address (for a machine reached through SSH, with a tunnel)")
 	lang := fs.String("lang", "", "Language of the page: es or en (default: the browser's)")
 	manifestPath := fs.String("manifest", "", "A components.json to install from, instead of the release components.lock names (an offline install)")
-	modelsDir := fs.String("models-dir", os.Getenv("VERITMO_MODELS_DIR"), "A folder of models on this machine used as a local store: what is in it is not downloaded again, and what is downloaded is kept in it (also VERITMO_MODELS_DIR)")
-	modelsMirror := fs.String("models-mirror", os.Getenv("VERITMO_MODELS_MIRROR"), "Address of a server of your own with the model files (<address>/<file name>): each one is asked there first and downloaded from its own address if it is not there (also VERITMO_MODELS_MIRROR)")
-	mirrorToken := fs.String("models-mirror-token", os.Getenv("VERITMO_MODELS_MIRROR_TOKEN"), "Access token of the mirror, if it asks for one: sent to the mirror and to no other address (better as VERITMO_MODELS_MIRROR_TOKEN than here: a command line can be seen by other programs)")
+	modelsDir := fs.String("models-dir", legacyname.Getenv("MODELS_DIR"), "A folder of models on this machine used as a local store: what is in it is not downloaded again, and what is downloaded is kept in it (also VERITMO_MODELS_DIR)")
+	modelsMirror := fs.String("models-mirror", legacyname.Getenv("MODELS_MIRROR"), "Address of a server of your own with the model files (<address>/<file name>): each one is asked there first and downloaded from its own address if it is not there (also VERITMO_MODELS_MIRROR)")
+	mirrorToken := fs.String("models-mirror-token", legacyname.Getenv("MODELS_MIRROR_TOKEN"), "Access token of the mirror, if it asks for one: sent to the mirror and to no other address (better as VERITMO_MODELS_MIRROR_TOKEN than here: a command line can be seen by other programs)")
 	status := fs.Bool("status", false, "Say which installs are running now (in --dir, or everywhere without it) and exit")
 	cancelRun := fs.Bool("cancel", false, "Cancel the installs that are running (the one in --dir, or all without it) and exit: what was downloaded stays")
 	uninstall := fs.Bool("uninstall", false, "Open the page on the removal of the install in --dir (what the Uninstall button of Windows' list of apps runs)")
@@ -54,6 +54,8 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 	build := fs.Bool("build", false, "With --unattended: do not install the engines, print the commands that build them")
 	serverOnly := fs.Bool("server-only", false, "With --unattended: install the server and its engines without the dashboard (the server does not serve it and the install opens on its management page)")
 	shareModels := fs.String("share-models", "", "With --unattended: a folder outside the install folder (a mount shared with other installs) where the models are kept: models/ becomes a link to it before anything is downloaded, and the room for the models is looked for there")
+	mediaHome := fs.String("media-dir", "", "With --unattended: a folder outside the install folder where what Veritmo makes (projects, videos, music, pictures) is kept; the install folder keeps links into it (written as the choice of the install)")
+	acceptFolder := fs.String("accept-folder-warning", "", "With --unattended: warnings about those folders that you accept, by code, separated by comma (for example foreign_files)")
 	acceptLicence := fs.String("accept-licence", "", "With --unattended: licences with conditions you accept, separated by commas (stability-community for Stable Fast 3D)")
 	if err := fs.Parse(args); err != nil {
 		return 2
@@ -79,7 +81,7 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if !*unattended {
-		for _, name := range []string{"features", "backend", "binaries", "build", "accept-licence", "share-models", "server-only"} {
+		for _, name := range []string{"features", "backend", "binaries", "build", "accept-licence", "share-models", "media-dir", "accept-folder-warning", "server-only"} {
 			set := false
 			fs.Visit(func(f *flag.Flag) { set = set || f.Name == name })
 			if set {
@@ -128,7 +130,7 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 	// another setup is already installing in that folder: its page is the one to use, not a second one that could not install there
 	if a, ok := setup.ActiveIn(installDir); ok && a.URL != "" {
 		page := a.URL + "/?t=" + a.Token
-		fmt.Fprintf(stdout, "An install is already running in %s (pid %d).\nIts page: %s\nTo stop it: veritmo setup --cancel --dir %q\n", a.Dir, a.PID, page, a.Dir)
+		fmt.Fprintf(stdout, "An install is already running in %s (pid %d).\nIts page: %s\nTo stop it: veritmo setup --cancel --dir %q\n", a.Dir, a.PID, pageToPrint(page, stdout, *showKey), a.Dir)
 		if !*noBrowser {
 			if err := openBrowser(page); err != nil {
 				fmt.Fprintf(stderr, "could not open the browser (%v): open the address above yourself\n", err)
@@ -161,7 +163,7 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 		if l == "" && strings.HasPrefix(os.Getenv("LANG"), "es") {
 			l = "es"
 		}
-		err := srv.RunUnattended(ctx, setup.UnattendedOptions{Dir: installDir, Features: *features, Backend: *backend, Build: *build, Accepted: accepted, ShareModels: *shareModels, ServerOnly: *serverOnly, Lang: l}, stdout)
+		err := srv.RunUnattended(ctx, setup.UnattendedOptions{Dir: installDir, Features: *features, Backend: *backend, Build: *build, Accepted: accepted, ShareModels: *shareModels, MediaDir: *mediaHome, FoldersAccept: splitList(*acceptFolder), ServerOnly: *serverOnly, Lang: l}, stdout)
 		if err != nil {
 			fmt.Fprintf(stderr, "fatal: %v\n", err)
 			var ee *setup.ExitError
@@ -197,9 +199,9 @@ func runSetup(args []string, stdout, stderr io.Writer) int {
 	if *uninstall {
 		url += "&view=uninstall"
 	}
-	fmt.Fprintf(info, "Open %s\n", url)
+	fmt.Fprintf(info, "Open %s\n", pageToPrint(url, info, *showKey))
 	if *printJSON {
-		printURLJSON(stdout, url)
+		printURLJSON(stdout, url) // the app needs the key: it is the only line on stdout, and the app reads it, nobody else
 	}
 	if !*noBrowser {
 		if err := openBrowser(url); err != nil {
@@ -240,25 +242,7 @@ func openBrowser(url string) error {
 }
 
 // setupCatalog gives the setup the part of the model catalog it reads (the setup does not import the server).
-func setupCatalog() []setup.Model {
-	var out []setup.Model
-	for _, e := range server.Catalog() {
-		m := setup.Model{ID: e.ID, Name: e.Name, SizeBytes: e.SizeBytes, Licence: e.Licence, RequiresToken: e.RequiresToken}
-		// the folder the server looks in for this kind of model (models/music, models/video…): the files go there, not all in models/
-		if k, ok := srvmodels.FindKind(e.Kind); ok {
-			m.Dest = filepath.ToSlash(k.Dir)
-		}
-		for _, f := range e.Files {
-			mf := setup.ModelFile{Name: f.Name, URL: f.URL, Convert: f.Convert, Size: f.Size, SHA256: f.SHA256}
-			if len(e.Files) == 1 && f.Convert == "" && mf.Size == 0 {
-				mf.Size = e.SizeBytes // a model of one file: the catalog's size is the file's
-			}
-			m.Files = append(m.Files, mf)
-		}
-		out = append(out, m)
-	}
-	return out
-}
+func setupCatalog() []setup.Model { return server.SetupCatalog() }
 
 // setupActive implements `veritmo setup --status` and `--cancel`: the installs that run now, found by the notes they leave (not by the page, which may be
 // closed), and the way to stop them from the terminal. dir limits it to one folder.
@@ -279,7 +263,7 @@ func setupActive(dir string, statusOnly bool, stdout, stderr io.Writer) int {
 	for _, a := range list {
 		fmt.Fprintf(stdout, "Running: %s (pid %d, since %s)\n", a.Dir, a.PID, a.At)
 		if a.URL != "" {
-			fmt.Fprintf(stdout, "  Its page: %s/?t=%s\n", a.URL, a.Token)
+			fmt.Fprintf(stdout, "  Its page: %s\n", pageToPrint(a.URL+"/?t="+a.Token, stdout, false))
 		}
 		if statusOnly {
 			continue
@@ -295,4 +279,15 @@ func setupActive(dir string, statusOnly bool, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "  Cancelled: what was downloaded stays, and installing again goes on from there.")
 	}
 	return code
+}
+
+// splitList turns "a, b,c" into the pieces that are not empty.
+func splitList(s string) []string {
+	var out []string
+	for _, p := range strings.Split(s, ",") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
 }

@@ -43,7 +43,7 @@ func (b Vision) client(ctx context.Context) (*musicsvc.Client, error) {
 	if err != nil {
 		var ue *musicsvc.UnavailableError
 		if errors.As(err, &ue) {
-			return nil, errors.New(ue.Detail)
+			return nil, ue
 		}
 		return nil, err
 	}

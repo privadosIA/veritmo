@@ -101,10 +101,10 @@ func (h *Handler) handlePictureCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	body, _ := json.Marshal(req)
 	info := &managedInfo{ID: id, Kind: kindImageEdit, CreatedAt: time.Now().UTC(), Request: body}
-	rec, lerr := h.ws.CreateManaged(info, yml, nil, "")
+	rec, lerr := h.ws.CreateManaged(info, yml, nil, "", "")
 	if lerr != nil {
 		if lerr.Reason != "" {
-			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason}})
+			api.WriteJSON(w, lerr.Status, api.APIError{Error: api.APIErrorBody{Code: lerr.Code, Message: lerr.Msg, Reason: lerr.Reason, Values: lerr.Values}})
 			return
 		}
 		api.WriteError(w, lerr.Status, lerr.Code, lerr.Msg)

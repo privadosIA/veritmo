@@ -12,7 +12,7 @@ setup() { # script
     CALLS="$T_DIR/calls"; : >"$CALLS"; export CALLS
     # git refuses to clone into a folder that is not empty, as the real one does
     stub git 'echo "git $*" >>"$CALLS"
-if [[ "$1" == clone ]]; then
+if [[ " $* " == *" clone "* ]]; then
   dest="${@: -1}"
   if [[ -d "$dest" && -n "$(ls -A "$dest" 2>/dev/null)" ]]; then echo "fatal: destination path $dest already exists and is not an empty directory." >&2; exit 128; fi
   mkdir -p "$dest/.git"; echo upstream >"$dest/README"
@@ -50,14 +50,14 @@ for pair in "build-sd.sh:stable-diffusion.cpp:build-sd" "build-acestep.sh:aceste
     out="$(BACKEND=cpu bash "$IL_ROOT/scripts/$script" 2>&1)"; st=$?
     assert_status "$tag with nothing there" 0 "$st"
     assert_not_contains "$tag with no cache says nothing about one" "$out" "restored build cache"
-    assert_eq "$tag with no cache: one clone" "1" "$(grep -c '^git clone' "$CALLS")"
+    assert_eq "$tag with no cache: one clone" "1" "$(grep -cE '^git (-c [^ ]+ )*clone ' "$CALLS")"
 
     # a repository already there: fetched, never cloned again
     setup "$script"
     mkdir -p "$IL_ROOT/$dir_rel/.git"
     BACKEND=cpu bash "$IL_ROOT/scripts/$script" >/dev/null 2>&1; st=$?
     assert_status "$tag with the repository there" 0 "$st"
-    assert_eq "$tag with the repository there: no clone" "0" "$(grep -c '^git clone' "$CALLS")"
+    assert_eq "$tag with the repository there: no clone" "0" "$(grep -cE '^git (-c [^ ]+ )*clone ' "$CALLS")"
 done
 
 cleanup_sandbox

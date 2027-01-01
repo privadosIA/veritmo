@@ -69,7 +69,17 @@ type Run struct {
 	FinishedAt *time.Time `json:"finished_at,omitempty"`
 	Artifact   string     `gorm:"size:255" json:"artifact,omitempty"`
 	Error      string     `json:"error,omitempty"`
+	// ErrorCode and ErrorValues are Error for a screen to say in its language; empty when it is not one of the known reasons.
+	ErrorCode   string         `gorm:"size:40" json:"error_code,omitempty"`
+	ErrorValues map[string]any `gorm:"type:text;serializer:json" json:"error_values,omitempty"`
 }
+
+// The codes of the ends of a run that are not said by its error.
+const (
+	EndServerStopped = "server_stopped"
+	EndCancelled     = "cancelled"
+	EndResultGone    = "result_gone"
+)
 
 // RunEvent is one pipeline event exactly as emitted: Line holds the
 // verbatim JSON object from the --json stream (no decomposition, so
@@ -140,6 +150,7 @@ func RegisterStore(r *store.Registry) {
 	r.AddMigration(projectHasStoryMigration())
 	r.AddMigration(runPreviewMigration())
 	r.AddMigration(runMemoryMigration())
+	r.AddMigration(runErrorCodeMigration())
 	r.AddModels(&SongRow{}, &PlaylistRow{}, &PlaylistSong{})
 	r.AddMigration(songsMigration())
 	r.AddModels(&modelindex.Row{})
@@ -194,7 +205,7 @@ func (h *historyStore) recoverInterrupted() error {
 	// Only this server's: in a history that several share, another server's running runs are running.
 	res := h.db.Model(&Run{}).
 		Where("state IN ? AND (server = ? OR server IS NULL OR server = '')", []RunState{StateQueued, StateRunning}, h.server).
-		Updates(map[string]any{"state": StateInterrupted, "finished_at": &now})
+		Updates(map[string]any{"state": StateInterrupted, "finished_at": &now, "error_code": EndServerStopped})
 	if res.Error != nil {
 		return fmt.Errorf("cannot recover interrupted runs: %w", res.Error)
 	}

@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"image"
+	imagepng "image/png"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -19,7 +21,9 @@ import (
 	"time"
 
 	"veritmo/internal/assets3d"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/musicsvc"
+	"veritmo/internal/platform/runner"
 )
 
 func glb(indices int) []byte {
@@ -385,5 +389,26 @@ func TestFetchStableFastSendsTheKeyOnlyForTheGatedFilesAndNeverWithoutOne(t *tes
 	}
 	if NeedsKey([]string{"sf3d/160_tets.npz", "rembg/u2net.onnx"}) || !NeedsKey([]string{"sf3d/model.safetensors"}) {
 		t.Error("NeedsKey: only the files of the licence need the key")
+	}
+}
+
+// A picture that does not pass the age check never reaches the service: nothing is made and nothing is kept in the library.
+func TestARefusedPictureNeverReachesTheService(t *testing.T) {
+	d, f, lib, _ := deps(t)
+	t.Cleanup(agegate.Install(&agegate.Gate{Runner: runner.NewExecRunner()})) // no model to judge: nothing with somebody in it, or in doubt, is used
+	var picture bytes.Buffer
+	if err := imagepng.Encode(&picture, image.NewRGBA(image.Rect(0, 0, 8, 8))); err != nil {
+		t.Fatal(err)
+	}
+	_, err := Generate(context.Background(), d, Input{Image: picture.Bytes(), ImageName: "yo.png", Engine: "triposr", Detail: "low", Name: "yo"})
+	var no *agegate.NoJudge
+	if !errors.As(err, &no) {
+		t.Fatalf("err = %v", err)
+	}
+	if f.received != nil {
+		t.Error("the service got the picture")
+	}
+	if _, err := lib.Model("generated", "yo"); err == nil {
+		t.Error("a model was kept")
 	}
 }

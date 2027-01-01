@@ -59,9 +59,27 @@ func TestThePlannerChoosesTheLowModeOfAClipEngineFromTheMeasuredFigures(t *testi
 	for _, c := range cases {
 		cfg := plannerCfg(config.Animate{Engine: c.engine})
 		opts := Options{Capability: table, RAMMB: c.ram, TotalVRAMMB: func(string) (int, error) { return c.card, nil }}
-		applyPlannedLowMode(cfg, opts, nil, events.New(io.Discard, true))
+		applyPlannedLowMode(cfg, opts, nil, nil, events.New(io.Discard, true))
 		if cfg.Defaults.LowVRAMVideo != c.wantLowVideo {
 			t.Errorf("%s: LowVRAMVideo = %v, want %v", c.name, cfg.Defaults.LowVRAMVideo, c.wantLowVideo)
+		}
+	}
+}
+
+// When the plan splits the work, the clips are judged by the cards that take them: a card of 8 GB that only draws does not put them in the low mode.
+func TestACardThatOnlyDrawsDoesNotPutTheClipsInTheLowMode(t *testing.T) {
+	mb := func(v int) *int { return &v }
+	table := capability.Table{{ID: "video.minimax-h3-q4", Area: "video", Backends: []string{"cuda"}, VRAMMB: mb(14336), VRAMLowModeMB: mb(7000), RAMLowModeMB: 20000, RAMMB: 24576}}
+	vram := map[string]int{"0": 16311, "1": 8151}
+	opts := Options{Capability: table, RAMMB: 62000, TotalVRAMMB: func(g string) (int, error) { return vram[g], nil }}
+	for _, c := range []struct {
+		animate []string
+		want    bool
+	}{{[]string{"0"}, false}, {[]string{"0", "1"}, true}, {nil, true}} {
+		cfg := plannerCfg(config.Animate{Engine: config.EngineMiniMaxH3})
+		applyPlannedLowMode(cfg, opts, []string{"0", "1"}, c.animate, events.New(io.Discard, true))
+		if cfg.Defaults.LowVRAMVideo != c.want {
+			t.Errorf("clips on %v: LowVRAMVideo = %v, want %v", c.animate, cfg.Defaults.LowVRAMVideo, c.want)
 		}
 	}
 }
@@ -103,7 +121,7 @@ func TestThePlannerChoosesTheLowModeOfAnIdeogramRetouch(t *testing.T) {
 		want bool
 	}{{8151, true}, {16311, false}} {
 		cfg := &config.Config{Output: config.Output{Mode: config.ModeImages}, Defaults: config.Defaults{ModelSet: &config.ModelSet{Ideogram: true, Edit: true, DiffusionModel: "ideogram-4.6-Q4_K_M.gguf"}}}
-		applyPlannedLowMode(cfg, Options{Capability: table, RAMMB: 32000, TotalVRAMMB: func(string) (int, error) { return c.card, nil }}, nil, events.New(io.Discard, true))
+		applyPlannedLowMode(cfg, Options{Capability: table, RAMMB: 32000, TotalVRAMMB: func(string) (int, error) { return c.card, nil }}, nil, nil, events.New(io.Discard, true))
 		if cfg.Defaults.LowVRAM != c.want || cfg.Defaults.LowVRAMVideo {
 			t.Errorf("%d MB card: LowVRAM = %v, LowVRAMVideo = %v", c.card, cfg.Defaults.LowVRAM, cfg.Defaults.LowVRAMVideo)
 		}

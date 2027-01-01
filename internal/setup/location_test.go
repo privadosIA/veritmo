@@ -87,6 +87,23 @@ func TestAnUninstallWithDataWouldDeleteEverythingInAFolderSoAFolderWithThingsIsW
 	}
 }
 
+func TestAFolderThatHoldsOnlyTheLinkOfTheModelsTheScriptLeftIsNotWarnedAbout(t *testing.T) {
+	home := t.TempDir()
+	dir := filepath.Join(home, "veritmo")
+	_ = os.MkdirAll(dir, 0o755)
+	if err := os.Symlink(filepath.Join(home, "shared"), filepath.Join(dir, "models")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	c := LocationCheck{GOOS: "linux", Home: home, FreeDisk: free(1 << 30)}
+	if got := codes(CheckLocation(dir, 1, c)); got != "" {
+		t.Errorf("the link the script made is Veritmo's own: %q", got)
+	}
+	_ = os.WriteFile(filepath.Join(dir, "mine.txt"), []byte("x"), 0o644)
+	if got := codes(CheckLocation(dir, 1, c)); got != "not-empty:warn" {
+		t.Errorf("anything else in it is the person's: %q", got)
+	}
+}
+
 func TestSpaceIsErrorWhenItDoesNotFitAndWarningWhenItIsTight(t *testing.T) {
 	home := t.TempDir()
 	dir := filepath.Join(home, "V")

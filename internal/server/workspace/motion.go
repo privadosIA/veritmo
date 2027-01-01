@@ -30,7 +30,7 @@ const maxMotionPage = 512 << 10
 // maxReviseRequest bounds the request in words that changes the motion of a page.
 const maxReviseRequest = 1000
 
-// motionCompression is the compressor of the build (the public one changes nothing) that can show the model a reduced view of a page it only has
+// motionCompression is the compressor of the build (it may change nothing) that can show the model a reduced view of a page it only has
 // to retime.
 var motionCompression = compress.Default()
 

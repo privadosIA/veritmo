@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
+	"veritmo/internal/service"
 )
 
 // serviceFaked says that the test already has a fake systemd (and its temporary home).
@@ -51,6 +53,9 @@ func TestServiceInstallTokenAndGenerateTokenExcludeEachOther(t *testing.T) {
 // recorded, not run. It returns the home and a function with the commands seen so far.
 func fakeSystemd(t *testing.T) (home string, calls func() string) {
 	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("veritmo service is for Linux with systemd: the command refuses anywhere else")
+	}
 	home = t.TempDir()
 	var seen []string
 	oldHome, oldLook, oldCmd := serviceHomeDir, serviceLookPath, serviceCommand
@@ -113,5 +118,44 @@ func TestServiceInstallOnTheRealSystemd(t *testing.T) {
 	t.Cleanup(func() { runSvc(t, "remove") })
 	if code, _, errOut := runSvc(t, "install", "--dir", t.TempDir(), "--no-start", "--no-linger"); code != 0 {
 		t.Fatalf("install: %d %q", code, errOut)
+	}
+}
+
+// The token under the names it had before (project-identity): `service install` reads them as `serve` does, and writes it under today's.
+func TestServiceInstallReadsTheTokenUnderItsFormerNames(t *testing.T) {
+	for _, name := range []string{"MO_TOKEN", "ORCHESTRATOR_TOKEN"} {
+		t.Setenv("VERITMO_TOKEN", "")
+		t.Setenv("MO_TOKEN", "")
+		t.Setenv("ORCHESTRATOR_TOKEN", "")
+		t.Setenv(name, "from-"+name)
+		home, _ := fakeSystemd(t)
+		if code, _, errOut := runSvc(t, "install", "--dir", t.TempDir(), "--addr", "0.0.0.0:4666", "--no-linger"); code != 0 {
+			t.Fatalf("%s: %d %q", name, code, errOut)
+		}
+		_, envPath := service.Paths("", false, home)
+		raw, err := os.ReadFile(envPath)
+		if err != nil || !strings.Contains(string(raw), "VERITMO_TOKEN=from-"+name+"\n") {
+			t.Errorf("%s: %v %q", name, err, raw)
+		}
+	}
+}
+
+// An environment file that still names the token the old way keeps it when the service is installed again.
+func TestServiceInstallKeepsATokenNamedTheOldWayInTheFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "veritmo.env")
+	if err := os.WriteFile(path, []byte("VERITMO_ADDR=0.0.0.0:4666\nMO_TOKEN=kept\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if got := service.ReadToken(path); got != "kept" {
+		t.Errorf("token %q", got)
+	}
+}
+
+// The help never prints the token the environment holds.
+func TestServiceHelpDoesNotPrintTheToken(t *testing.T) {
+	t.Setenv("VERITMO_TOKEN", "do-not-print-me")
+	_, out, errOut := runSvc(t, "install", "--help")
+	if strings.Contains(out+errOut, "do-not-print-me") {
+		t.Error("the usage shows the token of the environment")
 	}
 }

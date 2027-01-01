@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"veritmo/internal/platform/edition"
 	"veritmo/internal/platform/settings"
 	"veritmo/internal/project/installplan"
 )
@@ -282,7 +283,7 @@ func TestImportFind_CivitaiBacksUpHuggingFaceWhereTheEditionDownloadsFromIt(t *t
 	_, got := find(t, s, planWithMissing(t, s, "", file))
 	if !civitaiDownloads() {
 		if len(got.Needs[0].Suggestions) != 0 || len(hub.civitaiAsked) != 0 {
-			t.Fatalf("the public edition must not search Civitai: %+v asked %v", got, hub.civitaiAsked)
+			t.Fatalf("Civitai must not be searched: %+v asked %v", got, hub.civitaiAsked)
 		}
 		return
 	}
@@ -334,10 +335,10 @@ func TestImportFind_ThePersonChoosesTheSites(t *testing.T) {
 	}
 }
 
-// In the public edition a named Civitai gives an empty list with a note and sends nothing to it.
+// Without Civitai downloads, a named Civitai gives an empty list with a note and sends nothing to it.
 func TestImportFind_PublicEditionNeverSendsAnythingToCivitai(t *testing.T) {
 	if civitaiDownloads() {
-		t.Skip("the private edition searches Civitai")
+		t.Skip("this build searches Civitai")
 	}
 	s, _ := newProjectsServer(t)
 	const file = "x.safetensors"
@@ -372,7 +373,7 @@ func TestFindCivitai_LeavesOutPickledFilesAndAdultModelsOfACensoredServer(t *tes
 	}
 }
 
-// A Civitai suggestion sent as an address needs the key, so installing it without the key is skipped with the reason.
+// A Civitai address given by the person needs the key where the edition downloads from Civitai; elsewhere it is not proposed, since the download would be refused.
 func TestImportPlan_ACivitaiAddressNeedsTheKey(t *testing.T) {
 	s, _ := newProjectsServer(t)
 	const file = "from-civitai.safetensors"
@@ -381,7 +382,16 @@ func TestImportPlan_ACivitaiAddressNeedsTheKey(t *testing.T) {
 	var out struct {
 		Install installplan.Plan `json:"install"`
 	}
-	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil || len(out.Install.Install) != 1 || out.Install.Install[0].Token != "civitai" {
+	if rec.Code != http.StatusOK || json.Unmarshal(rec.Body.Bytes(), &out) != nil {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+	if edition.CivitaiEnabled() {
+		if len(out.Install.Install) != 1 || out.Install.Install[0].Token != "civitai" {
+			t.Fatalf("with Civitai: %s", rec.Body)
+		}
+		return
+	}
+	if len(out.Install.Install) != 0 || len(out.Install.Unresolved) != 1 || !strings.Contains(out.Install.Unresolved[0].Reason, "does not download from Civitai") {
+		t.Fatalf("without Civitai: %s", rec.Body)
 	}
 }

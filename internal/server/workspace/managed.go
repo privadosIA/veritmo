@@ -16,6 +16,7 @@ import (
 	"strings"
 	"time"
 
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/store"
 	"veritmo/internal/project/config"
 	"veritmo/internal/server/api"
@@ -151,18 +152,28 @@ func infosOf(rows []ManagedRow) []*ManagedInfo {
 
 // CreateManaged writes the project of a generation or an edit, stores the start picture, launches its run and
 // answers with the run. When anything fails nothing is left behind.
-func (h *Handler) CreateManaged(info *ManagedInfo, scenes []byte, picture []byte, pictureName string) (Run, *LaunchError) {
+// originalName is what the person called the picture ("" when they sent none): a refusal of the age check names it so.
+func (h *Handler) CreateManaged(info *ManagedInfo, scenes []byte, picture []byte, pictureName, originalName string) (Run, *LaunchError) {
 	return h.CreateManagedStaged(info, scenes, func(sources string) error {
 		if len(picture) == 0 {
 			return nil
 		}
-		return os.WriteFile(filepath.Join(sources, pictureName), picture, 0o644)
+		dst := filepath.Join(sources, pictureName)
+		if err := os.WriteFile(dst, picture, 0o644); err != nil {
+			return err
+		}
+		return agegate.Called(dst, originalName)
 	})
 }
 
 // CreateManagedStaged is CreateManaged with the sources written by stage (called with the sources folder, which
 // exists), for the requests that bring a video as well as a picture.
 func (h *Handler) CreateManagedStaged(info *ManagedInfo, scenes []byte, stage func(sources string) error) (Run, *LaunchError) {
+	return h.CreateManagedOn(info, scenes, "", stage)
+}
+
+// CreateManagedOn is CreateManagedStaged with the card named ("" lets the server choose), for what is planned for a card.
+func (h *Handler) CreateManagedOn(info *ManagedInfo, scenes []byte, gpu string, stage func(sources string) error) (Run, *LaunchError) {
 	cleanup := func() { _ = h.removeProjectFiles(info.ID) } // the rows and the folder
 	if err := h.materializeProject(info.ID, scenes); err != nil {
 		cleanup()
@@ -177,7 +188,7 @@ func (h *Handler) CreateManagedStaged(info *ManagedInfo, scenes []byte, stage fu
 		cleanup()
 		return Run{}, &LaunchError{Status: http.StatusInternalServerError, Code: api.CodeInternal, Msg: err.Error()}
 	}
-	rec, _, lerr := h.rm.launch(info.ID, h.PlanRun(info.ID, RunRequest{}))
+	rec, _, lerr := h.rm.launch(info.ID, h.PlanRun(info.ID, RunRequest{GPU: gpu}))
 	if lerr != nil {
 		cleanup()
 		return Run{}, lerr

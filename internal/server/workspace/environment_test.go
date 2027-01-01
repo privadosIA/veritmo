@@ -7,8 +7,10 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"veritmo/internal/platform/runner"
 	"veritmo/internal/server/modelcat"
@@ -398,5 +400,117 @@ func TestEnvironment_NoticeWhenIdeogramIsInstalledAndTheServerAnswersToOtherHost
 	s.External = nil
 	if rep := getEnvironment(t, s, ""); len(rep.Notices) != 0 {
 		t.Errorf("no external host: %v", rep.Notices)
+	}
+}
+
+// A program that is there and cannot run (a library it needs is gone) is not taken for installed, and the report says why.
+func TestEnvironment_AProgramThatDoesNotStartIsNotPresent(t *testing.T) {
+	s, _ := newProjectsServer(t)
+	s.look = func(name string) (string, error) { return "/fake/bin/" + name, nil }
+	fr := runner.NewFakeRunner()
+	fr.SetHandler(func(inv runner.Invocation) runner.ScriptedResult {
+		if inv.Name == "whisper-cli" {
+			return runner.ScriptedResult{Err: fmt.Errorf("runner: whisper-cli --help: exit status 127 (stderr: /usr/bin/whisper-cli: error while loading shared libraries: libopenvino.so.2631: cannot open shared object file)")}
+		}
+		if inv.Name == "demucs" {
+			return runner.ScriptedResult{Err: fmt.Errorf("runner: demucs: exit status 1 (stderr: Usage: demucs <model>)")}
+		}
+		return runner.ScriptedResult{Stdout: []byte("1.0\n")}
+	})
+	s.envRunner = fr
+
+	rep := getEnvironment(t, s, "")
+
+	w := binByName(t, rep, "whisper-cli")
+	if w.Present || w.Path == "" || !strings.Contains(w.Fix, "does not start") || !strings.Contains(w.Fix, "libopenvino.so.2631") || !strings.Contains(w.Fix, "get-whisper.sh") {
+		t.Errorf("a broken whisper-cli: %+v", w)
+	}
+	// a program that only refuses what it was asked is there
+	if d := binByName(t, rep, "demucs"); !d.Present || d.Fix != "" {
+		t.Errorf("demucs: %+v", d)
+	}
+}
+
+// The report asked the version of every program one after another, and again at every reading (about nine seconds in a container where each start
+// is slow). Now they are asked together, a program that is the same file is not asked again, and the answer says how long each part took.
+func TestEnvironment_VersionsAreAskedTogetherAndOnlyOnceForTheSameFile(t *testing.T) {
+	s, _ := newProjectsServer(t)
+	bin := t.TempDir()
+	for _, n := range []string{"ffmpeg", "ffprobe", "piper"} {
+		if err := os.WriteFile(filepath.Join(bin, n), []byte("x"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.look = func(name string) (string, error) {
+		if name == "ffmpeg" || name == "ffprobe" || name == "piper" {
+			return filepath.Join(bin, name), nil
+		}
+		return "", fmt.Errorf("not found")
+	}
+	fr := runner.NewFakeRunner()
+	fr.SetHandler(func(inv runner.Invocation) runner.ScriptedResult {
+		return runner.ScriptedResult{Stdout: []byte(inv.Name + " version 1\n")}
+	})
+	s.envRunner = fr
+	asked := func() int {
+		n := 0
+		for _, c := range fr.Calls() {
+			if c.Name == "ffmpeg" || c.Name == "ffprobe" || c.Name == "piper" {
+				n++
+			}
+		}
+		return n
+	}
+	rec := doJSON(t, s.Handler(), http.MethodGet, "/api/environment", nil)
+	if asked() != 3 {
+		t.Fatalf("the first reading asked %d versions, not 3", asked())
+	}
+	timing := rec.Header().Get("Server-Timing")
+	for _, part := range []string{"programs;dur=", "cards;dur=", "nvidia-smi;dur=", "total;dur="} {
+		if !strings.Contains(timing, part) {
+			t.Errorf("the timing has no %q: %s", part, timing)
+		}
+	}
+	rep := getEnvironment(t, s, "")
+	if asked() != 3 {
+		t.Errorf("the second reading asked again: %d versions", asked())
+	}
+	if v := binByName(t, rep, "piper").Version; v != "piper version 1" {
+		t.Errorf("the version came out as %q", v)
+	}
+	// another file under the same name is another program: it is asked
+	time.Sleep(2 * time.Millisecond)
+	if err := os.WriteFile(filepath.Join(bin, "piper"), []byte("a new one"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	getEnvironment(t, s, "")
+	if asked() != 4 {
+		t.Errorf("a program that changed was not asked: %d versions", asked())
+	}
+}
+
+// A program that is on the disk and does not start is "broken", not "missing": the report says which library it lacks and which package brings it, and it does not
+// send the person to install the program again.
+func TestEnvironment_ABrokenProgramNamesTheLibraryAndThePackage(t *testing.T) {
+	s, _ := newProjectsServer(t)
+	s.look = func(name string) (string, error) { return "/fake/bin/" + name, nil }
+	fr := runner.NewFakeRunner()
+	fr.SetHandler(func(inv runner.Invocation) runner.ScriptedResult {
+		if inv.Name == "whisper-cli" {
+			return runner.ScriptedResult{Err: fmt.Errorf("runner: whisper-cli --help: exit status 127 (stderr: /fake/bin/whisper-cli: error while loading shared libraries: libSM.so.6: cannot open shared object file)")}
+		}
+		return runner.ScriptedResult{Stdout: []byte("1.0\n")}
+	})
+	s.envRunner = fr
+	rep := getEnvironment(t, s, "")
+	w := binByName(t, rep, "whisper-cli")
+	if !w.Broken || w.Present || w.Path == "" || !slices.Contains(w.Libs, "libSM.so.6") || !slices.Contains(w.Packages, "libsm6") {
+		t.Fatalf("it is broken, with its library and package: %+v", w)
+	}
+	if w.Setup != nil {
+		t.Errorf("installing it again does not fix it: %+v", w.Setup)
+	}
+	if d := binByName(t, rep, "ffmpeg"); d.Broken || !d.Present {
+		t.Errorf("a program that starts is not broken: %+v", d)
 	}
 }

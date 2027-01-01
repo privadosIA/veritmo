@@ -190,3 +190,34 @@ func TestTheRecordSaysTheModelsAreSharedAndAnUninstallLeavesThemWhereTheyAre(t *
 		t.Error("the engine of this install stays")
 	}
 }
+
+// The container of the Proxmox script: 16 GB of disk with 10 free, the models on a NAS. The page measures against the install folder only what goes in it
+// (the programs), so what it asks the server for the folder (install_bytes) is not the total with the models.
+func TestWithTheModelsOutsideTheInstallFolderOnlyTheProgramsAreMeasuredThere(t *testing.T) {
+	shared := mustEval(t, t.TempDir()) // the plan reads the link resolved
+	f := &fakeEnv{mach: nvidia8GB, free: 1 * gb, freeAt: map[string]uint64{shared: 800 * gb}}
+	s, h := newTestServer(t, f)
+	if err := LinkSharedModels(f.dir, shared); err != nil {
+		t.Fatal(err)
+	}
+	choices := Choices{Mode: ModeNative, Dir: f.dir, Features: []string{"pictures.sd15"}}
+	var p Plan
+	decode(t, call(h, s, "POST", "/setup/api/plan", choices), &p)
+	if p.SharedModels == "" || !p.Confirmable() {
+		t.Fatalf("shared %q, blockers %+v", p.SharedModels, p.Blockers)
+	}
+	if p.NeededBytes <= p.ProgramBytes || p.InstallBytes != p.ProgramBytes {
+		t.Errorf("the install folder gets %d of %d bytes, and the programs are %d", p.InstallBytes, p.NeededBytes, p.ProgramBytes)
+	}
+	if uint64(p.NeededBytes) <= p.FreeBytes {
+		t.Fatalf("the test means nothing: the whole install (%d) fits in the disk of the container (%d)", p.NeededBytes, p.FreeBytes)
+	}
+	// and without the link the whole install is what is measured there
+	lone := &fakeEnv{mach: nvidia8GB, free: 500 * gb}
+	s2, h2 := newTestServer(t, lone)
+	var q Plan
+	decode(t, call(h2, s2, "POST", "/setup/api/plan", Choices{Mode: ModeNative, Dir: lone.dir, Features: []string{"pictures.sd15"}}), &q)
+	if q.SharedModels != "" || q.InstallBytes != q.NeededBytes {
+		t.Errorf("no shared folder: install %d, needed %d", q.InstallBytes, q.NeededBytes)
+	}
+}

@@ -166,7 +166,7 @@ var tokenMu sync.Mutex
 func keyServiceOf(w http.ResponseWriter, r *http.Request) (keyService, bool) {
 	name := r.PathValue("service")
 	if name == "civitai" && !edition.CivitaiEnabled() {
-		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, "this edition has no Civitai key")
+		api.WriteError(w, http.StatusNotFound, api.CodeNotFound, "Veritmo has no Civitai key")
 		return keyService{}, false
 	}
 	svc, ok := keyServices[name]

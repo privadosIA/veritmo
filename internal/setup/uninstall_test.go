@@ -83,10 +83,13 @@ func TestUninstallEverythingRemovesWhatWasInstalledAndKeepsTheData(t *testing.T)
 	for _, d := range plan.Data {
 		data = append(data, d.Path)
 	}
-	for _, want := range []string{".orchestrator", "projects", "models/my-own.safetensors"} {
+	for _, want := range []string{".orchestrator", "projects"} {
 		if !contains(data, want) {
 			t.Errorf("%s is the person's data and the plan must list it: %v", want, data)
 		}
+	}
+	if contains(data, "models/my-own.safetensors") {
+		t.Errorf("a model that was in the folder and Veritmo did not install is never offered as data: %v", data)
 	}
 	if err := Remove(context.Background(), dir, plan, false); err != nil {
 		t.Fatal(err)
@@ -115,8 +118,51 @@ func TestUninstallWithDataRemovesTheDataAndTheEmptyFolder(t *testing.T) {
 	if err := Remove(context.Background(), dir, plan, true); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(dir); err == nil {
-		t.Errorf("everything was removed, data too: the folder goes when it ends empty")
+	if _, err := os.Stat(dir); err != nil || exists(dir, "projects") || exists(dir, "bin") || !exists(dir, "models/own.bin") {
+		t.Errorf("the data goes, the model that was in the folder stays (and so does its folder): %v", err)
+	}
+}
+
+// the models that were in the folder of models are never deleted by an uninstall, whatever the way and even with the data.
+func TestUninstallNeverDeletesTheModelsThatWereAlreadyInTheFolder(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		keys []string
+		data bool
+	}{{"all", nil, false}, {"all with data", nil, true}, {"only models", []string{"model/sd-1-5/"}, false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := installFolder(t, map[string]string{
+				"bin/sd":                    "engine",
+				"models/sd15.safetensors":   "model",
+				"models/llm/old.gguf":       "was there",
+				"models/my-own.safetensors": "mine",
+			}, map[string][]string{"archive/sd/metal": {"bin/sd"}, "model/sd-1-5/": {"models/sd15.safetensors"}})
+			plan, err := PlanRemoval(dir, tc.keys)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range plan.Files {
+				if f == "models/llm/old.gguf" || f == "models/my-own.safetensors" {
+					t.Errorf("the plan lists %s", f)
+				}
+			}
+			for _, d := range plan.Data {
+				if strings.HasPrefix(d.Path, "models/") {
+					t.Errorf("the plan offers %s as data", d.Path)
+				}
+			}
+			if err := Remove(context.Background(), dir, plan, tc.data && plan.Everything); err != nil {
+				t.Fatal(err)
+			}
+			for _, kept := range []string{"models/llm/old.gguf", "models/my-own.safetensors"} {
+				if !exists(dir, kept) {
+					t.Errorf("%s was deleted", kept)
+				}
+			}
+			if exists(dir, "models/sd15.safetensors") {
+				t.Error("what Veritmo installed goes")
+			}
+		})
 	}
 }
 
@@ -591,7 +637,7 @@ func TestAFullUninstallSweepsTheIconsNothingListsAndSaysWhatStays(t *testing.T) 
 	dir := installFolder(t, twoFiles, twoItems)
 	var asked string
 	old := sweepIcons
-	sweepIcons = func(d string) ([]string, []launcher.Left) {
+	sweepIcons = func(d string, _ []string) ([]string, []launcher.Left) {
 		asked = d
 		return []string{"/home/a/Applications/Veritmo.app"}, []launcher.Left{{Path: "/home/a/Desktop/Veritmo.app", Reason: "Access denied"}}
 	}

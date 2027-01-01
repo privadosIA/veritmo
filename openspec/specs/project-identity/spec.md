@@ -1,7 +1,7 @@
 # project-identity Specification
 
 ## Purpose
-TBD - created by archiving change rename-to-veritmo. Update Purpose after archive.
+Defines the program's name, Veritmo, and how an installation made under its earlier names carries over. Old user directories are moved once, and the old `MO_*` and `ORCHESTRATOR_*` environment variables are still read with a warning.
 
 ## Requirements
 

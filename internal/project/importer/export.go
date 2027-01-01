@@ -100,6 +100,13 @@ func exportScenes(cfg *config.Config, d *Dataset) [][]string {
 			descriptions = append(descriptions, build)
 			prompt = oneLine(s.Prompt) // the project's subject is for pictures, not for a 3D scene
 		}
+		// a file of its own does not travel with a dataset, whatever else the scene says
+		if s.Image != "" {
+			d.Notes = append(d.Notes, fmt.Sprintf("scene %q uses its own picture %s from sources/, which a dataset cannot carry", s.ID, s.Image))
+		}
+		if s.Clip != "" {
+			d.Notes = append(d.Notes, fmt.Sprintf("scene %q uses its own clip %s from sources/, which a dataset cannot carry", s.ID, s.Clip))
+		}
 		if build != "" {
 			// A 3D scene: its description is a file of the sources, named by the Blender line.
 		} else if s.MotionPart != "" {
@@ -116,10 +123,8 @@ func exportScenes(cfg *config.Config, d *Dataset) [][]string {
 			switch {
 			case s.Image != "":
 				prompt = fmt.Sprintf("Own picture %s (not carried: copy it with the project package)", s.Image)
-				d.Notes = append(d.Notes, fmt.Sprintf("scene %q uses its own picture %s from sources/, which a dataset cannot carry", s.ID, s.Image))
 			case s.Clip != "":
 				prompt = fmt.Sprintf("Own clip %s (not carried: copy it with the project package)", s.Clip)
-				d.Notes = append(d.Notes, fmt.Sprintf("scene %q uses its own clip %s from sources/, which a dataset cannot carry", s.ID, s.Clip))
 			default:
 				d.Notes = append(d.Notes, fmt.Sprintf("scene %q has no prompt and was not exported", s.ID))
 				continue

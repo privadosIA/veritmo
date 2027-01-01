@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"veritmo/internal/music/hyperframes"
+	"veritmo/internal/music/musicmotion/looks"
 	"veritmo/internal/video/motion"
 )
 
@@ -491,6 +492,7 @@ func ReviewTimes(sc Scene) []float64 {
 func motionOpen(ctx context.Context, browser string, pm PieceMotion, width, height int, transparent bool) (*motion.Session, error) {
 	page := motion.Page{HTML: pm.HTML, Width: width, Height: height, Duration: pm.Seconds, Song: pm.Song, Transparent: transparent}
 	hyperframes.Extend(&page)
+	looks.Extend(&page)
 	return motion.Open(ctx, browser, page, motion.Limits{})
 }
 

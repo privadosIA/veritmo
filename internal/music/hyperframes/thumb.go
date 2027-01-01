@@ -33,7 +33,7 @@ func (d Drawer) Thumbnail(ctx context.Context, name string) ([]byte, error) {
 	if b, ok := d.Store.Thumb(name); ok {
 		return b, nil
 	}
-	sess, blk, err := d.Open(ctx, name, "")
+	sess, blk, lacked, err := d.Open(ctx, name, "")
 	if err != nil {
 		return nil, err
 	}
@@ -45,6 +45,9 @@ func (d Drawer) Thumbnail(ctx context.Context, name string) ([]byte, error) {
 	raw, err := sess.Frame(ctx, dur*0.4)
 	if err != nil {
 		return nil, err
+	}
+	if err := lacked(); err != nil {
+		return nil, err // not kept: it would be the picture of a block without what it needs
 	}
 	jpg, err := shrink(raw, ThumbWidth)
 	if err != nil {

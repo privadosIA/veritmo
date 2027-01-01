@@ -16,8 +16,9 @@ func TestMain(m *testing.M) {
 	}
 	activeRoot = func() string { return filepath.Join(root, "setup-active") }
 	installsFile = func() string { return filepath.Join(root, "installs.json") }
-	sweepIcons = func(string) ([]string, []launcher.Left) { return nil, nil } // the real home folder is nobody's business here
+	sweepIcons = func(string, []string) ([]string, []launcher.Left) { return nil, nil } // the real home folder is nobody's business here
 	code := m.Run()
+	stopSharedBrowser() // the one browser of the browser tests, if one was started
 	os.RemoveAll(root)
 	os.Exit(code)
 }

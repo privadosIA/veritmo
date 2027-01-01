@@ -126,7 +126,7 @@ func (h *Handler) buildShot(w http.ResponseWriter, r *http.Request, req shotProm
 		return story.ShotDraft{}, nil, false, false
 	}
 	if _, err := h.FillEngine(cfg, "shot"); err != nil {
-		api.WriteError(w, http.StatusUnprocessableEntity, api.CodeValidation, "the video model that says the lines (LTX 2.3) is not ready: "+err.Error())
+		api.WriteCoded(w, http.StatusUnprocessableEntity, api.CodeValidation, fmt.Errorf("the video model that says the lines (LTX 2.3) is not ready: %w", err))
 		return story.ShotDraft{}, nil, false, false
 	}
 	opts := story.ShotOptions{Base: *cfg, SubjectImage: req.SubjectImage, Offscreen: req.Offscreen, OffscreenVoice: req.OffscreenVoice, Language: req.Language, Continuity: req.Continuity, Fit: req.Fit}

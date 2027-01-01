@@ -138,43 +138,43 @@ func filterEscape(s string) string {
 
 // followFilter builds the crop filter whose window follows the people. It returns "" and, when the reason is worth
 // telling, a note: the vision service is not usable, or nobody is in the video.
-func (c *Catalog) followFilter(ctx context.Context, job Job, info Info, ratio float64) (filter, note string, err error) {
+func (c *Catalog) followFilter(ctx context.Context, job Job, info Info, ratio float64) (filter, note, why string, err error) {
 	cw, ch := cropWindow(info.Width, info.Height, ratio)
 	horizontal := cw < info.Width
 	if !horizontal && ch >= info.Height {
-		return "", "", nil // the window is the whole picture: there is nothing to follow
+		return "", "", "", nil // the window is the whole picture: there is nothing to follow
 	}
 	v := c.VisionOf()
 	if v == nil {
-		return "", "the window is centred: the vision service is not set up", nil
+		return "", NoteCentredNoVision, "the vision service is not set up", nil
 	}
 	if ok, why := v.Ready(ctx); !ok {
-		return "", "the window is centred: " + why, nil
+		return "", NoteCentredNoVision, why, nil
 	}
 	frames, err := workDir(job, "follow-frames")
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	masks, err := workDir(job, "follow-masks")
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	if _, err := extractFrames(ctx, job.Video, frames, followFPS); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	first, _ := filepath.Glob(filepath.Join(frames, "f_*.png"))
 	reduced, err := imageWidth(first[0])
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	sum, err := v.Mask(ctx, frames, masks)
 	if err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	// the reduced frames keep the video's shape, so one factor serves both axes
 	centres := boxCentres(sum.Masks, horizontal, float64(info.Width)/float64(reduced))
 	if !fillGaps(centres) {
-		return "", "the window is centred: no person was found in the video", nil
+		return "", NoteCentredNoPerson, "", nil
 	}
 	size, window := info.Height, ch
 	if horizontal {
@@ -183,13 +183,13 @@ func (c *Catalog) followFilter(ctx context.Context, job Job, info Info, ratio fl
 	pos := windowPositions(smooth(centres, followWindow), window, size)
 	script := filepath.Join(job.Dir, "tmp", "follow.cmd")
 	if err := os.WriteFile(script, []byte(sendcmdScript(pos, info.FPS, info.Duration, horizontal)), 0o644); err != nil {
-		return "", "", err
+		return "", "", "", err
 	}
 	x0, y0 := 0, int(pos[0])
 	if horizontal {
 		x0, y0 = int(pos[0]), 0
 	}
-	return fmt.Sprintf("sendcmd=f=%s,crop=%d:%d:%d:%d", filterEscape(script), cw, ch, x0, y0), "", nil
+	return fmt.Sprintf("sendcmd=f=%s,crop=%d:%d:%d:%d", filterEscape(script), cw, ch, x0, y0), "", "", nil
 }
 
 func imageWidth(path string) (int, error) {

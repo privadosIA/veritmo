@@ -129,7 +129,7 @@ type CompressionGroup struct {
 	CompressionTotals
 }
 
-// CompressionReport is the part of a report about the compressions. Only the private build fills it (the public one has no compressor).
+// CompressionReport is the part of a report about the compressions. Only a build with a compressor fills it.
 type CompressionReport struct {
 	// ServiceStats is the address of the statistics of the compression service itself, which Veritmo links to and does not copy; set by the server when it is on.
 	ServiceStats string `json:"service_stats,omitempty"`

@@ -15,6 +15,7 @@ import (
 
 	"veritmo/internal/assistant/assist"
 	"veritmo/internal/assistant/llm"
+	"veritmo/internal/platform/edition"
 	"veritmo/internal/platform/settings"
 )
 
@@ -211,5 +212,60 @@ func TestARemoteJudge(t *testing.T) {
 	_, err := f.server(t).Describe(context.Background(), file(t, "a.png"), Options{})
 	if !errors.Is(err, llm.ErrConsentRequired) || !strings.Contains(err.Error(), "check ages") || !JudgeIsElsewhere() {
 		t.Fatalf("%v", err)
+	}
+}
+
+// The list says which models may never judge, so that a screen shows them off before anybody is asked to send them a picture. It says what the refusal
+// says, model by model: the two cannot come apart.
+func TestTheListSaysWhichModelsMayNeverJudge(t *testing.T) {
+	f := newFake()
+	// one invented name for each mark of the rule, so that this file names none of them
+	var barred []string
+	for _, mark := range neverJudge {
+		barred = append(barred, "x-"+strings.ToUpper(mark[:1])+mark[1:]+":7b")
+	}
+	eyes := "eyes-" + neverJudge[len(neverJudge)-1]
+	for _, m := range barred {
+		f.installed[m] = true
+	}
+	f.installed["llava:13b"] = true
+	d := f.server(t)
+	if _, err := settings.AddProvider(settings.Provider{ID: "box", Name: "box", Type: settings.TypeOpenAI, BaseURL: "http://127.0.0.1:1", VisionModel: eyes}); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = settings.DeleteProvider("box") })
+
+	seen := map[string]AgeModel{}
+	for _, m := range d.AgeModelList(context.Background()) {
+		seen[m.Model] = m
+		refused := CheckAgeCandidate(m.Provider, m.Model) != nil
+		if m.Eligible == refused {
+			t.Errorf("%s: eligible %v and refused %v", m.Model, m.Eligible, refused)
+		}
+		if m.Eligible != (m.IneligibleReason == nil) {
+			t.Errorf("%s: eligible %v with the reason %v", m.Model, m.Eligible, m.IneligibleReason)
+		}
+		if r := m.IneligibleReason; r != nil && (r.ES == "" || r.EN == "" || r.ES == r.EN) {
+			t.Errorf("%s: the reason is not in both languages: %+v", m.Model, r)
+		}
+	}
+	for _, m := range append(barred, eyes) {
+		got, ok := seen[m]
+		// What is not used is not even listed, when an Ollama has it.
+		if !ok && !noDenyList && edition.DenyModel(m) != nil {
+			continue
+		}
+		if !ok || got.Eligible || got.VerifiedBy != "" {
+			t.Errorf("%s: listed %v, %+v", m, ok, got)
+		}
+		if err := CheckAgeCandidate(got.Provider, m); err == nil {
+			t.Errorf("%s: the server stopped refusing it", m)
+		}
+	}
+	// one not tested yet may still be tested: only the judgement closes the door
+	for _, m := range []string{"gemma4:26b", "llava:13b"} {
+		if !seen[m].Eligible {
+			t.Errorf("%s: %+v", m, seen[m])
+		}
 	}
 }

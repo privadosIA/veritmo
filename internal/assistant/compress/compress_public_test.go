@@ -14,7 +14,7 @@ import (
 	"veritmo/internal/assistant/llm"
 )
 
-// The compressor of the public build changes nothing and makes no request, whatever the environment says.
+// The compressor of this build changes nothing and makes no request, whatever the environment says.
 func TestPublicDefaultIsTheNoOp(t *testing.T) {
 	var hits atomic.Int32
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { hits.Add(1) }))

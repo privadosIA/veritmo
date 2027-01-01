@@ -177,6 +177,40 @@ func TestAnIconThePersonChangedStaysAndTheUninstallSaysSo(t *testing.T) {
 	}
 }
 
+// An icon the person edited may still open this folder: the sweep for icons nothing lists must not take what was just reported as left.
+func TestAnIconThePersonEditedIsNotSweptAway(t *testing.T) {
+	s, h, dir, home, _ := iconServer(t)
+	serverAnswering(t)
+	old := sweepIcons
+	sweepIcons = func(d string, keep []string) ([]string, []launcher.Left) { // the real sweep, over the test's home
+		return launcher.Sweep(launcher.Options{System: "linux", Dir: d, Home: home, Keep: keep, Run: func(string, ...string) ([]byte, error) { return nil, nil }})
+	}
+	t.Cleanup(func() { sweepIcons = old })
+	call(h, s, "POST", "/setup/api/manage/open", map[string]string{})
+	desk := filepath.Join(home, "Desktop", "veritmo.desktop")
+	made, err := os.ReadFile(desk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(desk, append(made, []byte("# mine now\n")...), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	plan, err := PlanRemoval(dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	left, err := RemoveReport(context.Background(), dir, plan, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !has(t, desk) {
+		t.Errorf("the edited icon was reported as left and deleted all the same: %+v", left)
+	}
+	if len(left) != 1 || left[0].Path != desk {
+		t.Errorf("it is listed once as left: %+v", left)
+	}
+}
+
 func TestOpenProductNeedsAnInstallAndDoesNotStartASecondServer(t *testing.T) {
 	if _, _, err := OpenProduct(context.Background(), t.TempDir(), "linux", "/x/veritmo"); !errors.Is(err, ErrNoRecord) {
 		t.Errorf("a folder with no install: %v", err)

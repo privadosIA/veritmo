@@ -49,7 +49,8 @@ type Tool struct {
 	Binary string // whisper-cli
 	Model  string // ggml model
 	// KeepRepeats keeps every repetition of a line: a sung line repeated beyond maxRepeat
-	// is a hallucination, but in something said ("más, más, más rápido") it is what was said.
+	// is a hallucination, but in something said ("más, más, más rápido") it is what was said. So is a
+	// number said alone ("2026"), which a song's transcription drops for having no letters.
 	KeepRepeats bool
 }
 
@@ -147,7 +148,7 @@ func parse(raw []byte, keepRepeats bool) (Result, error) {
 	if keepRepeats {
 		limit = len(segs)
 	}
-	kept, dropped := clean(segs, limit)
+	kept, dropped := clean(segs, limit, keepRepeats)
 	lines := make([]string, len(kept))
 	for i, s := range kept {
 		lines[i] = s.Text
@@ -158,15 +159,15 @@ func parse(raw []byte, keepRepeats bool) (Result, error) {
 // Clean trims the segments and drops the ones with no letters (empty, "♪", "[Music]"
 // reduced to nothing) and every repetition of the same line beyond maxRepeat in a row.
 // It returns what was kept and how many were dropped.
-func Clean(in []Segment) ([]Segment, int) { return clean(in, maxRepeat) }
+func Clean(in []Segment) ([]Segment, int) { return clean(in, maxRepeat, false) }
 
-func clean(in []Segment, limit int) ([]Segment, int) {
+func clean(in []Segment, limit int, numbers bool) ([]Segment, int) {
 	out := make([]Segment, 0, len(in))
 	dropped, run := 0, 0
 	last := ""
 	for _, s := range in {
 		s.Text = strings.TrimSpace(s.Text)
-		if !hasLyrics(s.Text) {
+		if !hasLyrics(s.Text, numbers) {
 			dropped++
 			continue
 		}
@@ -187,7 +188,7 @@ func clean(in []Segment, limit int) ([]Segment, int) {
 
 // hasLyrics reports whether a segment says words: it has a letter outside of
 // brackets (whisper writes [Music], (music) or ♪ for what it hears but cannot spell).
-func hasLyrics(s string) bool {
+func hasLyrics(s string, numbers bool) bool {
 	depth := 0
 	for _, r := range s {
 		switch {
@@ -197,7 +198,7 @@ func hasLyrics(s string) bool {
 			if depth > 0 {
 				depth--
 			}
-		case depth == 0 && unicode.IsLetter(r):
+		case depth == 0 && (unicode.IsLetter(r) || (numbers && unicode.IsDigit(r))):
 			return true
 		}
 	}

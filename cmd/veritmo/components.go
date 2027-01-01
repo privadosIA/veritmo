@@ -12,6 +12,7 @@ import (
 
 	"veritmo/internal/capability"
 	"veritmo/internal/components"
+	"veritmo/internal/music/hyperframes"
 )
 
 const componentsUsage = `Usage: veritmo components <command>
@@ -120,7 +121,12 @@ func componentsVerify(args []string, stdout, stderr io.Writer) int {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Hour)
 	defer cancel()
-	if err := components.VerifyUpstream(ctx, m, nil); err != nil {
+	// the libraries of the HyperFrames blocks are listed in the program (libs.txt), not in the manifest: each is downloaded from where it is pinned
+	var libs []components.Pin
+	for _, l := range hyperframes.Manifest() {
+		libs = append(libs, components.Pin{Key: l.URL, URL: l.Source, SHA256: l.SHA256})
+	}
+	if err := components.VerifyUpstreamWith(ctx, m, nil, map[string][]components.Pin{components.ListHyperframesLibs: libs}); err != nil {
 		fmt.Fprintf(stderr, "components verify-upstream: %v\n", err)
 		return 1
 	}

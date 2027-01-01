@@ -2,9 +2,9 @@ name: Build and package a component
 description: >-
   Sets up the toolchain of a backend, builds one engine with the script of this repository, packs it with its licences
   (scripts/package-component.sh, which runs the guard scripts/check-components.sh); the archives are left in out/ and the CALLER uploads them: an
-  upload action declares the Node runtime of its own version, and the Gitea runner refuses to read one it does not know even in a step that does not run,
+  upload action declares the Node runtime of its own version, and some runners refuse to read one it does not know even in a step that does not run,
   so the upload cannot live here. Used by
-  .github/workflows/components.yml and .gitea/workflows/components-windows.yml; check the repository out first.
+  .github/workflows/components.yml and by trial workflows on self-hosted runners; check the repository out first.
 
 inputs:
   id:

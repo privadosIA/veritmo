@@ -378,3 +378,11 @@ A command of `veritmo` that reads or writes state kept in the database SHALL ope
 
 - **WHEN** a file that fails validation is pushed
 - **THEN** the command exits with a non-zero code and the definition is unchanged
+
+### Requirement: `veritmo folders` shows, checks and changes the two folders
+
+`veritmo folders` SHALL show the models folder and the projects folder with their path, origin, free space, network and problem; `check ROLE DIR` SHALL do the check without changing anything; `set ROLE DIR --use|--copy` SHALL change one, with progress for the copy; `resume`, `cancel` and `delete-old ROLE` SHALL continue, cut and delete as the API does, the last one asking for the old path to be typed. With a server answering it SHALL ask the server; with none it SHALL do the same work itself. It SHALL exit 0 when done, 1 when it stopped and can be continued and 2 when it is refused.
+
+#### Scenario: Refused
+- **WHEN** `veritmo folders set models /` is run
+- **THEN** it says the root is refused and exits 2

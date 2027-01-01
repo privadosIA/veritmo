@@ -190,8 +190,8 @@ func TestTheSourceManifestHoldsNoStableFast3DAndNoPublishedLibtorch(t *testing.T
 }
 
 func TestSupportProgramsNeedNoRowInTheTable(t *testing.T) {
-	src := `{"release": "", "components": [{"id": "yt-dlp", "engine": "yt-dlp", "system": "linux", "arch": "x64", "variant": "cpu", "version": "2026.11.23",
-	  "origin": "upstream", "url": "https://example.com/yt-dlp", "sha256": "` + strings.Repeat("a", 64) + `", "licence": {"spdx": "Unlicense"}, "evidence": "not-measured"}]}`
+	src := `{"release": "", "components": [{"id": "ffmpeg", "engine": "ffmpeg", "system": "windows", "arch": "x64", "variant": "cpu", "version": "7.1",
+	  "origin": "upstream", "url": "https://example.com/ffmpeg", "sha256": "` + strings.Repeat("a", 64) + `", "licence": {"spdx": "GPL-3.0-or-later"}, "evidence": "not-measured"}]}`
 	if err := components.CheckAgainstTable(parse(t, src), tableOf(row("sd", "cpu")), "sd"); err != nil {
 		t.Fatal(err)
 	}
@@ -229,6 +229,36 @@ func TestTheManifestAgreesWithTheHashesTheScriptsPin(t *testing.T) {
 		if got := sha(c.id, "linux"); got != string(mm[1]) {
 			t.Errorf("%s: the manifest has %s and %s pins %s", c.id, got, c.script, mm[1])
 		}
+	}
+}
+
+// GSAP is a set of one file: the hash and the version the script pins are the ones of the manifest, for the three systems.
+func TestTheManifestAgreesWithTheGSAPTheScriptPins(t *testing.T) {
+	m, err := components.LoadSource()
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile("../../scripts/get-gsap.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	sha := regexp.MustCompile(`(?m)^SHA256="([0-9a-f]{64})"`).FindSubmatch(b)
+	ver := regexp.MustCompile(`(?m)^VERSION="([^"]+)"`).FindSubmatch(b)
+	if sha == nil || ver == nil {
+		t.Fatal("get-gsap.sh pins no SHA256 or VERSION")
+	}
+	n := 0
+	for _, e := range m.Components {
+		if e.ID != "gsap" {
+			continue
+		}
+		n++
+		if e.Version != string(ver[1]) || len(e.Files) != 1 || e.Files[0].SHA256 != string(sha[1]) || e.Files[0].Path != "gsap.min.js" || !strings.Contains(e.Files[0].URL, "gsap@"+string(ver[1])+"/") {
+			t.Errorf("%s: the manifest has %s %+v and get-gsap.sh pins %s %s", e.Key(), e.Version, e.Files, ver[1], sha[1])
+		}
+	}
+	if n != 3 {
+		t.Errorf("%d entries of gsap, one for each system", n)
 	}
 }
 
@@ -270,4 +300,57 @@ func TestOnlyBuiltCUDAArchivesListTheirArchitectures(t *testing.T) {
 	if err := components.Validate(bad, components.Source); err == nil || !strings.Contains(err.Error(), "cuda_archs") {
 		t.Errorf("a built CUDA archive without architectures: %v", err)
 	}
+}
+
+func TestAnEntryThatIsASetOfFilesPinsEachOne(t *testing.T) {
+	const hash = "96c01b81f44a3290e2b4532f55e2c9534b2adc43273a19f3756b2cb41f0fd0b6"
+	entry := func(files string, extra string) string {
+		return `{"release": "", "components": [{"id": "gsap", "engine": "chrome", "system": "linux", "arch": "x64", "variant": "cpu", "version": "3.13.0", "origin": "upstream",
+		` + extra + ` "files": ` + files + `, "licence": {"spdx": "LicenseRef-GSAP-Standard-No-Charge"}, "evidence": "not-measured"}]}`
+	}
+	file := func(path, url, sha string) string {
+		return `[{"path": "` + path + `", "url": "` + url + `", "sha256": "` + sha + `"}]`
+	}
+	for name, c := range map[string]struct {
+		files, extra, want string
+	}{
+		"ok":                {file("gsap.min.js", "https://cdn.jsdelivr.net/npm/gsap@3.13.0/dist/gsap.min.js", hash), "", ""},
+		"nested path":       {file("cdn/npm/x.js", "https://cdn.jsdelivr.net/x.js", hash), "", ""},
+		"no hash":           {file("gsap.min.js", "https://cdn.jsdelivr.net/x.js", ""), "", "no SHA-256"},
+		"http":              {file("gsap.min.js", "http://cdn.jsdelivr.net/x.js", hash), "", "not an https URL"},
+		"leaves its folder": {file("../bin/evil", "https://cdn.jsdelivr.net/x.js", hash), "", "not a plain relative path"},
+		"absolute":          {file("/etc/x", "https://cdn.jsdelivr.net/x.js", hash), "", "not a plain relative path"},
+		"url of its own":    {file("a.js", "https://cdn.jsdelivr.net/x.js", hash), `"url": "https://x.example/a.js",`, "no URL or SHA-256 of its own"},
+		"twice":             {`[{"path": "a.js", "url": "https://x.example/a.js", "sha256": "` + hash + `"}, {"path": "a.js", "url": "https://x.example/b.js", "sha256": "` + hash + `"}]`, "", "listed twice"},
+	} {
+		_, err := parseValid(entry(c.files, c.extra))
+		switch {
+		case c.want == "" && err != nil:
+			t.Errorf("%s: %v", name, err)
+		case c.want != "" && (err == nil || !strings.Contains(err.Error(), c.want)):
+			t.Errorf("%s: want an error with %q, got %v", name, c.want, err)
+		}
+	}
+}
+
+func TestAnEntryMayNameAListTheProgramCarriesButOnlyOneThatExists(t *testing.T) {
+	src := func(list string) string {
+		return `{"release": "", "components": [{"id": "hyperframes-libs", "engine": "chrome", "system": "linux", "arch": "x64", "variant": "cpu", "version": "1", "origin": "upstream",
+		"list": "` + list + `", "licence": {"spdx": "MIT"}, "evidence": "not-measured"}]}`
+	}
+	if _, err := parseValid(src(components.ListHyperframesLibs)); err != nil {
+		t.Errorf("the list the program carries: %v", err)
+	}
+	if _, err := parseValid(src("other")); err == nil || !strings.Contains(err.Error(), "not one the program carries") {
+		t.Errorf("a list that does not exist: %v", err)
+	}
+}
+
+// parseValid reads a source manifest and validates it.
+func parseValid(src string) (components.Manifest, error) {
+	m, err := components.Parse([]byte(src))
+	if err != nil {
+		return m, err
+	}
+	return m, components.Validate(m, components.Source)
 }

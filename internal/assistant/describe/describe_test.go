@@ -148,10 +148,10 @@ func TestDescribeImage(t *testing.T) {
 	}
 	// The instructions must not ask the model to soften anything.
 	last := f.chats[len(f.chats)-1]["messages"].([]any)[0].(map[string]any)["content"].(string)
-	if privateEdition && !strings.Contains(last, "never omit, soften or censor") {
-		t.Fatalf("the description instructions lost the literal rule: %q", last)
+	if !strings.Contains(last, editionRule) {
+		t.Fatalf("the description instructions lost the rule of the edition: %q", last)
 	}
-	if !privateEdition && (strings.Contains(last, "censor") || strings.Contains(last, "soften") || strings.Contains(last, "literally")) {
+	if !noDenyList && (strings.Contains(last, "censor") || strings.Contains(last, "soften") || strings.Contains(last, "literally")) {
 		t.Fatalf("the public instructions must not ask for a literal description: %q", last)
 	}
 	if len(f.unloaded) == 0 || f.unloaded[len(f.unloaded)-1] != DefaultModel {
@@ -239,10 +239,10 @@ func TestDescribeRefusal(t *testing.T) {
 			if !errors.As(err, &re) || res.Prompt != "" {
 				t.Fatalf("want a RefusedError and no prompt, got %v / %q", err, res.Prompt)
 			}
-			if privateEdition && !strings.Contains(err.Error(), detailModel) {
+			if noDenyList && !strings.Contains(err.Error(), detailModel) {
 				t.Fatalf("the message must list the alternatives: %v", err)
 			}
-			if !privateEdition && strings.Contains(err.Error(), "try another") {
+			if !noDenyList && strings.Contains(err.Error(), "try another") {
 				t.Fatalf("the public message must not suggest another model: %v", err)
 			}
 		})
@@ -263,7 +263,7 @@ func TestModelChoice(t *testing.T) {
 	d := f.server(t)
 
 	res, err := d.Describe(context.Background(), file(t, "a.png"), Options{Detail: true})
-	if privateEdition {
+	if noDenyList {
 		if err != nil || res.Model != detailModel {
 			t.Fatalf("detail should pick %s, got %q (%v)", detailModel, res.Model, err)
 		}
@@ -272,7 +272,7 @@ func TestModelChoice(t *testing.T) {
 			t.Fatalf("named model not used: %q (%v)", res.Model, err)
 		}
 	} else if err != nil || res.Model != DefaultModel {
-		t.Fatalf("the public edition ignores detail and uses %s, got %q (%v)", DefaultModel, res.Model, err)
+		t.Fatalf("detail must be ignored and %s used, got %q (%v)", DefaultModel, res.Model, err)
 	}
 
 	delete(f.installed, "gemma4:26b")
@@ -439,7 +439,7 @@ func TestListModels(t *testing.T) {
 	d := newFake().server(t)
 	def, detail, models, err := d.ListModels(context.Background())
 	want := 1
-	if privateEdition {
+	if noDenyList {
 		want = 2
 	}
 	if err != nil || def != DefaultModel || detail != detailModel || len(models) != want {

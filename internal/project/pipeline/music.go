@@ -118,7 +118,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 				return nil
 			}
 			if err != nil {
-				return st.fail(track.ID, fmt.Sprintf("separate failed: %v", err))
+				return st.fail(track.ID, fmt.Sprintf("separate failed: %v", err), err)
 			}
 			entriesBy[idx] = append(entriesBy[idx], entry)
 			return nil
@@ -166,14 +166,14 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 		if audioCpp {
 			var err error
 			if trackModel, trackModelBytes, err = audioCppModelOf(ws, base, m, track); err != nil {
-				return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
+				return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err), err)
 			}
 		}
 		// A track with a task reads a song: a file, a song or a mix of the project (a mix is rendered first), whose tempo and key an
 		// add or a complete is played in.
 		prep, err := PrepareTask(ctx, execRunner, cfg, base, track, true)
 		if err != nil {
-			return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
+			return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err), err)
 		}
 		for _, i := range wanted {
 			keys[i] = cache.VariantKey(track.ID, n, i)
@@ -223,7 +223,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 					}
 					if err != nil {
 						release()
-						return st.fail(track.ID, fmt.Sprintf("compose failed: %v", err))
+						return st.fail(track.ID, fmt.Sprintf("compose failed: %v", err), err)
 					}
 					st.mu.Lock()
 					e := manifest.Scenes[keys[i]]
@@ -237,7 +237,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 			for _, i := range wanted {
 				b, err := os.ReadFile(ws.Path(composePaths[i]))
 				if err != nil {
-					return st.fail(track.ID, fmt.Sprintf("compose failed: cannot read %s: %v", composePaths[i], err))
+					return st.fail(track.ID, fmt.Sprintf("compose failed: cannot read %s: %v", composePaths[i], err), err)
 				}
 				enriched[i] = b
 			}
@@ -253,12 +253,12 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 		for _, i := range wanted {
 			b, err := music.SynthRequest(enriched[i], reqs[i])
 			if err != nil {
-				return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
+				return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err), err)
 			}
 			synthReqs[i] = b
 			sp, err := SynthParamsOf(ws, adaptersDir, track, reqs[i], b, trackModel, vae, prep.Src)
 			if err != nil {
-				return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
+				return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err), err)
 			}
 			hashes[i] = cache.SynthHash(sp)
 			st.mu.Lock()
@@ -297,7 +297,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 				}
 				if err := synthAudio(ctx, engine, execRunner, ws, modelsDir, useAdapters, cache.MusicWorkDir(keys[i]), synthReqs[i], format, m.MP3BitrateOrDefault(), audioPaths[i], env, prep.Src); err != nil {
 					release()
-					return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
+					return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err), err)
 				}
 				st.mu.Lock()
 				e := manifest.Scenes[keys[i]]
@@ -325,7 +325,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 				coverFile = strings.TrimSuffix(coverFile, ".png") + ext
 			}
 			if err := export.CopyFile(ws.Path(coverRel), ws.Path(coverFile)); err != nil {
-				emitter.Warn(track.ID, fmt.Sprintf("cover not exported: %v", err))
+				emitter.WarnAs(track.ID, warnCoverSkipped, detail(err), fmt.Sprintf("cover not exported: %v", err))
 				coverFile = ""
 			}
 		}
@@ -335,16 +335,16 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 		for _, i := range wanted {
 			res, err := music.ParseResolved(synthReqs[i])
 			if err != nil {
-				return st.fail(track.ID, fmt.Sprintf("export failed: %v", err))
+				return st.fail(track.ID, fmt.Sprintf("export failed: %v", err), err)
 			}
 			params, err := music.Params(synthReqs[i])
 			if err != nil {
-				return st.fail(track.ID, fmt.Sprintf("export failed: %v", err))
+				return st.fail(track.ID, fmt.Sprintf("export failed: %v", err), err)
 			}
 			seconds, _ := music.AudioSeconds(ws.Path(audioPaths[i]), format, m.MP3BitrateOrDefault())
 			file := path.Join(exportDir, config.VariantAudioName(track.ID, n, i, format))
 			if err := export.CopyFile(ws.Path(audioPaths[i]), ws.Path(file)); err != nil {
-				return st.fail(track.ID, fmt.Sprintf("export failed: %v", err))
+				return st.fail(track.ID, fmt.Sprintf("export failed: %v", err), err)
 			}
 			// The score a yue2 song planned (cot full or melody) is kept beside the cached song: it goes out next to the song and the manifest names it.
 			scoreFile := ""
@@ -362,7 +362,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 				target := m.LoudnessLUFS
 				from, gain, err := music.Normalize(ctx, execRunner, ws, file, format, m.MP3BitrateOrDefault(), *target)
 				if err != nil {
-					emitter.Warn(track.ID, fmt.Sprintf("loudness not evened: %v", err))
+					emitter.WarnAs(track.ID, warnLoudnessNotEvened, detail(err), fmt.Sprintf("loudness not evened: %v", err))
 				} else if gain != 0 {
 					from, gain = math.Round(from*10)/10, math.Round(gain*10)/10
 					loudFrom, loudGain = &from, &gain
@@ -415,7 +415,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 					warning, err := checkNewTake(ctx, st, execRunner, emitter, cfg, base, track, file)
 					if err != nil {
 						_ = os.Remove(ws.Path(file))
-						return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err))
+						return st.fail(track.ID, fmt.Sprintf("synth failed: %v", err), err)
 					}
 					entry.Warning = warning
 				}
@@ -486,11 +486,11 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 	// Global export step: the mandatory manifest.json.
 	emitter.PhaseStart("_global", "export")
 	if err := export.RejectCollisions(entries); err != nil {
-		return "", fail(emitter, "_global", err.Error())
+		return "", fail(emitter, "_global", err.Error(), err)
 	}
 	manifestPath := path.Join(exportDir, "manifest.json")
 	if err := os.MkdirAll(joinDir(base, exportDir), 0o755); err != nil {
-		return "", fail(emitter, "_global", fmt.Sprintf("export failed: %v", err))
+		return "", fail(emitter, "_global", fmt.Sprintf("export failed: %v", err), err)
 	}
 	removeSupersededSongs(base, manifestPath, cfg, entries, onlyFilter)
 	mm := export.MusicManifest{
@@ -501,7 +501,7 @@ func runMusic(ctx context.Context, cfg *config.Config, emitter *events.Emitter, 
 		Mixes:       mixEntries,
 	}
 	if err := export.WriteMusicManifest(joinDir(base, manifestPath), mm); err != nil {
-		return "", fail(emitter, "_global", fmt.Sprintf("export failed: %v", err))
+		return "", fail(emitter, "_global", fmt.Sprintf("export failed: %v", err), err)
 	}
 	emitter.PhaseEnd("_global", "export", manifestPath)
 	if mixErr != nil {
@@ -784,7 +784,7 @@ func tagSong(emitter *events.Emitter, ws music.Workspace, trackID, file, coverRe
 		if data, err := os.ReadFile(ws.Path(coverRel)); err == nil {
 			tags.Cover, tags.CoverMIME = data, coverMIME(coverRel)
 		} else {
-			emitter.Warn(trackID, fmt.Sprintf("cover not embedded: %v", err))
+			emitter.WarnAs(trackID, warnCoverSkipped, detail(err), fmt.Sprintf("cover not embedded: %v", err))
 		}
 	}
 	mp3, err := os.ReadFile(ws.Path(file))

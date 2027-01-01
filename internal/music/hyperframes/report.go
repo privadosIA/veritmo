@@ -39,6 +39,23 @@ func StateOf(b Block) string {
 	return "failed"
 }
 
+// Unusable says why a block cannot go into a video (nil: it can): only one that passed the minimum checks can. Looking at it (its thumbnail, a frame)
+// and checking it are not refused.
+func Unusable(b Block) error {
+	st := StateOf(b)
+	switch st {
+	case "ok":
+		return nil
+	case "unchecked":
+		return fmt.Errorf("the block %q has not been checked yet: check it first (veritmo blocks check %s, or POST /api/hyperframes/blocks/%s/check)", b.Name, b.Name, b.Name)
+	}
+	why := ""
+	if len(b.Checks.Problems) > 0 {
+		why = ": " + b.Checks.Problems[0]
+	}
+	return fmt.Errorf("the block %q cannot be used (%s)%s", b.Name, st, why)
+}
+
 // BuildReport lists every block with its state, the ones that do not draw first.
 func BuildReport(blocks []Block) Report {
 	r := Report{Total: len(blocks), ByState: map[string]int{}}

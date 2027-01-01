@@ -22,6 +22,8 @@ type setupServerOptions struct {
 	Binary, Lock, ManifestPath string
 	// ModelsDir, ModelsMirror and MirrorToken are the options of the downloads of models.
 	ModelsDir, ModelsMirror, MirrorToken string
+	// ResultsFolder and ModelsFolder are the media and models directories of the server that serves the page.
+	ResultsFolder, ModelsFolder string
 	// Dir is the install folder the page starts with; Lang the language it starts in ("es", "en" or "": the browser's).
 	Dir, Lang string
 	// Served says the page is the one of a server that is already running (`veritmo serve`): there is nothing to start, and the address of Veritmo is the one
@@ -52,17 +54,26 @@ func newSetupServer(o setupServerOptions) (*setup.Server, error) {
 	if _, err := os.Stat(bundledManifest); err != nil || o.ManifestPath != "" {
 		bundled = ""
 	}
-	if bundled != "" {
-		manifest = func(context.Context) (components.Manifest, string, error) {
-			return setup.LoadBundledManifest(lock, bundledManifest)
-		}
-	} else if o.ManifestPath != "" {
-		manifest = func(context.Context) (components.Manifest, string, error) {
-			return setup.LoadManifestFile(o.ManifestPath)
-		}
+	// The Environment report answers from the manifest the page installs from, never from the one the program was built with (a release older than the program
+	// would make it promise what the page does not install): a file next to the program is read by both, a downloaded one is handed over once it is there.
+	var local func() (components.Manifest, string, error)
+	switch {
+	case bundled != "":
+		local = func() (components.Manifest, string, error) { return setup.LoadBundledManifest(lock, bundledManifest) }
+	case o.ManifestPath != "":
+		local = func() (components.Manifest, string, error) { return setup.LoadManifestFile(o.ManifestPath) }
+	}
+	if local != nil {
+		manifest = func(context.Context) (components.Manifest, string, error) { return local() }
+		setup.UseLocalManifest(func() (components.Manifest, error) { m, _, err := local(); return m, err })
 	} else {
+		setup.UseLocalManifest(nil)
 		manifest = func(ctx context.Context) (components.Manifest, string, error) {
-			return setup.LoadRelease(ctx, nil, lock, "", "")
+			m, src, err := setup.LoadRelease(ctx, nil, lock, "", "")
+			if err == nil {
+				setup.RememberManifest(m)
+			}
+			return m, src, err
 		}
 	}
 	finish := func(ctx context.Context, p setup.Plan) (string, error) {
@@ -89,6 +100,7 @@ func newSetupServer(o setupServerOptions) (*setup.Server, error) {
 		open = here
 	}
 	deps := setup.Deps{
+		ResultsFolder: o.ResultsFolder, ModelsFolder: o.ModelsFolder,
 		Detect:   machine.Detect,
 		FreeDisk: machine.FreeDisk,
 		Table:    table, Catalog: setupCatalog(),

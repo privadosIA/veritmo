@@ -218,4 +218,13 @@ func TestSSE_FailedRunStreamsErrorEventThenEnd(t *testing.T) {
 	if msgs[len(msgs)-1].event != "stream-end" {
 		t.Error("failed run stream must end with stream-end")
 	}
+	// the last run-state says what the run says, so a screen need not read the run again
+	var state runStatePayload
+	if err := json.Unmarshal([]byte(msgs[len(msgs)-2].data), &state); err != nil {
+		t.Fatal(err)
+	}
+	rec, err := s.rm.hist.getRun(id)
+	if err != nil || state.State != StateFailed || state.ErrorCode != rec.ErrorCode || state.Error != rec.Error {
+		t.Errorf("run-state %+v of a run that says %q (%q): %v", state, rec.Error, rec.ErrorCode, err)
+	}
 }

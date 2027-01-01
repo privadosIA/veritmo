@@ -368,6 +368,8 @@ type hearRunner struct {
 	calls int
 	// whisperWav is the file whisper-cli was last asked to read.
 	whisperWav string
+	// languages are those whisper was told to read in, one for each reading.
+	languages []string
 	// separations counts the runs of the fake demucs, which writes the four stems; its vocals are voiceAmp loud (0 is silence).
 	separations int
 	voiceAmp    float64
@@ -385,6 +387,8 @@ func (h *hearRunner) Run(ctx context.Context, name string, args []string, opts .
 		var of string
 		for i, a := range args {
 			switch a {
+			case "-l":
+				h.languages = append(h.languages, args[i+1])
 			case "-f":
 				h.whisperWav = args[i+1]
 			case "-of":

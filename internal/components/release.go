@@ -111,39 +111,71 @@ func AssembleAt(src Manifest, frags []Fragment, release, base string) (Manifest,
 	return out, nil
 }
 
+// Pin is one file of another project that the manifest pins: where it is published and the SHA-256 it must have.
+type Pin struct {
+	Key    string
+	URL    string
+	SHA256 string
+}
+
 // VerifyUpstream downloads every entry of origin "upstream" and compares its SHA-256 with the manifest's: a program of another project
-// that changed, or went away, is named and the release is not published. Nothing is stored.
+// that changed, or went away, is named and the release is not published. Nothing is stored. An entry that names a list the program carries is
+// an error here: VerifyUpstreamWith is given the files of the lists.
 func VerifyUpstream(ctx context.Context, m Manifest, client *http.Client) error {
+	return VerifyUpstreamWith(ctx, m, client, nil)
+}
+
+// VerifyUpstreamWith is VerifyUpstream with the files of the lists the entries name (by list name): each of them is downloaded and compared too.
+func VerifyUpstreamWith(ctx context.Context, m Manifest, client *http.Client, lists map[string][]Pin) error {
 	if client == nil {
 		client = &http.Client{Timeout: 30 * time.Minute}
 	}
-	var upstream []Entry
+	var pins []Pin
+	var errs []string
+	listed := map[string]bool{}
 	for _, e := range m.Components {
-		if e.Origin == OriginUpstream {
-			upstream = append(upstream, e)
+		if e.Origin != OriginUpstream {
+			continue
+		}
+		switch {
+		case e.List != "":
+			if listed[e.List] { // the same list for every system: its files are downloaded once
+				continue
+			}
+			listed[e.List] = true
+			files, ok := lists[e.List]
+			if !ok {
+				errs = append(errs, fmt.Sprintf("%s: the list %q was not given to check", e.Key(), e.List))
+			}
+			pins = append(pins, files...)
+		case len(e.Files) > 0:
+			for _, f := range e.Files {
+				pins = append(pins, Pin{Key: e.Key() + ":" + f.Path, URL: f.URL, SHA256: f.SHA256})
+			}
+		default:
+			pins = append(pins, Pin{Key: e.Key(), URL: e.URL, SHA256: e.SHA256})
 		}
 	}
 	// a few downloads at a time: the pinned programs add up to several GB
-	results := make([]string, len(upstream))
+	results := make([]string, len(pins))
 	sem := make(chan struct{}, 4)
 	var wg sync.WaitGroup
-	for i, e := range upstream {
+	for i, p := range pins {
 		wg.Add(1)
 		sem <- struct{}{}
 		go func() {
 			defer wg.Done()
 			defer func() { <-sem }()
-			got, err := hashURL(ctx, client, e.URL)
+			got, err := hashURL(ctx, client, p.URL)
 			switch {
 			case err != nil:
-				results[i] = fmt.Sprintf("%s: %v", e.Key(), err)
-			case got != e.SHA256:
-				results[i] = fmt.Sprintf("%s: upstream file changed: the manifest has %s and %s gives %s", e.Key(), e.SHA256, e.URL, got)
+				results[i] = fmt.Sprintf("%s: %v", p.Key, err)
+			case got != p.SHA256:
+				results[i] = fmt.Sprintf("%s: upstream file changed: the manifest has %s and %s gives %s", p.Key, p.SHA256, p.URL, got)
 			}
 		}()
 	}
 	wg.Wait()
-	var errs []string
 	for _, r := range results {
 		if r != "" {
 			errs = append(errs, r)

@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode"
 
+	"golang.org/x/text/unicode/norm"
 	"gorm.io/gorm"
 
 	"veritmo/internal/platform/store"
@@ -18,12 +20,50 @@ import (
 	"veritmo/internal/server/api"
 )
 
-// SongsListSpec says what the list of songs can be sorted and searched by: the newest first unless asked otherwise.
+// SongsListSpec says what the list of songs can be sorted by: the newest first unless asked otherwise. The search is searchSongs.
 var SongsListSpec = store.ListSpec{
-	Sortable:   map[string]string{"created_at": "songs.created_at", "title": "songs.title", "rating": "songs.rating", "duration": "songs.duration"},
-	Searchable: []string{"songs.title", "songs.caption", "songs.lyrics"},
-	Default:    "-created_at",
-	Tie:        "songs.song_key",
+	Sortable: map[string]string{"created_at": "songs.created_at", "title": "songs.title", "rating": "songs.rating", "duration": "songs.duration"},
+	Default:  "-created_at",
+	Tie:      "songs.song_key",
+}
+
+// foldText is a text as the search of the library compares it: in lower case and without accents.
+func foldText(s string) string {
+	var b strings.Builder
+	for _, r := range norm.NFD.String(strings.ToLower(s)) {
+		if !unicode.Is(unicode.Mn, r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// searchSongs narrows a query of songs to the ones where every word of q is in the title, the project, the track, the style, the key or the lyrics,
+// without regard to case or accents. The texts are compared here and not in SQL: the three engines do not agree about accents.
+func searchSongs(base *gorm.DB, q string) (*gorm.DB, error) {
+	words := strings.Fields(foldText(q))
+	if len(words) == 0 {
+		return base, nil
+	}
+	var rows []SongRow
+	if err := base.Session(&gorm.Session{}).Select("songs.song_key, songs.project_id, songs.track_id, songs.title, songs.caption, songs.music_key, songs.lyrics").Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	var keys []string
+next:
+	for _, r := range rows {
+		text := foldText(strings.Join([]string{r.Title, r.ProjectID, r.TrackID, string(r.Caption), r.MusicKey, string(r.Lyrics)}, "\n"))
+		for _, w := range words {
+			if !strings.Contains(text, w) {
+				continue next
+			}
+		}
+		keys = append(keys, r.Key)
+	}
+	if len(keys) == 0 {
+		return base.Where("1 = 0"), nil
+	}
+	return base.Where("songs.song_key IN ?", keys), nil
 }
 
 // songView is a song as the routes of one song and of the list of songs answer it: the item of GET /api/library and its stars (absent when none).
@@ -38,7 +78,7 @@ func viewOfSong(row SongRow) songView { return songView{librarySong: songOf(row)
 // songVisible says whether a song is one the server shows: its project is visible in the content mode.
 func (h *Handler) songVisible(key string) bool { return h.host.ProjectVisible(songKeyProject(key)) }
 
-// GET /api/library/songs[?limit=&offset=&sort=&q=&project=&client=&managed=&min_rating=&favorite=true&playlist=&generator=]: the songs of the library in pages.
+// GET /api/library/songs[?limit=&offset=&sort=&q=&project=&client=&managed=&min_rating=&favorite=true&playlist=&generator=&parts=false]: the songs of the library in pages.
 func (h *Handler) handleLibrarySongs(w http.ResponseWriter, r *http.Request) {
 	filter, ok := listFilterOf(w, r)
 	if !ok {
@@ -66,6 +106,11 @@ func (h *Handler) handleLibrarySongs(w http.ResponseWriter, r *http.Request) {
 	case "", config.GeneratorACEStep, config.GeneratorHeartMuLa, config.GeneratorDiffRhythm2, config.GeneratorACEMusic, config.GeneratorYuE2, config.GeneratorStableAudio:
 	default:
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, fmt.Sprintf("generator must be %s, %s, %s, %s, %s or %s", config.GeneratorACEStep, config.GeneratorHeartMuLa, config.GeneratorDiffRhythm2, config.GeneratorACEMusic, config.GeneratorYuE2, config.GeneratorStableAudio))
+		return
+	}
+	withParts := q.Get("parts")
+	if withParts != "" && withParts != "true" && withParts != "false" {
+		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, "parts must be true or false")
 		return
 	}
 	playlist := q.Get("playlist")
@@ -100,11 +145,22 @@ func (h *Handler) handleLibrarySongs(w http.ResponseWriter, r *http.Request) {
 			spec.Default, spec.Tie = "", "playlist_songs.position" // the order of the playlist
 		}
 	}
-	base = store.Filter(base, params, spec)
+	parts, err := h.songParts()
+	if err != nil {
+		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+		return
+	}
+	if withParts == "false" && len(parts) > 0 {
+		base = base.Where("(songs.project_id, songs.track_id) NOT IN ?", parts.pairs())
+	}
+	if base, err = searchSongs(base, params.Q); err != nil {
+		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+		return
+	}
 	switch group := q.Get("group"); group {
 	case "":
 	case "track":
-		h.writeSongTracks(w, r, base, params, spec)
+		h.writeSongTracks(w, r, base, params, spec, parts)
 		return
 	default:
 		api.WriteError(w, http.StatusBadRequest, api.CodeInvalid, `group must be track (or not given)`)
@@ -129,7 +185,7 @@ func (h *Handler) handleLibrarySongs(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]songView, 0, len(rows))
 	for _, row := range rows {
-		out = append(out, viewOfSong(row))
+		out = append(out, parts.view(row))
 	}
 	store.WriteListHeaders(w, r, total, params)
 	api.WriteJSON(w, http.StatusOK, out)
@@ -163,7 +219,7 @@ func trackOrder(db *gorm.DB, params store.ListParams) *gorm.DB {
 
 // writeSongTracks answers GET /api/library/songs?group=track: a page of tracks, each with the versions of it that match the filters. `base` carries every
 // filter; the tracks are found first (so limit, offset and the total count tracks) and their versions are read after, in the order the songs have.
-func (h *Handler) writeSongTracks(w http.ResponseWriter, r *http.Request, base *gorm.DB, params store.ListParams, spec store.ListSpec) {
+func (h *Handler) writeSongTracks(w http.ResponseWriter, r *http.Request, base *gorm.DB, params store.ListParams, spec store.ListSpec, parts songParts) {
 	fail := func(err error) { api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error()) }
 	groups := base.Session(&gorm.Session{}).Select("songs.project_id, songs.track_id").Group("songs.project_id, songs.track_id")
 	var total int64
@@ -201,7 +257,7 @@ func (h *Handler) writeSongTracks(w http.ResponseWriter, r *http.Request, base *
 		}
 		for _, row := range rows {
 			t := &out[at[[2]string{row.ProjectID, row.TrackID}]]
-			t.Versions = append(t.Versions, viewOfSong(row))
+			t.Versions = append(t.Versions, parts.view(row))
 		}
 		for i := range out {
 			if len(out[i].Versions) > 0 {
@@ -212,6 +268,16 @@ func (h *Handler) writeSongTracks(w http.ResponseWriter, r *http.Request, base *
 	params.Paged = true // the headers are written for a page of tracks even when it is the first and only one
 	store.WriteListHeaders(w, r, total, params)
 	api.WriteJSON(w, http.StatusOK, out)
+}
+
+// writeSong answers one song.
+func (h *Handler) writeSong(w http.ResponseWriter, row SongRow) {
+	parts, err := h.songParts()
+	if err != nil {
+		api.WriteError(w, http.StatusInternalServerError, api.CodeInternal, err.Error())
+		return
+	}
+	api.WriteJSON(w, http.StatusOK, parts.view(row))
 }
 
 // songFromPath reads the key of the path (its slashes sent as %2F) and the song; it writes the 404 itself.
@@ -235,7 +301,7 @@ func (h *Handler) handleLibrarySong(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	api.WriteJSON(w, http.StatusOK, viewOfSong(row))
+	h.writeSong(w, row)
 }
 
 // PUT /api/library/songs/{key}/rating  {"stars": 0..5}: sets the stars of one song, 0 removes them.
@@ -264,7 +330,7 @@ func (h *Handler) handleLibrarySongRating(w http.ResponseWriter, r *http.Request
 		return
 	}
 	row.Rating = *in.Stars
-	api.WriteJSON(w, http.StatusOK, viewOfSong(row))
+	h.writeSong(w, row)
 }
 
 // POST /api/library/rescan: reads what every project exports again, for audio put or removed by hand, and says how many songs that added, updated

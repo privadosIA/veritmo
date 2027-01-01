@@ -1,13 +1,13 @@
 # gpu-job-placement Specification
 
 ## Purpose
-TBD - created by archiving change split-image-and-video-across-gpus. Update Purpose after archive.
+Decides how a video run shares the machine's GPUs, from the cards detected, the memory the project's models need and the available RAM. It covers the automatic plan modes, how jobs are handed to the cards that can run them, how the plan is shown or asked for without running, and respect for GPUs the run names itself; the output must not depend on the plan.
 
 ## Requirements
 
 ### Requirement: The plan is made from the cards detected and the models the project needs
 
-At the start of a video run the program SHALL read every card (index, total memory, free memory, measured speed factor) and SHALL compute the size each kind of job needs: the picture job, from the model files the render loads, and the video job, from the files the animation loads, using the same footprints as the RAM budget. A card SHALL be able to run a kind of job when the smaller of its total memory minus 400 MB and its free memory covers the job's need. The need SHALL be the video memory of the capability-table row of the project's engine, or the size of its model files when the row has no figure; the low-VRAM mode SHALL NOT make a card able. The planner SHALL be a pure function of those inputs, so it can be tested with fake cards and without any card.
+At the start of a video run that asks for a plan (a run launched on the server, which asks for `auto` when it names no GPU, or `--gpu-plan` on the command) the program SHALL read every card (index, total memory, free memory and, on the server, the measured speed factor) and SHALL compute the size each kind of job needs: the picture job and the video job. A card SHALL be able to run a kind of job when the smaller of its total memory minus 400 MB and its free memory covers the job's need. The need of the video job SHALL be the video memory of the capability-table row of the project's video engine; the need of the picture job SHALL be that of the Ideogram row when the project draws with Ideogram. Any other picture engine, and a row with no figure, SHALL be measured by the size of the model files it loads, using the same footprints as the RAM budget. The low-VRAM mode SHALL NOT make a card able. The planner SHALL be a pure function of those inputs, so it can be tested with fake cards and without any card.
 
 #### Scenario: one card is too small for the video model
 - **WHEN** the cards are 12 GB and 16 GB and the video model needs 14 GB
@@ -19,7 +19,7 @@ At the start of a video run the program SHALL read every card (index, total memo
 
 ### Requirement: The plan has a mode and the choice is automatic
 
-The plan SHALL be one of `single`, `scene`, `phase` or `none`. With one card it SHALL be `single`. With two or more cards able to run both kinds of job it SHALL be `scene`. With at least one card able to run videos and at least one able to run only pictures, and at least one scene to animate, it SHALL be `phase`. When no card can run the video job it SHALL be `none`, which keeps today's behaviour on the best card. A project without animated scenes SHALL be `scene` over every card able to draw. When the run names its GPUs the plan SHALL be `scene` over those, and a `gpu_plan` other than `auto` SHALL override the automatic choice.
+The plan SHALL be one of `single`, `scene`, `phase` or `none`. With one card it SHALL be `single`. With two or more cards able to run both kinds of job it SHALL be `scene`. With at least one card able to run videos and at least one able to run only pictures, and at least one scene to animate, it SHALL be `phase`. When no card can run the video job it SHALL be `none`, which keeps today's behaviour on the best card. A project without animated scenes SHALL be `scene` over every card able to draw. When only one card can do the project's work it SHALL be `single` on that card. A run that names its GPUs SHALL keep them (see below), and a `gpu_plan` other than `auto` SHALL override the automatic choice.
 
 #### Scenario: automatic phase split
 - **WHEN** a run names no GPU, the machine has a 12 GB and a 16 GB card and the video model fits only in the 16 GB one
@@ -67,7 +67,7 @@ In `phase` mode each scene SHALL give a picture job and, when it is animated, a 
 
 ### Requirement: No card that can work stays idle
 
-When a run names no GPU and the machine has two or more cards, the plan SHALL be made over the cards that no other run holds or waits for, and SHALL give work to every one of them able to run at least one kind of job the project needs, instead of pinning the whole run to the card with the most free memory. A card is left without work only when it cannot hold any job of the project or when there are fewer jobs than cards.
+When a run names no GPU and the machine has two or more cards, the plan SHALL be made over the cards that no other run holds or waits for, and SHALL give work to every one of them able to run at least one kind of job the project needs, instead of pinning the whole run to the card with the most free memory. A card is left without work only when it cannot hold any job of the project, when there are fewer jobs than cards, when no card can run the video job (`none` uses one card), when the RAM limit keeps a card that can animate and cannot draw from taking videos, or when a project with animated scenes and a scene that cannot be split (motion graphics, overlays, Blender or lip sync) has cards that can only draw.
 
 #### Scenario: the default no longer leaves the second card idle
 - **WHEN** a video run names no GPU on a machine with a 12 GB and a 16 GB card, and the project's picture model fits in both
@@ -88,15 +88,15 @@ The video produced, the cache keys and hashes, the manifest, the seeds and the e
 
 ### Requirement: The plan is shown and can be asked for without running
 
-The plan (mode, card for each kind of job, and the reason in one sentence) SHALL be written in a `warn` event at the start of the run (when the work is shared or the plan has warnings) and returned by `GET /api/projects/{id}/gpu-plan`, which only reads and starts nothing. When a plan falls back (a project with motion graphics, overlays or Blender scenes, or a card with too little free memory) a warning SHALL say why.
+The plan SHALL be written, with its mode and the reason in one sentence, in a `warn` event at the start of the run (when the work is shared or the plan has warnings), and `GET /api/projects/{id}/gpu-plan` SHALL return the mode, the card for each kind of job and the reason, only reading and starting nothing. When a plan falls back (a project with motion graphics, overlays, Blender or lip sync scenes, or a card with too little free memory for any job of the project) a warning SHALL say why.
 
 #### Scenario: asking before running
 - **WHEN** a client calls `GET /api/projects/{id}/gpu-plan`
 - **THEN** it receives the mode, the cards of each kind of job and the reason, and no process starts
 
 #### Scenario: a card is busy with another program
-- **WHEN** a card has too little free memory because another program holds it
-- **THEN** the plan does not give it a job it cannot hold, and a warning names the card and the memory
+- **WHEN** a card has too little free memory for any job of the project because another program holds it
+- **THEN** the plan does not give it a job, and a warning names the card and the memory
 
 #### Scenario: another run holds a card
 - **WHEN** a run holds card 1 and a second run with no GPU named is launched

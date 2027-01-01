@@ -40,6 +40,7 @@ _inside() { [[ -n "${T_DIR:-}" && "$1" == "$T_DIR"/* ]] || { echo "test harness:
 
 stub() { # name body
     _inside "$T_BIN/$1"
+    rm -f "$T_BIN/$1"   # one of T_ESSENTIAL is a link to the system's own program: writing through it would replace that one
     printf '#!/usr/bin/env bash\n%s\n' "$2" >"$T_BIN/$1"
     chmod +x "$T_BIN/$1"
 }

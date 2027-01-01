@@ -18,7 +18,7 @@ DEST="${ROOT}/third_party/hyperframes-libs"
 sha() { sha256sum "$1" | cut -d' ' -f1; }
 
 have=0; got=0; bad=0
-while read -r hash url; do
+while read -r hash url from; do
     [[ -z "${hash}" || "${hash}" == \#* ]] && continue
     rel="${url#https://}"
     file="${DEST}/${rel}"
@@ -26,8 +26,9 @@ while read -r hash url; do
         have=$((have + 1)); continue
     fi
     tmp="$(mktemp)"
-    if ! curl -fsSL "${url}" -o "${tmp}"; then
-        echo "[get-hyperframes-libs] ✗  cannot download ${url}" >&2; rm -f "${tmp}"; bad=$((bad + 1)); continue
+    from="${from:-${url}}"   # an optional third column: the pinned address when the page's own one moves (inter@latest)
+    if ! curl -fsSL "${from}" -o "${tmp}"; then
+        echo "[get-hyperframes-libs] ✗  cannot download ${from}" >&2; rm -f "${tmp}"; bad=$((bad + 1)); continue
     fi
     if [[ "$(sha "${tmp}")" != "${hash}" ]]; then
         echo "[get-hyperframes-libs] ✗  ${url}: sha256 does not match the pinned one: not installed" >&2

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// ownLookIDs are image models with a look of their own (declared and tested in the private edition's tests).
+// ownLookIDs are image models with a look of their own (a test that adds one declares it here).
 var ownLookIDs = map[string]bool{}
 
 func TestCatalogStyles_DeclaredOnImageModelsOnly(t *testing.T) {

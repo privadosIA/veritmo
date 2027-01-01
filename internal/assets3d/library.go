@@ -412,7 +412,10 @@ type Query struct {
 	Source, Engine, Project string
 	HasClips                bool
 	// HideAdult leaves out the models marked as adult (a server that does not show them).
-	HideAdult     bool
+	HideAdult bool
+	// AdultProject says whether a project, by the name a model carries, is labelled for adults now; with HideAdult its models are left out too, for a
+	// project labelled after they were made.
+	AdultProject  func(name string) bool
 	Limit, Offset int
 }
 
@@ -461,7 +464,7 @@ func (l *Library) Models(q Query) ([]ModelView, int) {
 // originMatches applies the filters by origin and the adult rule of a query to a model.
 func originMatches(r *Record, m Model, q Query) bool {
 	g := m.Generated
-	if q.HideAdult && g != nil && g.Adult {
+	if q.HideAdult && g != nil && (g.Adult || q.AdultProject != nil && q.AdultProject(g.Project)) {
 		return false
 	}
 	if q.Source != "" {

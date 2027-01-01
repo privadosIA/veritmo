@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ import (
 
 	"veritmo/internal/assets3d"
 	"veritmo/internal/assets3d/generate"
+	"veritmo/internal/platform/agegate"
 	"veritmo/internal/platform/events"
 	"veritmo/internal/platform/musicsvc"
 	"veritmo/internal/project/config"
@@ -92,6 +94,7 @@ func (h genHost) RefuseAdultConfig(w http.ResponseWriter, adult *bool) bool {
 	return h.st.RefuseAdult(w, adult)
 }
 func (h genHost) ProjectVisible(string) bool { return true }
+func (h genHost) AdultProject(string) bool   { return false }
 func (h genHost) PictureDefaults() (config.Defaults, error) {
 	if h.noModel {
 		return config.Defaults{}, fmt.Errorf("no image model is installed that fits this machine")
@@ -199,6 +202,9 @@ func TestGeneration_AFromAPictureMakesTheModelThroughTheRunQueueAndKeepsItWhenDe
 	v := decodeGen(t, rec)
 	if !strings.HasPrefix(v.ID, "api-m3d-") || v.Client != "studio" || v.Engine != "triposr" || v.Detail != "low" || v.Name != "gato" || v.Run == "" {
 		t.Fatalf("%+v", v)
+	}
+	if got := agegate.NameOf(filepath.Join(g.Workspace.SourcesDir(v.ID), "picture.png")); got != "gato.png" {
+		t.Errorf("original name = %q", got)
 	}
 	done := g.waitState(t, v.ID, genDone, genFailed)
 	if done.State != genDone || done.Model != "generated/gato" || done.FinishedAt == nil || done.Error != "" {

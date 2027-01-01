@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"unicode/utf8"
 
 	yamlv3 "gopkg.in/yaml.v3"
 
@@ -53,9 +54,13 @@ type ProjectSpec struct {
 	// World, Device and Hook are the storyline of the plan the piece was made from (empty for none): the scene writer draws its
 	// metaphor from the world and the device, and the first piece opens with the hook.
 	World, Device, Hook string
+	// Film is what the pages of a piece in a look are made from (see filmpage.go); nil for a piece made of parts.
+	Film *Film
 	// Reference is the shots of the reference video the piece names, when it names one with shots: the scene writer is told the kind
 	// of shot at its place (see SceneDraftInput.Archetype). Nil for none.
 	Reference *ReferenceShots
+	// Strip keeps the line clear of what the apps lay over a vertical video (Scene.Strip).
+	Strip bool
 }
 
 // SceneFiles says what was written for a piece.
@@ -143,21 +148,20 @@ func sceneFor(p Piece, spec ProjectSpec) (Scene, Part, error) {
 				line.Start, line.End = line.Words[0].Start, line.Words[len(line.Words)-1].End
 			}
 		} else {
+			// a line written by hand has no word times: they are shared out over its own, so it comes in word by word as a sung one does
 			line.Start, line.End = round3(l.Start-p.Start), round3(l.End-p.Start)
+			line.Words = spread(text, l.Start-p.Start, l.End-p.Start)
 		}
 		if line.Start < 0 {
 			line.Start = 0 // a line that began in the piece before: shown from the start
 		}
+		// the accent is on the keyword alone, and on nothing when the line does not say it
 		if l.Keyword != "" {
-			if len(line.Words) > 0 {
-				for i, w := range line.Words {
-					if hasWord(w.Text, l.Keyword) {
-						line.Keyword = i
-						break
-					}
+			for i, w := range line.Words {
+				if hasWord(w.Text, l.Keyword) {
+					line.Keyword = i
+					break
 				}
-			} else if hasWord(text, l.Keyword) {
-				line.Keyword = 0
 			}
 		}
 		if design.VerseGroups == nil || *design.VerseGroups {
@@ -180,7 +184,25 @@ func sceneFor(p Piece, spec ProjectSpec) (Scene, Part, error) {
 			sc.Hit.At = 0
 		}
 	}
+	sc.Strip = spec.Strip
 	return sc, part, nil
+}
+
+// spread gives the words of a text their times between start and end, each as long as it is to say: by its letters.
+func spread(text string, start, end float64) []Word {
+	said := strings.Fields(text)
+	total := 0
+	for _, w := range said {
+		total += utf8.RuneCountInString(w) + 1
+	}
+	out := make([]Word, len(said))
+	at := 0
+	for i, w := range said {
+		next := at + utf8.RuneCountInString(w) + 1
+		out[i] = Word{Text: w, Start: round3(start + (end-start)*float64(at)/float64(total)), End: round3(start + (end-start)*float64(next)/float64(total))}
+		at = next
+	}
+	return out
 }
 
 func round3(v float64) float64 {
@@ -219,6 +241,9 @@ func BuildPages(spec ProjectSpec, only []string) ([]PieceMotion, error) {
 			return nil, fmt.Errorf("piece %s is a 3D scene (blender): it has no page", id)
 		}
 		want[id] = true
+	}
+	if spec.Script.Look != "" {
+		return filmPages(spec, want)
 	}
 	var out []PieceMotion
 	for _, p := range spec.Script.Pieces {
@@ -414,6 +439,9 @@ func writeIfChanged(path string, data []byte, from string) error {
 // shortened to half of the shorter of the two pieces it joins. The first is 0.
 func Crossfades(s Script, d Design) []float64 {
 	out := make([]float64, len(s.Pieces))
+	if s.Look != "" {
+		return out // the joins of a film are drawn inside its scenes
+	}
 	for i := 1; i < len(s.Pieces); i++ {
 		f := d.TransitionSeconds
 		if t := s.Pieces[i].TransitionSeconds; t != nil {

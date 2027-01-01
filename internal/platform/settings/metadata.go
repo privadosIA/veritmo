@@ -1,5 +1,11 @@
 package settings
 
+import (
+	"strings"
+
+	"veritmo/internal/platform/edition"
+)
+
 // metadata.go: how much of its recipe every picture and clip this server makes carries (see internal/project/recipe, change embed-generation-recipe).
 
 // The levels, from the most to the least written. They are the ones of the recipe package, repeated here because settings is below it.
@@ -48,13 +54,34 @@ func SetMetadataLevel(level string) error {
 }
 
 // DefaultImportHosts are the hosts a model file opened for its recipe may come from, besides the ones the person adds (huggingface.co also serves its files from
-// its own content hosts, which the download follows).
-var DefaultImportHosts = []string{"huggingface.co", "hf.co", "civitai.com", "github.com"}
+// its own content hosts, which the download follows). Civitai is one only in an edition that downloads from it: the list says what really works.
+var DefaultImportHosts = defaultImportHosts()
+
+func defaultImportHosts() []string {
+	if edition.CivitaiEnabled() {
+		return []string{"huggingface.co", "hf.co", "civitai.com", "github.com"}
+	}
+	return []string{"huggingface.co", "hf.co", "github.com"}
+}
+
+// UsableImportHost says whether this edition ever downloads from a host: without Civitai, not from its hosts even when the person added one.
+func UsableImportHost(host string) bool {
+	host = strings.ToLower(strings.TrimSpace(host))
+	return edition.CivitaiEnabled() || (host != "civitai.com" && !strings.HasSuffix(host, ".civitai.com"))
+}
 
 // SavedImportHosts are the hosts the person added (what `import_hosts` of the settings holds), without the built-in ones.
-func SavedImportHosts() []string { return append([]string{}, Load().ImportHosts...) }
+func SavedImportHosts() []string {
+	out := []string{}
+	for _, h := range Load().ImportHosts {
+		if UsableImportHost(h) {
+			out = append(out, h)
+		}
+	}
+	return out
+}
 
 // ImportHosts is the list of hosts an address in a recipe or a ComfyUI workflow is accepted from: the built-in ones and the saved ones.
 func ImportHosts() []string {
-	return append(append([]string(nil), DefaultImportHosts...), Load().ImportHosts...)
+	return append(append([]string(nil), DefaultImportHosts...), SavedImportHosts()...)
 }

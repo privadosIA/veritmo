@@ -1,8 +1,10 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -148,5 +150,68 @@ func TestDescribe_NoAgeJudgeHasItsOwnCode(t *testing.T) {
 	assistant.WriteDescribeError(rec, &describe.AgeCheckError{Err: errors.New("none passed")})
 	if rec.Code != http.StatusServiceUnavailable || !strings.Contains(rec.Body.String(), api.CodeAgeModelUnavailable) {
 		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
+// The picture itself can be sent: nothing is kept of it, and the answers are those of the other form.
+func TestDescribe_AnUploadedPictureIsReadAndNotKept(t *testing.T) {
+	var gotPath, gotBody string
+	var gotOpts describe.Options
+	var fail error
+	s, _ := describeServer(t, func(path string, opts describe.Options) (describe.Result, error) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotPath, gotOpts, gotBody = path, opts, string(data)
+		return describe.Result{Prompt: "A woman in a garden", Model: "gemma4:26b", Kind: describe.KindImage, Frames: 1}, fail
+	})
+	send := func(name string, fields map[string]string) *httptest.ResponseRecorder {
+		var body bytes.Buffer
+		form := multipart.NewWriter(&body)
+		for k, v := range fields {
+			_ = form.WriteField(k, v)
+		}
+		part, err := form.CreateFormFile("image", name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = part.Write([]byte("a picture"))
+		_ = form.Close()
+		req := httptest.NewRequest(http.MethodPost, "/api/describe", &body)
+		req.Header.Set("Content-Type", form.FormDataContentType())
+		rec := httptest.NewRecorder()
+		s.Handler().ServeHTTP(rec, req)
+		return rec
+	}
+	gone := func() {
+		t.Helper()
+		if _, err := os.Stat(filepath.Dir(gotPath)); !os.IsNotExist(err) {
+			t.Errorf("%s was kept", gotPath)
+		}
+	}
+	rec := send("Me.JPG", map[string]string{"for": "motion-control", "model": "x:1"})
+	if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), `"prompt":"A woman in a garden"`) {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	if gotBody != "a picture" || filepath.Base(gotPath) != "picture.jpg" || gotOpts.For != describe.ForMotionControl || gotOpts.Model != "x:1" {
+		t.Errorf("path=%q body=%q opts=%+v", gotPath, gotBody, gotOpts)
+	}
+	gone()
+	fail = describe.ErrMinor
+	if rec := send("a.png", nil); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "describe_minor") {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	gone()
+	fail = describe.ErrNotInstalled
+	if rec := send("a.png", nil); rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	gone()
+	gotPath = ""
+	for name, rec := range map[string]*httptest.ResponseRecorder{"a clip": send("a.mp4", nil), "another use": send("a.png", map[string]string{"for": "x"})} {
+		if rec.Code != http.StatusBadRequest || gotPath != "" {
+			t.Errorf("%s: status %d: %s", name, rec.Code, rec.Body)
+		}
 	}
 }

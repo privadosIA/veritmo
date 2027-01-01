@@ -186,7 +186,7 @@ func untarXZ(archive, dest string) error {
 	if _, err := exec.LookPath("tar"); err != nil {
 		return errors.New("a .tar.xz needs the program tar (with xz) to unpack it")
 	}
-	if out, err := exec.Command("tar", "-xJf", archive, "-C", dest).CombinedOutput(); err != nil {
+	if out, err := exec.Command("tar", "-xJf", archive, "--no-same-owner", "-C", dest).CombinedOutput(); err != nil {
 		return fmt.Errorf("tar: %w: %s", err, strings.TrimSpace(string(out)))
 	}
 	return nil

@@ -63,7 +63,8 @@ func near(a, b float64) bool { return math.Abs(a-b) < 1e-9 }
 
 var d0 = time.Date(2026, 10, 5, 12, 0, 0, 0, time.UTC)
 
-const wide = "?since=2026-01-01&until=2026-12-31"
+// wide covers the fixed dates of these tests (d0, in 2026) and the runs that addRun makes with the clock of the day: a window that ended on 2026-12-31 left them out from the first day of 2027.
+var wide = "?since=2026-01-01&until=" + time.Now().UTC().AddDate(0, 0, 1).Format("2006-01-02")
 
 func TestStats_CountsStatesAndSuccessRate(t *testing.T) {
 	s, _ := launchServer(t)
