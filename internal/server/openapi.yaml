@@ -1312,7 +1312,7 @@ paths:
     post:
       tags: [Projects]
       summary: Looks at a folder to use it, and changes nothing
-      description: "Says whether `dir` can be the folder of the `role`, with the same rules the change applies: it is refused when it is not an absolute path (a Windows path needs its drive and its separators), is the root of a disk, a folder of the system, inside the other folder or around it, a folder of the program, cannot be written, has no room, or is a mounted disk that is not mounted now (a network folder that is off is never taken for an empty folder). A folder with other files, one that holds projects the database does not know, or one that is in use by another installation is a warning. So is `old_stays` (checking or changing one folder while the old folder that the last change of the OTHER one left is still there: a change keeps one old folder, so this one makes Veritmo forget it; `detail.other` is its path, `detail.role` whose it is, `detail.bytes` and `detail.files` what it holds; it stays where it is and has to be deleted by hand, and the change needs it in `accept`). In a container, a path that is not seen from inside is refused with the command that mounts it. Writes nothing in `dir` and creates nothing. For the models folder the answer also carries `models_summary` (`ModelsSummary`): what the models that are in it do on this machine («38 models: 25 ready, 6 tight, 4 need another program, 3 do not fit»), absent when it holds none; it is a warning and never refuses the folder. Answers `200` with the verdict, also when the folder is refused (`ok: false`); `422` is only a request that does not say a role and a folder."
+      description: "Says whether `dir` can be the folder of the `role`, with the same rules the change applies: it is refused when it is not an absolute path (a Windows path needs its drive and its separators), is the root of a disk, a folder of the system, inside the other folder or around it, a folder of the program, cannot be written, has no room, or is a mounted disk that is not mounted now (a network folder that is off is never taken for an empty folder). A folder with other files, one that holds projects the database does not know, or one that is in use by another installation is a warning. So is `old_stays` (checking or changing one folder while the old folder that the last change of THAT SAME folder left is still there: each folder keeps one old folder, so a second change of it makes Veritmo forget that one; the old folder of the other folder is kept apart and is not affected, and going back to the old folder itself does not warn; `detail.other` is its path, `detail.role` whose it is, `detail.bytes` and `detail.files` what it holds; it stays where it is and has to be deleted by hand, and the change needs it in `accept`). In a container, a path that is not seen from inside is refused with the command that mounts it. Writes nothing in `dir` and creates nothing. For the models folder the answer also carries `models_summary` (`ModelsSummary`): what the models that are in it do on this machine («38 models: 25 ready, 6 tight, 4 need another program, 3 do not fit»), absent when it holds none; it is a warning and never refuses the folder. Answers `200` with the verdict, also when the folder is refused (`ok: false`); `422` is only a request that does not say a role and a folder."
       requestBody:
         required: true
         content:
@@ -1449,7 +1449,7 @@ paths:
               schema: { $ref: "#/components/schemas/FolderRemoval" }
         "401": { $ref: "#/components/responses/Unauthorized" }
         "409":
-          description: Not allowed (`not_verified`, `shared`, `job_running` (a change or another deletion is going), `references`, `in_use`).
+          description: Not allowed (`not_verified`, `shared`, `job_running` (a change or another deletion is going), `references`, `in_use` (the server has not restarted with the new folder yet, or the old folder is, holds or is inside the folder that the OTHER folder uses now, links followed, also when a deletion that was cut is gone on with)).
           content:
             application/json:
               schema: { $ref: "#/components/schemas/FolderRefused" }
@@ -10232,11 +10232,7 @@ paths:
                         note_text: { type: object, properties: { es: { type: string }, en: { type: string } }, description: "The note in both languages." }
                         assets:
                           type: array
-                          items:
-                            type: object
-                            properties:
-                              name: { type: string }
-                              size: { type: integer }
+                          items: { $ref: "#/components/schemas/AssetEntry" }
         "401": { $ref: "#/components/responses/Unauthorized" }
 
   /api/assets/catalog:
@@ -12170,20 +12166,8 @@ components:
               id: { type: string }
               items: { type: array, items: { type: string } }
               terms:
-                type: object
                 description: "What the person reads before accepting. Every licence of the plan has it (when nothing else is known `name` is the id), so the client needs no catalog entry to show it."
-                required: [name, commercial]
-                properties:
-                  id: { type: string }
-                  name: { type: string }
-                  url: { type: string, description: "Where the text is." }
-                  summary: { type: string, description: "Its conditions in a line." }
-                  commercial: { type: string, enum: [yes, conditions, "no", unknown] }
-                  version: { type: string, description: "The version of the text that is accepted (recorded with the acceptance)." }
-                  territory: { type: string }
-                  policy: { type: string }
-                  policy_url: { type: string }
-                  request: { type: string, description: "How to ask the licensor for a licence outside its territory." }
+                $ref: "#/components/schemas/LicenceTerms"
         tokens: { type: array, items: { type: string } }
         unresolved:
           type: array
@@ -13515,7 +13499,7 @@ components:
         name: { type: string, description: "The licence's name." }
         url: { type: string, description: "Where its text is (the model's page for a catalog entry)." }
         summary: { type: string, description: "Its conditions in one line (in English)." }
-        summary_es: { type: string, description: "The same line in Spanish, when the catalog has it; a client that reads Spanish shows it before `summary`." }
+        summary_es: { type: string, description: "The same line in Spanish: the text of Veritmo for a licence it has written down (`territory_es`, `policy_es` and `request_es` go with it), else the catalog's own note; a client that reads Spanish shows it before `summary`." }
         commercial: { type: string, enum: [yes, conditions, no, unknown], description: "Whether it allows commercial use." }
         accepted: { type: boolean, description: "An acceptance was recorded on this server; present only where one is required." }
         version: { type: string, description: "The version of the licence text the person accepts (its date); recorded with the acceptance. Present for a licence that has one (`minimax-h3-community`: `2026-08-02`)." }
@@ -13523,6 +13507,9 @@ components:
         policy: { type: string, description: "The acceptable-use policy that comes with the licence, in a few lines. Show it with the licence: whoever passes the model on has to tell the person." }
         policy_url: { type: string, description: "Where the acceptable-use policy is." }
         request: { type: string, description: "How a person in a place the licence does not cover can ask the licensor for one." }
+        territory_es: { type: string, description: "`territory` in Spanish, for the licences that have it (the same text the install page shows); a client that reads Spanish shows it before `territory`. The English is the one that counts." }
+        policy_es: { type: string, description: "`policy` in Spanish, for the licences that have it; a client that reads Spanish shows it before `policy`. The English is the one that counts." }
+        request_es: { type: string, description: "`request` in Spanish, for the licences that have it; a client that reads Spanish shows it before `request`. The English is the one that counts." }
     Model3DInstall:
       type: object
       required: [id, engine, backend, parts, state, log, created_at]

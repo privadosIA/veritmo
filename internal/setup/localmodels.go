@@ -128,8 +128,13 @@ func ScanModelsFolder(dir, installDir string, catalog []Model) LocalFolder {
 		}
 		var lm LocalModel
 		for _, f := range m.Files {
-			size, ok := have[f.Name]
-			if !ok {
+			size := int64(0)
+			if path := findInModelsFolder(out.Dir, modelDest(m), f.Name); path != "" {
+				if fi, err := os.Stat(path); err == nil {
+					size = fi.Size()
+				}
+			}
+			if size == 0 {
 				lm.Missing = append(lm.Missing, f.Name)
 				continue
 			}
@@ -168,6 +173,26 @@ func ScanModelsFolder(dir, installDir string, catalog []Model) LocalFolder {
 	}
 	out.Unrecognised = names
 	return out
+}
+
+// findInModelsFolder is where the folder of models has the file of a model whose kind goes in dest ("models", "models/video"…): in the folder of its kind,
+// as a folder of models that is shared keeps them (presenceIn looks there), or loose in the root, as this folder was first read. "" when it is in neither
+// (or is empty). Both the scan of the page and the install use it, so that what the page says it would not download is what the install does not download.
+func findInModelsFolder(dir, dest, name string) string {
+	if name != filepath.Base(name) {
+		return ""
+	}
+	var places []string
+	if rel, ok := modelsRel(dest); ok && rel != "" {
+		places = append(places, filepath.Join(dir, filepath.FromSlash(rel), name))
+	}
+	places = append(places, filepath.Join(dir, name))
+	for _, p := range places {
+		if fi, err := os.Stat(p); err == nil && fi.Mode().IsRegular() && fi.Size() > 0 {
+			return p
+		}
+	}
+	return ""
 }
 
 // fileSize is the size the catalog gives a file: its own, or the total of the model when the model is that one file.

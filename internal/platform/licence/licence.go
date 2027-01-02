@@ -19,8 +19,8 @@ type Terms struct {
 	Name    string `json:"name"`
 	URL     string `json:"url,omitempty"`
 	Summary string `json:"summary,omitempty"`
-	// SummaryES is the same line in Spanish, for a licence that has no fuller Spanish text of its own (the catalog's `commercial_note`); a client that reads
-	// Spanish shows it before Summary.
+	// SummaryES is the same line in Spanish: the one of es.go for a licence that has it, else the catalog's `commercial_note`; a client that reads Spanish shows it
+	// before Summary.
 	SummaryES string `json:"summary_es,omitempty"`
 	// Commercial is yes, conditions, no or unknown.
 	Commercial string `json:"commercial"`
@@ -34,6 +34,11 @@ type Terms struct {
 	Policy    string `json:"policy,omitempty"`
 	PolicyURL string `json:"policy_url,omitempty"`
 	Request   string `json:"request,omitempty"`
+	// TerritoryES, PolicyES and RequestES are Territory, Policy and Request in Spanish, for the licences that have them (es.go), like SummaryES for Summary: a client that
+	// reads Spanish shows them before the English ones. The English stays the text that counts.
+	TerritoryES string `json:"territory_es,omitempty"`
+	PolicyES    string `json:"policy_es,omitempty"`
+	RequestES   string `json:"request_es,omitempty"`
 }
 
 // IdeogramNonCommercial is the id of the Ideogram Non-Commercial Model Agreement (Ideogram 4.6 dev), and MiniMaxH3Community that of the MiniMax H3
@@ -48,7 +53,7 @@ const (
 // only for the Applicable Territory, the world except the European Union, the United Kingdom, the Republic of Korea and the United States of America, and
 // it does not allow using the works or their outputs outside it (V.4); anyone who gives others access to the works has to bind them to terms at least as
 // protective as section V and the Acceptable Use Policy and tell them about it (V.2), which is why the acceptance carries all three.
-var MiniMaxH3CommunityTerms = Terms{
+var MiniMaxH3CommunityTerms = withSpanish(Terms{
 	ID:         MiniMaxH3Community,
 	Name:       "MiniMax H3 Community License",
 	URL:        "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
@@ -64,7 +69,7 @@ var MiniMaxH3CommunityTerms = Terms{
 	PolicyURL: "https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE",
 	Request: "Anyone in the European Union, the United Kingdom, South Korea or the United States who wants to use it can ask MiniMax for a licence with its " +
 		"form: " + MiniMaxH3RequestURL + " (the licence itself invites them to contact MiniMax).",
-}
+})
 
 // MiniMaxH3RequestURL is the form of MiniMax to ask for a licence of H3 (the owner's own was asked for there).
 const MiniMaxH3RequestURL = "https://platform.minimax.io/h3-license"
@@ -82,7 +87,7 @@ const (
 
 // Krea2CommunityTerms are the terms of the Krea 2 Community License Agreement v.1 (22 June 2026) and its Acceptable Use Policy, read on 2026-12-11
 // (docs/MODEL_LICENCES.md).
-var Krea2CommunityTerms = Terms{
+var Krea2CommunityTerms = withSpanish(Terms{
 	ID:         Krea2Community,
 	Name:       "Krea 2 Community License",
 	URL:        "https://krea.ai/krea-2-licensing",
@@ -97,10 +102,10 @@ var Krea2CommunityTerms = Terms{
 		"fraud, defamation, harassment or \"unlawful, obscene, or otherwise objectionable\" content, no circumventing safety measures, provenance or watermarks, " +
 		"no passing pictures off as human-made; say they are AI-generated where the law requires. Veritmo does not use Krea 2 for pictures labelled for adults.",
 	PolicyURL: "https://www.krea.ai/krea-2-use-policy",
-}
+})
 
 // FluxDevNonCommercialTerms are the terms of the FLUX.1 [dev] Non-Commercial License v1.1.1, which covers FLUX.1 Kontext [dev] (docs/MODEL_LICENCES.md).
-var FluxDevNonCommercialTerms = Terms{
+var FluxDevNonCommercialTerms = withSpanish(Terms{
 	ID:         FluxDevNonCommercial,
 	Name:       "FLUX.1 [dev] Non-Commercial",
 	URL:        "https://huggingface.co/QuantStack/FLUX.1-Kontext-dev-GGUF/blob/main/LICENSE.md",
@@ -112,10 +117,10 @@ var FluxDevNonCommercialTerms = Terms{
 	Policy: "Its acceptable-use list bars military and surveillance use, biometric processing, infringing rights, unlawful content, child sexual abuse material and " +
 		"non-consensual intimate images; outputs must be filtered or reviewed for unlawful or infringing content before they are shared, and AI-generated content disclosed where the law requires.",
 	PolicyURL: "https://huggingface.co/QuantStack/FLUX.1-Kontext-dev-GGUF/blob/main/LICENSE.md",
-}
+})
 
 // FluxNonCommercialTerms are the terms of the FLUX Non-Commercial License v2.1 (FLUX.2 [klein] 9B), read from its text on 2026-12-11 (docs/PRIVATE.md).
-var FluxNonCommercialTerms = Terms{
+var FluxNonCommercialTerms = withSpanish(Terms{
 	ID:         FluxNonCommercial,
 	Name:       "FLUX Non-Commercial License",
 	URL:        "https://github.com/black-forest-labs/flux2/blob/main/model_licenses/LICENSE-FLUX-NON-COMMERICAL",
@@ -129,7 +134,7 @@ var FluxNonCommercialTerms = Terms{
 		"where the law requires. Barred: military and surveillance use, biometric processing, infringing others' rights (publicity, digital replicas), fraud, " +
 		"child sexual abuse material and non-consensual intimate images; its usage policy also bars depicting a real person in a sexual way without their verified consent.",
 	PolicyURL: "https://bfl.ai/legal/usage-policy",
-}
+})
 
 // Known are the terms of the licences that carry more than a catalog entry says, by id: a catalog entry under one of them is described with them.
 func Known(id string) (Terms, bool) {
@@ -165,7 +170,7 @@ const (
 )
 
 // NvidiaOpenModelTerms are the terms of the NVIDIA Open Model License (last modified 2025-10-24).
-var NvidiaOpenModelTerms = Terms{
+var NvidiaOpenModelTerms = withSpanish(Terms{
 	ID:         NvidiaOpenModel,
 	Name:       "NVIDIA Open Model License",
 	URL:        "https://www.nvidia.com/en-us/agreements/enterprise-software/nvidia-open-model-license/",
@@ -175,10 +180,10 @@ var NvidiaOpenModelTerms = Terms{
 		"and its attribution. Circumventing a safeguard of the model ends the rights.",
 	Policy:    "Its use must be consistent with NVIDIA's Trustworthy AI terms: nothing unlawful, no illegal surveillance or biometrics, no harassment or deception.",
 	PolicyURL: "https://www.nvidia.com/en-us/agreements/trustworthy-ai/terms/",
-}
+})
 
 // Llama3CommunityTerms are the terms of the Meta Llama 3 Community License (18 April 2024).
-var Llama3CommunityTerms = Terms{
+var Llama3CommunityTerms = withSpanish(Terms{
 	ID:         Llama3Community,
 	Name:       "Meta Llama 3 Community License",
 	URL:        "https://github.com/meta-llama/llama3/blob/main/LICENSE",
@@ -189,21 +194,21 @@ var Llama3CommunityTerms = Terms{
 	Policy: "Its Acceptable Use Policy bars, among other things, unlawful or violent use, harm to children, harassment, military use and weapons, deception and saying " +
 		"its outputs are made by a person.",
 	PolicyURL: "https://github.com/meta-llama/llama3/blob/main/USE_POLICY.md",
-}
+})
 
 // StabilityCommunity is the id of the Stability AI Community License, the one acceptance this program asks for explicitly: Stable Fast 3D, its port and
 // its weights are under it.
 const StabilityCommunity = "stability-community"
 
 // StabilityCommunityTerms are the terms of Stable Fast 3D.
-var StabilityCommunityTerms = Terms{
+var StabilityCommunityTerms = withSpanish(Terms{
 	ID:         StabilityCommunity,
 	Name:       "Stability AI Community License",
 	URL:        "https://stability.ai/community-license-agreement",
 	Commercial: Conditions,
 	Summary: "Free for research and non-commercial use and for commercial use by people and organisations under US$1M of yearly revenue, " +
 		"who register with Stability AI; above that, a licence from Stability AI. Attribution is asked, and the weights need a Hugging Face account that accepted it.",
-}
+})
 
 // AceMusicFlashCommunity is the id of the ACE Music v1 Flash Community License Agreement (TimeDomain, Inc.), and Yue2NonCommercial that of YuE2's CC BY-NC 4.0:
 // the catalog entries of the three music engines of audio.cpp (add-cpp-music-engines) are downloaded only when the request carries the person's acceptance.
@@ -217,7 +222,7 @@ const (
 // was revised on 2026-12-08): commercial use is free under US$500,000 of yearly revenue, offering the model to others as a music generation service needs a
 // written licence whatever the revenue (section 4.3), and a product that uses it shows "ACE Music" linked to acemusic.ai (section 3). Veritmo run on a server open
 // to other hosts is that kind of service, which is why the person is told.
-var AceMusicFlashCommunityTerms = Terms{
+var AceMusicFlashCommunityTerms = withSpanish(Terms{
 	ID:         AceMusicFlashCommunity,
 	Name:       "ACE Music v1 Flash Community License Agreement",
 	URL:        "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE",
@@ -231,11 +236,11 @@ var AceMusicFlashCommunityTerms = Terms{
 		"the work of a real person, sexual content with minors, terrorism, hatred, harassment and defamation, deception in elections or public health, unlawful use of personal " +
 		"data, weapons and military use. Anyone who is given access must be bound to terms at least as protective.",
 	PolicyURL: "https://huggingface.co/ACE-Music/ACE-Music-V1-Flash/blob/main/LICENSE",
-}
+})
 
 // Yue2NonCommercialTerms are the terms of YuE2-3B's weights, Creative Commons Attribution-NonCommercial 4.0 (docs/MODEL_LICENCES.md): no commercial use, with
 // attribution. The authors' separate permission that lets individual creators sell their own songs is theirs to give: Veritmo does not grant it.
-var Yue2NonCommercialTerms = Terms{
+var Yue2NonCommercialTerms = withSpanish(Terms{
 	ID:         Yue2NonCommercial,
 	Name:       "CC BY-NC 4.0 (YuE2 weights)",
 	URL:        "https://creativecommons.org/licenses/by-nc/4.0/",
@@ -243,4 +248,4 @@ var Yue2NonCommercialTerms = Terms{
 	Version:    "4.0",
 	Summary: "Non-commercial only, with attribution: you may use the songs for yourself and share them, but not sell them or use them in a business. The authors of YuE2 " +
 		"give individual creators a separate permission to sell their own songs; ask them for it, Veritmo does not grant it.",
-}
+})

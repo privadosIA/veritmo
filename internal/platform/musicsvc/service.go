@@ -208,8 +208,8 @@ func onThisMachine(env []string, prefix string, port int) []string {
 func (h ServiceHost) start(ctx context.Context, l Local, gpu GPUInfo, port int) error {
 	sp := l.Spec.Service
 	if !h.Installed(sp) {
-		return reason.Missing(l.Spec.Name, "service", "bash scripts/get-services.sh",
-			fmt.Errorf("the %s service is not installed: run scripts/get-services.sh", l.Spec.Name))
+		return reason.Missing(l.Spec.Name, "service", l.Spec.BuildCommandOrEmpty(),
+			fmt.Errorf("the %s service is not installed: %s", l.Spec.Name, l.Spec.BuildAdvice()))
 	}
 	if err := os.MkdirAll(h.StateDir, 0o755); err != nil {
 		return err

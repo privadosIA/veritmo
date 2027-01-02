@@ -224,3 +224,32 @@ func TestBackends_SayWhatEachWayLacks(t *testing.T) {
 		t.Error("an engine without a container answers nil")
 	}
 }
+
+// 4c: a service that is not installed is said to be installed from /setup/ (the package has no scripts/ folder), not with scripts/get-services.sh; a generator
+// with no feature there still says the script.
+func TestTheDetailOfAMissingServiceSendsToTheInstallerPage(t *testing.T) {
+	ctx := context.Background()
+	mk := func(feature string) *Engine {
+		e := dockerEngine(t, newFakeDocker())
+		e.Spec.SetupFeature, e.Spec.SetupTitle = feature, "Music: Demo"
+		e.Local.Spec = e.Spec
+		e.Local.Backend = BackendDotnet
+		e.Local.Services = &ServiceHost{Dir: t.TempDir(), StateDir: t.TempDir()}
+		return e
+	}
+	e := mk("music.demo")
+	a := e.Availability(ctx)
+	if a.Reason != ReasonNoService || !strings.Contains(a.Detail, "/setup/") || !strings.Contains(a.Detail, "Music: Demo") || strings.Contains(a.Detail, "get-services") {
+		t.Errorf("availability: %+v", a)
+	}
+	if dn := e.Backends(ctx)[BackendDotnet]; !strings.Contains(dn.Detail, "/setup/") || strings.Contains(dn.Detail, "get-services") {
+		t.Errorf("backends: %+v", dn)
+	}
+	err := e.Local.Start(ctx, GPUInfo{Index: 0}, 0)
+	if err == nil || !strings.Contains(err.Error(), "/setup/") || strings.Contains(err.Error(), "get-services") {
+		t.Errorf("start: %v", err)
+	}
+	if a := mk("").Availability(ctx); !strings.Contains(a.Detail, "scripts/get-services.sh") {
+		t.Errorf("a generator with no feature in the installer page keeps its command: %+v", a)
+	}
+}

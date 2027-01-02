@@ -237,7 +237,7 @@ type LicenceNote struct {
 	Policy    string `json:"policy,omitempty"`
 	PolicyURL string `json:"policy_url,omitempty"`
 	Request   string `json:"request,omitempty"`
-	// SummaryES, TerritoryES, PolicyES and RequestES are the same four in Spanish, for the licences that have them (licences_es.go): the page reads these when it is in
+	// SummaryES, TerritoryES, PolicyES and RequestES are the same four in Spanish, for the licences that have them (licence/es.go): the page reads these when it is in
 	// Spanish and falls back to the English ones above for what is empty.
 	SummaryES   string `json:"summary_es,omitempty"`
 	TerritoryES string `json:"territory_es,omitempty"`
@@ -331,6 +331,23 @@ func SystemArch(m machine.Machine) (system, arch string) {
 	return
 }
 
+// VerdictsFor is the verdict of every row of the table for a machine and a choice of device, as the install says it: the same for the plan (what is offered
+// and what is installed) and for the management screen (what is new for the machine). A row that is a no only for the RAM of a model whose RAM is advised, not
+// measured (catalog `min_ram_advised`), is a tight, as the status of the model says (SoftenAdvisedRAM). The install has no other way to evaluate the table.
+func VerdictsFor(table capability.Table, m machine.Machine, c capability.Choice, catalog []Model) []capability.Verdict {
+	adviseRAM := map[string]bool{}
+	for _, e := range catalog {
+		adviseRAM[e.ID] = e.MinRAMAdvised
+	}
+	out := capability.EvaluateFor(table, m, c)
+	for i, v := range out {
+		if r := capability.RowByID(table, v.ID); r != nil && adviseRAM[r.Model] {
+			out[i] = capability.SoftenAdvisedRAM(table, m, c, v)
+		}
+	}
+	return out
+}
+
 // NewPlan works out what installing the chosen features takes.
 func NewPlan(in Inputs, c Choices) Plan {
 	sys, arch := SystemArch(in.Machine)
@@ -371,14 +388,7 @@ func NewPlan(in Inputs, c Choices) Plan {
 	}
 
 	verdicts := map[string]capability.Verdict{}
-	adviseRAM := map[string]bool{} // the models whose RAM is advised, not measured: a row that is a no only for it is a tight (the status of the model says the same)
-	for _, e := range in.Catalog {
-		adviseRAM[e.ID] = e.MinRAMAdvised
-	}
-	for _, v := range capability.EvaluateFor(in.Table, in.Machine, capability.Choice{GPU: gpu, Prefer: prefer}) {
-		if r := capability.RowByID(in.Table, v.ID); r != nil && adviseRAM[r.Model] {
-			v = capability.SoftenAdvisedRAM(in.Table, in.Machine, capability.Choice{GPU: gpu, Prefer: prefer}, v)
-		}
+	for _, v := range VerdictsFor(in.Table, in.Machine, capability.Choice{GPU: gpu, Prefer: prefer}, in.Catalog) {
 		verdicts[v.ID] = v
 	}
 	rows := map[string]capability.Row{}
@@ -1064,12 +1074,8 @@ func moreRestrictive(a, b string) string {
 }
 
 // NoteOfLicence is what the page shows of a licence, apart from what it is about (its subject, whether it was accepted, the features): the terms, and their
-// Spanish where there is one: the full text of licences_es.go, or the Spanish line of the catalog's commercial note.
+// Spanish where there is one: the same the API sends, because it is in the Terms themselves (licence/es.go, the only place it is written).
 func NoteOfLicence(l licence.Terms) LicenceNote {
-	es := spanishLicences[l.ID]
-	if es.Summary == "" {
-		es.Summary = l.SummaryES
-	}
 	return LicenceNote{Name: l.Name, URL: l.URL, Summary: l.Summary, ID: l.ID, Version: l.Version, Territory: l.Territory, Policy: l.Policy, PolicyURL: l.PolicyURL,
-		Request: l.Request, SummaryES: es.Summary, TerritoryES: es.Territory, PolicyES: es.Policy, RequestES: es.Request}
+		Request: l.Request, SummaryES: l.SummaryES, TerritoryES: l.TerritoryES, PolicyES: l.PolicyES, RequestES: l.RequestES}
 }

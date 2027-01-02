@@ -10,9 +10,9 @@ import (
 	"veritmo/internal/platform/media"
 )
 
-// the most ordinary thing: an install with everything inside, the models taken to the NAS and then the projects. Nothing may get out of sight: the second change
-// says before it starts that the old folder of the first stays where it is (with its path and its size) and has to be deleted by hand, and it asks to be
-// accepted; afterwards every folder is where it should be, and what was set aside is still on the disk.
+// the most ordinary thing: an install with everything inside, the models taken to the NAS and then the projects with a restart between. Each folder keeps its
+// own old folder: the second change does not make Veritmo forget the first one (no `old_stays`), it goes on without accepting anything, and afterwards every
+// folder is where it should be, the screen shows the old folder of BOTH and what was set aside is still on the disk.
 func TestNormalCase_ModelsToTheNASThenProjectsWithARestartBetween(t *testing.T) {
 	f := newFixture(t)
 	f.models(modelFiles)
@@ -29,27 +29,17 @@ func TestNormalCase_ModelsToTheNASThenProjectsWithARestartBetween(t *testing.T) 
 		t.Fatalf("the old models were put aside: %v", err)
 	}
 
-	// before the second change: the old folder of the first is said, with its size
+	// the second change does not lose the old folder of the first, so it has nothing to warn about
 	v, err := f.m.Check(context.Background(), CheckRequest{Role: Media, Dir: nasMedia, Mode: Copy})
 	if err != nil || !v.OK {
 		t.Fatalf("%+v %v", v, err)
 	}
-	var w *Problem
-	for i := range v.Warnings {
-		if v.Warnings[i].Code == CodeOldStays {
-			w = &v.Warnings[i]
+	for _, w := range v.Warnings {
+		if w.Code == CodeOldStays {
+			t.Fatalf("the old folder of the models is not forgotten by a change of the projects: %+v", w)
 		}
 	}
-	if w == nil || w.Detail == nil || w.Detail.Other != oldModels || w.Detail.Role != Models || w.Detail.Bytes < 12000 || w.Detail.Files != 3 ||
-		!strings.Contains(w.Message, oldModels) || !strings.Contains(w.Message, "by hand") {
-		t.Fatalf("the warning of the old folder that stays: %+v", w)
-	}
-	// and it has to be accepted: nothing starts without it
-	_, err = f.m.Change(context.Background(), ChangeRequest{Role: Media, Dir: nasMedia, Mode: Copy})
-	if r := refusal(t, err); r.Status != 422 || len(r.Warnings) == 0 || r.Warnings[0].Code != CodeOldStays {
-		t.Fatalf("the change asks to accept it: %+v", r)
-	}
-	if _, err := f.change(Media, nasMedia, Copy, CodeOldStays); err != nil || f.state() != StateRestartPending {
+	if _, err := f.change(Media, nasMedia, Copy); err != nil || f.state() != StateRestartPending {
 		t.Fatalf("projects: %v %s", err, f.state())
 	}
 	f.restart()
@@ -72,10 +62,13 @@ func TestNormalCase_ModelsToTheNASThenProjectsWithARestartBetween(t *testing.T) 
 	if len(aside) != 1 {
 		t.Fatalf("the old projects were put aside: %v", aside)
 	}
-	// the screen shows the old folder of the last change; the one of the models is the one the warning named
+	// the screen shows the old folder of each one, and both can be deleted
 	view, _ := f.m.View(context.Background())
 	if o := view.Folders[1].Old; o == nil || o.Dir != aside[0] || !o.CanDelete {
 		t.Errorf("the old folder of the projects: %+v", o)
+	}
+	if o := view.Folders[0].Old; o == nil || o.Dir != oldModels || !o.CanDelete || o.Files != 3 {
+		t.Errorf("the old folder of the models is still there to delete: %+v", o)
 	}
 	if c, _ := ReadChoice(f.db); c.Models == nil || c.Models.Dir != nasModels || c.Media == nil || c.Media.Dir != nasMedia {
 		t.Errorf("both choices are saved: %+v", c)
@@ -109,7 +102,7 @@ func TestNormalCase_ProjectsBeforeTheRestartOfTheModelsAreRefusedAndNothingIsLos
 	}
 	f.restart()
 	f.m.ReconcileAtStart(nil)
-	if _, err := f.change(Media, nasMedia, Copy, CodeOldStays); err != nil || f.state() != StateRestartPending {
+	if _, err := f.change(Media, nasMedia, Copy); err != nil || f.state() != StateRestartPending {
 		t.Fatalf("after the restart it goes on: %v %s", err, f.state())
 	}
 	f.restart()

@@ -385,8 +385,9 @@ func fitsNow(v string) bool {
 
 // NewForMachine evaluates the machine again, for the device the install was made for, and lists the features that fit now and did not at the install (the
 // verdicts the record kept) and are not installed. A record with no verdicts lists nothing: there is nothing to compare with, and every feature the person
-// chose not to install would otherwise be offered again.
-func NewForMachine(rec Record, table capability.Table, m machine.Machine) []NewFeature {
+// chose not to install would otherwise be offered again. The verdicts are the ones of the plan (VerdictsFor, with the catalog): a model whose RAM is only advised is
+// a "tight" here as in the plan, not a "no".
+func NewForMachine(rec Record, table capability.Table, m machine.Machine, catalog []Model) []NewFeature {
 	if len(rec.Verdicts) == 0 {
 		return nil
 	}
@@ -405,7 +406,7 @@ func NewForMachine(rec Record, table capability.Table, m machine.Machine) []NewF
 		}
 	}
 	var out []NewFeature
-	for _, v := range capability.EvaluateFor(table, m, capability.Choice{GPU: gpu, Prefer: rec.Backend}) {
+	for _, v := range VerdictsFor(table, m, capability.Choice{GPU: gpu, Prefer: rec.Backend}, catalog) {
 		was, known := rec.Verdicts[v.ID]
 		if !known || installed[v.ID] || fitsNow(was) || !fitsNow(v.Verdict) {
 			continue

@@ -185,7 +185,7 @@ func (e *Engine) localReady(ctx context.Context) error {
 			return unavailable(ReasonNoGPURuntime, "docker has no NVIDIA runtime: install the NVIDIA Container Toolkit so that %s can use the card", e.Spec.Name)
 		}
 	} else if !l.UsesServices() || !l.Services.Installed(e.Spec.Service) {
-		return unavailable(ReasonNoService, "the %s service is not installed: run %s", e.Spec.Name, e.Spec.BuildCommand())
+		return unavailable(ReasonNoService, "the %s service is not installed: %s", e.Spec.Name, e.Spec.BuildAdvice())
 	}
 	if !l.UsesDocker() {
 		if err := l.Services.RuntimeFound(e.Spec.Service); err != nil {

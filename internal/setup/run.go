@@ -745,7 +745,10 @@ func (r *runner) fromStore(it Item, f ModelFile, want int64, target string) bool
 	if r.opts.ModelsDir == "" || name != filepath.Base(name) {
 		return false
 	}
-	src := filepath.Join(r.opts.ModelsDir, name)
+	src := findInModelsFolder(r.opts.ModelsDir, it.Dest, name) // in the folder of its kind, or loose in the root
+	if src == "" {
+		return false
+	}
 	st, err := os.Stat(src)
 	if err != nil || !st.Mode().IsRegular() || st.Size() == 0 || (want > 0 && st.Size() != want) {
 		return false // not there, or not the size it must have (half downloaded, another version): it is downloaded

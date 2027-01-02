@@ -38,6 +38,9 @@ type Spec struct {
 	ReadyOnAnswer bool
 	// CPUOK says that the service also runs on the processor: a machine with no card, or none with room, is not a reason to refuse it.
 	CPUOK bool
+	// SetupFeature is the feature of the installer page (/setup/) that brings the .NET service, and SetupTitle its name there: a person who got the install from
+	// the package has no scripts/ folder, so this is where the messages send them. Empty: the service is built with BuildCommand.
+	SetupFeature, SetupTitle string
 	// BuildHint is the command that builds the .NET service when it is not scripts/get-services.sh alone (a service that script skips unless asked by name).
 	BuildHint string
 	// Service describes the .NET service of the generator.
@@ -54,6 +57,23 @@ func (sp Spec) BuildCommand() string {
 		return sp.BuildHint
 	}
 	return "scripts/get-services.sh"
+}
+
+// BuildAdvice is the sentence that says how to get the .NET service: the installer page when the generator has a feature there (the package has no scripts/),
+// the command otherwise.
+func (sp Spec) BuildAdvice() string {
+	if sp.SetupFeature != "" && sp.BuildHint == "" {
+		return "install it from /setup/ (Manage → Add features: “" + sp.SetupTitle + "”)"
+	}
+	return "run " + sp.BuildCommand()
+}
+
+// BuildCommandOrEmpty is the command for a message that carries one (reason.Missing): none when the way is the installer page.
+func (sp Spec) BuildCommandOrEmpty() string {
+	if sp.SetupFeature != "" && sp.BuildHint == "" {
+		return ""
+	}
+	return sp.BuildCommand()
 }
 
 // MissingFor returns the weight files that are not in dir for a backend: what Missing says, plus ServiceMissing for the .NET service.
@@ -183,7 +203,7 @@ func (l Local) Start(ctx context.Context, gpu GPUInfo, port int) error {
 		return l.dockerStart(ctx, gpu)
 	}
 	if !l.UsesServices() {
-		return reason.Missing(l.Spec.Name, "service", l.Spec.BuildCommand(), fmt.Errorf("the %s service is not installed: run %s", l.Spec.Name, l.Spec.BuildCommand()))
+		return reason.Missing(l.Spec.Name, "service", l.Spec.BuildCommandOrEmpty(), fmt.Errorf("the %s service is not installed: %s", l.Spec.Name, l.Spec.BuildAdvice()))
 	}
 	_ = l.Stop(ctx)
 	return l.Services.start(ctx, l, gpu, port)

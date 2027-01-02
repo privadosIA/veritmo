@@ -24,6 +24,7 @@ const (
 
 // spec is what makes this generator different from the others that run as a service.
 var spec = musicsvc.Spec{
+	SetupFeature: "music.heartmula-3b", SetupTitle: "Music: HeartMuLa 3B",
 	Name: "HeartMuLa", Version: Version, Container: Container, WeightsDir: WeightsDir,
 	MinFreeMB: MinFreeMB, Missing: Missing, Sends: "lyrics and tags",
 	Service: musicsvc.ServiceSpec{Dir: "heartmula", DLL: "HeartMuLa.Net.Server.dll", Prefix: "HEARTMULA", Cards: true},

@@ -10,7 +10,10 @@ import (
 	"testing"
 	"veritmo/internal/server/workspace"
 
+	"veritmo/internal/platform/licence"
+	"veritmo/internal/platform/settings"
 	"veritmo/internal/server/api"
+	"veritmo/internal/server/servertest"
 )
 
 // newAssetServer returns a server whose assets root is a fresh temp dir.
@@ -350,5 +353,90 @@ func TestVideoKind_ListsValidatesAndStaysOutOfModels(t *testing.T) {
 	env := call(s.Handler(), "GET", "/api/environment", "")
 	if strings.Contains(env.Body.String(), "wan-Q4.gguf") {
 		t.Error("video files must not appear in the environment inventory")
+	}
+}
+
+// What GET /api/assets answers is what the description (openapi.yaml) says, file by file: the files of each kind are AssetEntry, with the catalog entry they belong to and
+// what the model does on this machine, also for a model whose licence has not been accepted on this server (an installed file is listed whatever its licence says).
+func TestAssetsList_TheAnswerIsWhatTheContractSays(t *testing.T) {
+	isolateSettings(t)
+	s := newAssetServer(t)
+	writeAsset(t, s, "model", "mine.safetensors", 10) // a model of the person's own: no catalog entry, a fit of «unknown»
+	writeAsset(t, s, "voice", "v.onnx", 7)
+	krea := catalogEntryByID(t, "krea2-turbo-q4") // under a licence that asks for an explicit acceptance
+	for _, f := range krea.Files {
+		writeSparse(t, s, "model", f.Name, krea.WantedSize(f))
+	}
+	lora := catalogEntryByID(t, "video-minimax-h3-anime2realism-lora")
+	if lora.LicenceID == "" || krea.LicenceID == "" {
+		t.Fatal("the two entries are under a licence to accept")
+	}
+	for _, f := range lora.Files {
+		writeSparse(t, s, "video", f.Name, lora.WantedSize(f))
+	}
+	if settings.LicenceAccepted(lora.LicenceID) || settings.LicenceAccepted(krea.LicenceID) {
+		t.Fatal("the licences are not accepted on this server")
+	}
+	rec := call(s.Handler(), "GET", "/api/assets", "")
+	if rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	servertest.ExpectFits(t, servertest.NewContractChecker(t), "/api/assets", rec.Body.String())
+	// the case carries what is optional, or it would prove half of it
+	for _, field := range []string{`"catalog_id"`, `"fit"`, `"status"`, `"note_text"`} {
+		if !strings.Contains(rec.Body.String(), field) {
+			t.Errorf("the case must carry %s: %.300s", field, rec.Body)
+		}
+	}
+}
+
+// The catalog gives the licence of a model in Spanish as complete as the install page does: the summary, the territory, the policy and how to ask for permission,
+// next to the English, which does not change. The Spanish is the one of the licence package, the only place it is written.
+func TestAssetsCatalog_TheLicenceIsAlsoInSpanish(t *testing.T) {
+	isolateSettings(t)
+	s := newAssetServer(t)
+	rec := call(s.Handler(), "GET", "/api/assets/catalog", "")
+	if rec.Code != 200 {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	var out struct {
+		Entries []struct {
+			ID      string         `json:"id"`
+			Licence map[string]any `json:"licence"`
+		} `json:"entries"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, e := range out.Entries {
+		if e.ID != "video-minimax-h3-ref2va-q4" && e.ID != "krea2-turbo-q4" && e.ID != "gesture-kimodo-encoder" {
+			continue
+		}
+		seen++
+		id, _ := e.Licence["id"].(string)
+		known, _ := licence.Known(id)
+		es, _ := licence.Spanish(id)
+		for field, want := range map[string]string{"summary": known.Summary, "summary_es": es.Summary, "territory": known.Territory, "territory_es": es.Territory,
+			"policy": known.Policy, "policy_es": es.Policy, "request": known.Request, "request_es": es.Request} {
+			if got, _ := e.Licence[field].(string); got != want {
+				t.Errorf("%s of %s: %q, want %q", field, e.ID, got, want)
+			}
+		}
+		if e.Licence["accepted"] != false {
+			t.Errorf("%s: a licence not accepted says so: %v", e.ID, e.Licence["accepted"])
+		}
+	}
+	if seen != 3 {
+		t.Fatalf("the three entries were in the catalog: %d", seen)
+	}
+	var minimax map[string]any
+	for _, e := range out.Entries {
+		if e.ID == "video-minimax-h3-ref2va-q4" {
+			minimax = e.Licence
+		}
+	}
+	if !strings.Contains(minimax["territory_es"].(string), "Territorio Aplicable") || !strings.Contains(minimax["request_es"].(string), licence.MiniMaxH3RequestURL) || !strings.HasPrefix(minimax["territory"].(string), "Licensed only") {
+		t.Errorf("MiniMax in both languages: %v", minimax)
 	}
 }

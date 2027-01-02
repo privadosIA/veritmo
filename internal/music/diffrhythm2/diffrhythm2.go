@@ -101,6 +101,7 @@ func MissingForService(dir string) []string {
 
 // spec is what makes this generator different from the others that run as a service.
 var spec = musicsvc.Spec{
+	SetupFeature: "music.diffrhythm2", SetupTitle: "Music: DiffRhythm2",
 	Name: "DiffRhythm2", Version: Version, Container: Container, WeightsDir: WeightsDir,
 	MinFreeMB: MinFreeMB, Missing: MissingForService, Sends: "lyrics and style",
 	Service: musicsvc.ServiceSpec{Dir: "diffrhythm2", DLL: "diffrhythm2-service.dll", Prefix: "DIFFRHYTHM2", Device: true, Espeak: true},

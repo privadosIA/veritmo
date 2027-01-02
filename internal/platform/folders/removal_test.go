@@ -134,7 +134,7 @@ func TestRemoval_CanBeCutAndContinued(t *testing.T) {
 func TestRemoval_AServerThatStoppedLeavesItInterrupted(t *testing.T) {
 	f, _, old := deletable(t)
 	f.m.mu.Lock()
-	f.m.rec.Removal = &Removal{Role: Models, State: RemovalRunning, Phase: "checking", FilesTotal: 3, FilesDone: 1}
+	f.m.recs[Models].Removal = &Removal{Role: Models, State: RemovalRunning, Phase: "checking", FilesTotal: 3, FilesDone: 1}
 	f.m.save()
 	f.m.mu.Unlock()
 	f.restart()

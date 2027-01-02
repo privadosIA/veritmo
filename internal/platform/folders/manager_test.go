@@ -364,7 +364,7 @@ func TestManager_AJobThatWasGoingWhenTheServerStoppedIsInterruptedAndGoesOn(t *t
 	// what a server that died in the copy leaves: the record in `copying`
 	rec := record{Job: Job{ID: "abc123abc123", Role: Models, From: filepath.Join(f.install, "models"), To: dir, Mode: Copy, State: StateCopying}}
 	m0 := NewManager(f.host)
-	m0.rec = &rec
+	m0.recs[Models] = &rec
 	m0.save()
 	f.m = NewManager(f.host)
 	j, _ := f.m.Job(context.Background())
@@ -419,7 +419,7 @@ func TestManager_GoingBackWarnsOfWhatWasMadeSinceAndTheLinksFollow(t *testing.T)
 	f.change(Models, a, Copy)
 	f.restart()
 	f.m.ReconcileAtStart(nil)
-	f.change(Models, b, Copy)
+	f.change(Models, b, Copy, CodeOldStays)
 	f.restart()
 	f.m.ReconcileAtStart(nil)
 	if got, _ := os.Readlink(filepath.Join(f.install, "models")); got != b {

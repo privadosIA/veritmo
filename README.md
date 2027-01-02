@@ -1,21 +1,77 @@
 # Veritmo
 
-**Veritmo — ver el ritmo.** A self-hosted studio that turns a song into typographic motion graphics, and makes videos, images, music and 3D models from a script or a sentence, on your own machine.
+**Veritmo — ver el ritmo.** A local engine for images, video, music and 3D models, behind one API. Like Ollama, but for images, video, music and 3D (Ollama is another project; the comparison is about the idea, not a relationship).
 
-[![Two cats dancing the Macarena, a 30-second clip made entirely with Veritmo](docs/media/cats-macarena-shots.jpg)](docs/media/cats-macarena.mp4)
+## One request, one video
 
-*A 30-second clip made entirely with Veritmo: 15 scenes of one script, [how it was made](docs/OVERVIEW.md#an-example). Made with MiniMax H3, used under a licence from MiniMax. H3 is not licensed in the European Union, the United Kingdom, South Korea or the United States without a licence from MiniMax ([request one](https://platform.minimax.io/h3-license)); the same script runs with Wan 2.2 (Apache-2.0).*
+Ask for it, follow it, take it. This is the whole thing, in `bash` or `zsh`, with `curl` and `jq`. It sends a key only if the server has one: the one `veritmo setup` installs on this machine has none ([when there is a key](docs/QUICKSTART_API.md#before-you-start)).
+
+```bash
+VERITMO=${VERITMO_URL:-http://127.0.0.1:4666}      # where the server listens
+KEY=${VERITMO_TOKEN:-$(cat ~/.config/veritmo/token 2>/dev/null)}   # its key, if it has one
+AUTH=${KEY:+"Authorization: Bearer $KEY"}         # no key, no header
+
+# 1. ask for it: the answer comes at once (202), the video is made in the background
+ID=$(curl -s $VERITMO/api/generations -H "$AUTH" -H 'Content-Type: application/json' -d '{
+  "prompt": "a small red paper boat floating on a calm pond at sunrise, golden light, ripples",
+  "option": "ad-medium", "duration": 4, "aspect_ratio": "16:9", "quality": "normal"
+}' | jq -r .id)
+
+# 2. follow it: queued, running, then done (or failed)
+while STATE=$(curl -s $VERITMO/api/generations/$ID -H "$AUTH" | jq -r .state); [[ $STATE == queued || $STATE == running ]]; do sleep 3; done
+echo $STATE
+
+# 3. take the video
+curl -s $VERITMO$(curl -s $VERITMO/api/generations/$ID -H "$AUTH" | jq -r .video) -H "$AUTH" -o boat.mp4
+```
+
+![A red paper boat on a pond at sunrise: the 4 second video that came out of the request above](docs/media/quickstart-video.gif)
+
+*What came out of that request: 4 seconds, 1024×576, in about a minute, with AnimateDiff, a model of the basic install.*
+
+Pictures, songs and 3D models work the same way: **[four examples, each one run for real, with `curl` and with JavaScript or Go](docs/QUICKSTART_API.md)** ([en español](docs/QUICKSTART_API.es.md)).
+
+## What the engine does
+
+- **Picks the model that fits your card.** Every way of making a video or a picture says whether it is available on this machine and, if not, why; the first one that is, is the default.
+- **Queues the work and shares it between your cards.** One run per card at a time and the rest wait; with two cards a video of several scenes is split between them.
+- **Keeps projects and history.** Every generation is a project, with its files and the history of its runs, in a local database.
+- **Tells you how it goes, live.** A stream of events per run: which phase starts, which one ends, what came out.
+- **Publishes its contract.** The API is described in OpenAPI 3.0.3 (`GET /api/openapi.json`), so you generate a client in the language you use.
+
+**No Python in a normal install.** The engines are native programs and the server is a single Go program: the installer of the 0.8.0 downloads no Python, and the folder it leaves holds none. The exception is optional: the music generators HeartMuLa and DiffRhythm2, and the 3D models, can also run as Python containers in Docker, an alternative to their native services.
+
+```text
+  your program ─────┐
+                    ├──▶  Veritmo API  ──▶  queue ──┐
+  the web panel ────┘     HTTP + OpenAPI            ├──▶  native engines  ──▶  your GPUs
+  the command line  ────────────────────────────────┘     pictures · video · music · 3D
+```
+
+*The command line runs the same pipelines without going through the server.*
+
+## The web panel is one client of the API. Use it, or build your own.
 
 ![The Veritmo dashboard: opening a piece and playing it, with the preview, the controls and the timeline](docs/media/hero.gif)
 
 *The dashboard, with example data.*
 
+And this is a piece built on top of it: a chorus of a song, in the three looks a music video can have (comic, lines and miniature).
+
+[![The chorus of a song drawn in three looks, side by side: comic, lines and miniature](docs/media/song-three-looks.jpg)](docs/media/song-three-looks.mp4)
+
 > **Live examples:** videos, songs, animation and images made with Veritmo on a local machine, with how they were made: [veritmo.xuxo.net](https://veritmo.xuxo.net/) (es/en).
 
-## What it does
+## What you can make
+
+- **Pictures.** From a sentence (Stable Diffusion 1.5, SDXL, Krea 2), or retouching one of yours by an instruction.
+- **Video from a script.** Each scene is narrated, drawn, animated (Wan, AnimateDiff, MiniMax-H3, LTX-2.3) and joined into one video; or start from a picture or a clip of your own, retouch a picture by an instruction, and edit a video you already have.
+
+[![Two cats dancing the Macarena, a 30-second clip made entirely with Veritmo](docs/media/cats-macarena-shots.jpg)](docs/media/cats-macarena.mp4)
+
+*A 30-second clip made entirely with Veritmo: 15 scenes of one script, [how it was made](docs/OVERVIEW.md#an-example). Made with MiniMax H3, used under a licence from MiniMax. H3 is not licensed in the European Union, the United Kingdom, South Korea or the United States without a licence from MiniMax ([request one](https://platform.minimax.io/h3-license)); the same script runs with Wan 2.2 (Apache-2.0).*
 
 - **Music videos from a song.** Animated typography and characters that follow the words and the beat of a song you have or that it writes. See the music videos on the [examples site](https://veritmo.xuxo.net/).
-- **Video from a script.** Each scene is narrated, drawn, animated (Wan, AnimateDiff, MiniMax-H3, LTX-2.3) and joined into one video; or start from a picture or a clip of your own, retouch a picture by an instruction, and edit a video you already have.
 - **Music.** Songs from a style and lyrics (ACE-Step, and optionally HeartMuLa and DiffRhythm2), with a studio to repaint, separate, mix and take lyrics, tempo and key from a song you have.
 - **3D scenes and models.** Scenes made in Blender from a description, a library of 3D models, and a 3D model from one picture (TripoSR, and Stable Fast 3D under its own licence).
 
@@ -69,6 +125,7 @@ Veritmo gives your machine a tier before it installs anything, so you know what 
 
 | Topic | Document |
 |---|---|
+| The API in ten minutes: a picture, a video, a song and a 3D model, with `curl`, JavaScript and Go | [docs/QUICKSTART_API.md](docs/QUICKSTART_API.md) ([español](docs/QUICKSTART_API.es.md)) |
 | What it is and does, end to end, with a worked example | [docs/OVERVIEW.md](docs/OVERVIEW.md) |
 | Install it on a machine (requirements, what runs with how much video memory, the installer, per-distribution commands, troubleshooting) | [docs/INSTALL.md](docs/INSTALL.md) ([guía del instalador en español](docs/INSTALL.es.md)) |
 | Run it in a Proxmox container, light, with the models and what is generated in folders of the host | [docs/PROXMOX.md](docs/PROXMOX.md) ([español](docs/PROXMOX.es.md)) |

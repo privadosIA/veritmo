@@ -113,4 +113,19 @@ jobs:
           v="${VERITMO_VERSION#v}"
           awk -v v="$v" '$0 ~ "^## \\["v"\\]" {p=1; next} p && /^## \[/ {exit} p' CHANGELOG.md > notes.md
           if [[ -s notes.md ]]; then notes=(--notes-file notes.md); else notes=(--generate-notes); fi
-          gh release create "$VERITMO_VERSION" dist/release/* --title "Veritmo $v" "${notes[@]}"
+          # release-desktop.yml (the desktop branch) starts from the same tag and also makes the release when it is not there yet, so this one may arrive first or
+          # second and must work both ways: make the release, or, when it is already there, add the archives to it and give it this title and these notes.
+          # It also covers the other one making it between the check and the create: a create that fails is only an error if the release is still not there.
+          exists=0
+          if gh release view "$VERITMO_VERSION" >/dev/null 2>&1; then
+            exists=1
+          elif ! gh release create "$VERITMO_VERSION" dist/release/* --title "Veritmo $v" "${notes[@]}"; then
+            gh release view "$VERITMO_VERSION" >/dev/null 2>&1 || { echo "the release $VERITMO_VERSION could not be made" >&2; exit 1; }
+            echo "the release $VERITMO_VERSION was made by the other workflow while this one made it"
+            exists=1
+          fi
+          if [[ "$exists" == 1 ]]; then
+            gh release upload "$VERITMO_VERSION" dist/release/* --clobber
+            # without a section in CHANGELOG.md the notes GitHub already wrote are kept
+            if [[ -s notes.md ]]; then gh release edit "$VERITMO_VERSION" --title "Veritmo $v" --notes-file notes.md; else gh release edit "$VERITMO_VERSION" --title "Veritmo $v"; fi
+          fi

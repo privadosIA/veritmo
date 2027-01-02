@@ -168,7 +168,7 @@ func (e *Engine) Backends(ctx context.Context) map[string]BackendInfo {
 	if l.Services == nil || !l.Services.Installed(e.Spec.Service) {
 		dn.Missing = append(dn.Missing, MissingService)
 		dn.NeedBytes += e.Spec.Sizes.Service
-		dn.Reason, dn.Detail = ReasonNoService, fmt.Sprintf("the %s service is not installed: run scripts/get-services.sh", e.Spec.Name)
+		dn.Reason, dn.Detail = ReasonNoService, fmt.Sprintf("the %s service is not installed: %s", e.Spec.Name, e.Spec.BuildAdvice())
 	} else if err := l.Services.RuntimeFound(e.Spec.Service); err != nil {
 		dn.Missing = append(dn.Missing, MissingService)
 		dn.Reason, dn.Detail = ReasonNoService, "dotnet is not installed: the "+e.Spec.Name+" service needs the .NET runtime"

@@ -23,11 +23,11 @@ import (
 // songs with MuQ-MuLan), or why it is not there.
 func (h *Handler) diffRhythm2CLI() (exe, why string) {
 	if h.host.Services() == nil {
-		return "", "the .NET services are not set up (bash scripts/get-services.sh builds them)"
+		return "", "the DiffRhythm2 service is not installed: install it from /setup/ (Manage → Add features: “Music: DiffRhythm2”)"
 	}
 	exe = filepath.Join(h.host.Services().Dir, "diffrhythm2", "diffrhythm2")
 	if _, err := os.Stat(exe); err != nil {
-		return "", "the diffrhythm2 executable is not built (bash scripts/get-services.sh --only diffrhythm2)"
+		return "", "the DiffRhythm2 service is not installed: install it from /setup/ (Manage → Add features: “Music: DiffRhythm2”)"
 	}
 	return exe, ""
 }

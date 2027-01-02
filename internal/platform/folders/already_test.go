@@ -74,7 +74,7 @@ func TestAlready_TheMarkIsNotCountedInTheOldFolder(t *testing.T) {
 	f.change(Models, a, Copy)
 	f.restart()
 	f.m.ReconcileAtStart(nil)
-	f.change(Models, b, Copy)
+	f.change(Models, b, Copy, CodeOldStays)
 	f.restart()
 	f.m.ReconcileAtStart(nil)
 	v, _ := f.m.View(context.Background())

@@ -1,7 +1,9 @@
 package folders
 
 // manager.go: the change of a folder, from the request to the restart (spec folder-choice). One change at a time. What it keeps about it is in
-// folders-job.json next to the database, so that a cut, a crash or a restart leaves it where it was and the same request goes on.
+// folders-job.json next to the database, so that a cut, a crash or a restart leaves it where it was and the same request goes on. It keeps the last change
+// of EACH folder (models, media): the old folder of one is not forgotten because the other was changed afterwards, and a change of one never touches the
+// record nor the manifest of the other.
 
 import (
 	"context"
@@ -21,11 +23,15 @@ import (
 	"veritmo/internal/platform/media"
 )
 
-// JobFile and ManifestFile are kept next to the database.
+// JobFile is kept next to the database, with the last change of each folder. ManifestFile is what 0.8.0 kept (one for the only change it remembered): it is
+// adopted by the folder its record belonged to; from then on each folder has its own (ManifestFileOf).
 const (
 	JobFile      = "folders-job.json"
 	ManifestFile = "folders-job.manifest"
 )
+
+// ManifestFileOf is the name of the manifest of the changes of a folder.
+func ManifestFileOf(role Role) string { return "folders-job." + string(role) + ".manifest" }
 
 // Host is what the manager needs from the server it lives in. Every function may be nil: it then answers as if there was nothing.
 type Host struct {
@@ -82,17 +88,28 @@ type record struct {
 	Removal *Removal `json:"removal,omitempty"`
 }
 
+// jobFile is what folders-job.json holds: the last change of each folder. The file of 0.8.0 was one record (it has "job" at its top) and is read as the
+// record of the folder it belongs to.
+type jobFile struct {
+	Models *record `json:"models,omitempty"`
+	Media  *record `json:"media,omitempty"`
+}
+
 // Manager changes the folders.
 type Manager struct {
 	h  Host
 	mu sync.Mutex
-	// rec is the last change; cancel ends the one that runs; done is closed when the goroutine that runs it ends.
-	rec    *record
+	// recs is the last change of each folder and last the folder of the one that was started last (the one Job shows); cancel ends the change that runs (there
+	// is one at a time); done is closed when the goroutine that runs it ends.
+	recs   map[Role]*record
+	last   Role
 	cancel context.CancelFunc
 	done   chan struct{}
 	live   Progress
-	// rmCancel ends the deletion of the old folder that runs; rmDone is closed when the goroutine that runs it ends.
+	// rmCancel ends the deletion of an old folder that runs (one at a time), rmRole is the folder whose old one it is; rmDone is closed when the goroutine that
+	// runs it ends.
 	rmCancel context.CancelFunc
+	rmRole   Role
 	rmDone   chan struct{}
 	saved    time.Time
 	// notes are what the links of the last start did not do (a folder that was not set aside because its files are not all in the new one): they are shown
@@ -102,39 +119,112 @@ type Manager struct {
 
 // NewManager reads what a change left. A change that was going when the server stopped is interrupted.
 func NewManager(h Host) *Manager {
-	m := &Manager{h: h}
+	m := &Manager{h: h, recs: map[Role]*record{}}
 	if m.h.FS == nil {
 		m.h.FS = osFS{}
 	}
 	if m.h.Now == nil {
 		m.h.Now = time.Now
 	}
-	if b, err := os.ReadFile(m.jobPath()); err == nil {
-		var r record
-		if json.Unmarshal(b, &r) == nil {
-			switch r.Job.State {
-			case StateChecking, StateWaiting, StateCopying, StateVerifying, StateSwitching:
-				r.Job.State = StateInterrupted
-			}
-			if r.Removal != nil && r.Removal.State == RemovalRunning {
-				r.Removal.State, r.Removal.CanResume = RemovalInterrupted, true // the server stopped while it deleted: asking again goes on
-			}
-			m.rec = &r
-		}
-	}
+	m.load()
 	return m
 }
 
-func (m *Manager) jobPath() string      { return filepath.Join(filepath.Dir(m.h.DBPath), JobFile) }
-func (m *Manager) manifestPath() string { return filepath.Join(filepath.Dir(m.h.DBPath), ManifestFile) }
-func (m *Manager) statePath() string    { return filepath.Join(filepath.Dir(m.h.DBPath), "folders.json") }
-
-// save writes the record; the caller holds the lock.
-func (m *Manager) save() {
-	if m.rec == nil {
+// load reads what the changes left: the file with a record for each folder, or the one record 0.8.0 kept.
+func (m *Manager) load() {
+	b, err := os.ReadFile(m.jobPath())
+	if err != nil {
 		return
 	}
-	b, err := json.MarshalIndent(m.rec, "", "  ")
+	var top map[string]json.RawMessage
+	if json.Unmarshal(b, &top) != nil {
+		return
+	}
+	if _, old := top["job"]; old { // the file of 0.8.0: one record, whatever folder it was about
+		var r record
+		if json.Unmarshal(b, &r) == nil && r.Job.Role.Valid() {
+			m.recs[r.Job.Role] = normalized(&r)
+			m.adoptManifest(r.Job.Role)
+		}
+	} else {
+		var f jobFile
+		if json.Unmarshal(b, &f) == nil {
+			for role, r := range map[Role]*record{Models: f.Models, Media: f.Media} {
+				if r != nil && r.Job.Role == role {
+					m.recs[role] = normalized(r)
+				}
+			}
+		}
+	}
+	// the one that was started last is the one with the latest news
+	var at time.Time
+	for _, role := range []Role{Models, Media} {
+		if r := m.recs[role]; r != nil && (m.last == "" || r.Job.UpdatedAt.After(at)) {
+			m.last, at = role, r.Job.UpdatedAt
+		}
+	}
+}
+
+// normalized says what a server that stopped leaves: a change that was going is interrupted, and so is a deletion that was going.
+func normalized(r *record) *record {
+	switch r.Job.State {
+	case StateChecking, StateWaiting, StateCopying, StateVerifying, StateSwitching:
+		r.Job.State = StateInterrupted
+	}
+	if r.Removal != nil && r.Removal.State == RemovalRunning {
+		r.Removal.State, r.Removal.CanResume = RemovalInterrupted, true // the server stopped while it deleted: asking again goes on
+	}
+	return r
+}
+
+// adoptManifest gives the manifest of 0.8.0 to the folder whose record it was kept for (the file is renamed, not read: what it says is not touched).
+func (m *Manager) adoptManifest(role Role) {
+	legacy := filepath.Join(filepath.Dir(m.h.DBPath), ManifestFile)
+	if _, err := os.Stat(legacy); err != nil {
+		return
+	}
+	if _, err := os.Stat(m.manifestPath(role)); err == nil {
+		return // it has one already: the old one is not put over it
+	}
+	_ = os.Rename(legacy, m.manifestPath(role))
+}
+
+func (m *Manager) jobPath() string { return filepath.Join(filepath.Dir(m.h.DBPath), JobFile) }
+func (m *Manager) manifestPath(role Role) string {
+	return filepath.Join(filepath.Dir(m.h.DBPath), ManifestFileOf(role))
+}
+func (m *Manager) statePath() string { return filepath.Join(filepath.Dir(m.h.DBPath), "folders.json") }
+
+// lastRec is the change that was started last (the one Job shows); the caller holds the lock.
+func (m *Manager) lastRec() *record { return m.recs[m.last] }
+
+// activeRec is the change that is going or waits for the restart: there is one at most; the caller holds the lock.
+func (m *Manager) activeRec() *record {
+	for _, role := range []Role{Models, Media} {
+		if r := m.recs[role]; r != nil && r.active() {
+			return r
+		}
+	}
+	return nil
+}
+
+// pendingRec is the change that waits for the restart; the caller holds the lock.
+func (m *Manager) pendingRec() *record {
+	for _, role := range []Role{Models, Media} {
+		if r := m.recs[role]; r != nil && r.Job.State == StateRestartPending {
+			return r
+		}
+	}
+	return nil
+}
+
+// save writes the records of both folders; the caller holds the lock.
+func (m *Manager) save() {
+	f := jobFile{Models: m.recs[Models], Media: m.recs[Media]}
+	if f.Models == nil && f.Media == nil {
+		return
+	}
+	b, err := json.MarshalIndent(f, "", "  ")
 	if err != nil {
 		return
 	}
@@ -172,13 +262,13 @@ type Gate struct {
 func (m *Manager) Gate() Gate {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.rec == nil || !m.rec.active() {
+	r := m.activeRec()
+	if r == nil {
 		if m.h.Resolved.Warning != nil {
 			return Gate{Projects: true, Models: true, Reason: "the file with the folders you chose cannot be read, so the folders in use may not be the ones you chose: choose them again (veritmo folders set, or the panel) and restart"}
 		}
 		return Gate{}
 	}
-	r := m.rec
 	switch r.Job.State {
 	case StateChecking, StateWaiting, StateCopying, StateVerifying, StateSwitching:
 		g := Gate{Reason: fmt.Sprintf("the folder of the %s is being changed to %s", roleName(r.Job.Role), r.Job.To)}
@@ -210,10 +300,11 @@ func roleName(r Role) string {
 
 // job is the record's job with what is live; the caller holds the lock.
 func (m *Manager) job() *Job {
-	if m.rec == nil {
+	r := m.lastRec()
+	if r == nil {
 		return nil
 	}
-	j := m.rec.Job
+	j := r.Job
 	if (j.State == StateCopying || j.State == StateVerifying) && m.live.FilesTotal > 0 {
 		j.FilesTotal, j.FilesDone, j.BytesTotal, j.BytesDone, j.CurrentFile, j.Rate = m.live.FilesTotal, m.live.FilesDone, m.live.BytesTotal, m.live.BytesDone, m.live.Current, m.live.Rate
 		if j.Rate > 0 && j.BytesTotal > j.BytesDone && j.State == StateCopying {
@@ -224,7 +315,7 @@ func (m *Manager) job() *Job {
 	case StateWaiting, StateCopying, StateVerifying, StateSwitching, StateRestartPending:
 		j.WritesBlocked = j.Role == Media
 	}
-	j.CanResume = !m.rec.Switched && (j.State == StateInterrupted || j.State == StateCancelled || j.State == StateFailed)
+	j.CanResume = !r.Switched && (j.State == StateInterrupted || j.State == StateCancelled || j.State == StateFailed)
 	return &j
 }
 
@@ -370,7 +461,7 @@ func (m *Manager) View(ctx context.Context) (View, error) {
 	m.mu.Lock()
 	v.Job = m.job()
 	v.Removal = m.removalCopy()
-	pending := m.rec != nil && m.rec.Job.State == StateRestartPending
+	pending := m.pendingRec() != nil
 	v.Notes = append([]Problem(nil), m.notes...)
 	m.mu.Unlock()
 	v.Restart = m.restartInfo(pending)
@@ -434,7 +525,7 @@ func (m *Manager) folder(role Role) Folder {
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if r := m.rec; r != nil && r.Job.Role == role && r.Switched && !r.Reverted && !r.OldDeleted && r.OldWhere != nil && r.Job.State == StateDone {
+	if r := m.recs[role]; r != nil && r.Switched && !r.Reverted && !r.OldDeleted && r.OldWhere != nil && r.Job.State == StateDone {
 		f.Old = m.oldFolder(r)
 	}
 	return f
@@ -469,11 +560,11 @@ func (m *Manager) Change(ctx context.Context, req ChangeRequest) (Job, error) {
 		m.mu.Unlock()
 		return Job{}, conflict("job_running", "the old folder is being deleted: wait for it, or cut it")
 	}
-	if m.rec != nil && m.rec.Job.State == StateRestartPending {
+	if m.pendingRec() != nil {
 		m.mu.Unlock()
 		return Job{}, conflict("job_running", "a change is waiting for the server to restart: restart it, or undo it with POST /api/folders/revert")
 	}
-	prev := m.rec
+	prev := m.recs[req.Role] // the last change of this folder: the other folder's is not looked at, and is not touched
 	m.mu.Unlock()
 
 	if m.h.Busy != nil {
@@ -502,7 +593,7 @@ func (m *Manager) Change(ctx context.Context, req ChangeRequest) (Job, error) {
 	if m.cancel != nil {
 		return Job{}, conflict("job_running", "another change of folder is in progress")
 	}
-	resume := prev != nil && prev.Job.Role == req.Role && prev.Job.To == v.Dir && prev.Job.Mode == req.Mode && !prev.Switched &&
+	resume := prev != nil && prev.Job.To == v.Dir && prev.Job.Mode == req.Mode && !prev.Switched &&
 		(prev.Job.State == StateInterrupted || prev.Job.State == StateCancelled || prev.Job.State == StateFailed)
 	rec := &record{}
 	if resume {
@@ -513,11 +604,11 @@ func (m *Manager) Change(ctx context.Context, req ChangeRequest) (Job, error) {
 		if req.Role == Media {
 			rec.DstLayout = v.Layout
 		}
-		_ = os.Remove(m.manifestPath()) // a new change does not trust what an older one copied
+		_ = os.Remove(m.manifestPath(req.Role)) // a new change does not trust what an older one copied (of this folder: the other one's stays)
 	}
 	rec.Accept = req.Accept
 	rec.Job.State, rec.Job.UpdatedAt, rec.Job.Verified = StateChecking, m.h.Now(), false
-	m.rec = rec
+	m.recs[req.Role], m.last = rec, req.Role
 	m.save()
 	ctx2, cancel := context.WithCancel(context.Background())
 	m.cancel, m.done = cancel, make(chan struct{})
@@ -550,7 +641,7 @@ func (m *Manager) extraWarnings(req ChangeRequest, v Verdict) []Problem {
 				Detail: &Detail{Count: len(missing), Examples: first(missing, 10)}})
 		}
 	}
-	if w := m.oldThatStays(req.Role); w != nil {
+	if w := m.oldThatStays(req.Role, v.Dir); w != nil {
 		out = append(out, *w)
 	}
 	if prev := m.h.Resolved.Choice.Previous[req.Role]; prev != "" && sameFolder(goos(), prev, v.Dir) && req.Mode == UseThere {
@@ -567,8 +658,8 @@ func (m *Manager) createdSince(role Role, target string) (int, []string) {
 	cur := m.where(role)
 	var since time.Time
 	m.mu.Lock()
-	if m.rec != nil && m.rec.Switched && m.rec.Job.Role == role {
-		since = m.rec.SwitchedAt
+	if r := m.recs[role]; r != nil && r.Switched {
+		since = r.SwitchedAt
 	}
 	m.mu.Unlock()
 	changed := func(mt time.Time) bool { return !since.IsZero() && mt.After(since) }
@@ -611,7 +702,7 @@ func (m *Manager) createdSince(role Role, target string) (int, []string) {
 // Resume goes on with a change that was cut or interrupted.
 func (m *Manager) Resume(ctx context.Context) (Job, error) {
 	m.mu.Lock()
-	r := m.rec
+	r := m.lastRec() // what Job shows
 	m.mu.Unlock()
 	if r == nil || r.Switched || !(r.Job.State == StateInterrupted || r.Job.State == StateCancelled || r.Job.State == StateFailed) {
 		return Job{}, conflict("nothing_to_resume", "there is no change that stopped half way")
@@ -667,13 +758,13 @@ func (m *Manager) fail(r *record, code, msg string, examples []string) {
 	m.mu.Unlock()
 }
 
-func (m *Manager) finish() {
+func (m *Manager) finish(r *record) {
 	m.mu.Lock()
 	cancel, done := m.cancel, m.done
 	m.cancel = nil
-	if m.rec != nil && m.live.FilesTotal > 0 {
+	if m.live.FilesTotal > 0 {
 		// a job that stops (cut, failed) keeps how far it got: what was copied stays in the new folder and the screen says it
-		switch j := &m.rec.Job; j.State {
+		switch j := &r.Job; j.State {
 		case StateCancelled, StateFailed, StateInterrupted:
 			j.FilesTotal, j.BytesTotal, j.FilesDone, j.BytesDone = m.live.FilesTotal, m.live.BytesTotal, m.live.FilesDone, m.live.BytesDone
 			if m.live.Phase == "verifying" { // everything was copied, the check was going on
@@ -695,7 +786,7 @@ func (m *Manager) finish() {
 
 // run does the change: copy, check, switch.
 func (m *Manager) run(ctx context.Context, r *record) {
-	defer m.finish()
+	defer m.finish(r)
 	if r.Job.Mode == Copy {
 		if !m.copyPhase(ctx, r) {
 			return
@@ -732,7 +823,7 @@ func (m *Manager) copyPhase(ctx context.Context, r *record) bool {
 		return false
 	}
 	_ = RegisterUse(to, Install{ID: InstallID(m.h.Hostname, m.h.InstallDir), Host: m.h.Hostname, InstallDir: m.h.InstallDir, Role: role}, m.h.Now())
-	man, err := OpenManifest(m.manifestPath())
+	man, err := OpenManifest(m.manifestPath(role))
 	if err != nil {
 		m.fail(r, "copy_failed", err.Error(), nil)
 		return false
@@ -939,8 +1030,8 @@ func pickOf(c Choice, role Role) *Pick {
 // Revert puts the choice back while a change waits for the restart.
 func (m *Manager) Revert(ctx context.Context, role Role) (View, error) {
 	m.mu.Lock()
-	r := m.rec
-	if r == nil || r.Job.State != StateRestartPending || (role != "" && r.Job.Role != role) {
+	r := m.pendingRec()
+	if r == nil || (role != "" && r.Job.Role != role) {
 		m.mu.Unlock()
 		return View{}, conflict("nothing_to_revert", "no change is waiting for the restart")
 	}
@@ -983,7 +1074,7 @@ func (m *Manager) Revert(ctx context.Context, role Role) (View, error) {
 // Restart applies a switched change: as a service the process ends with status 75 and its manager starts it again.
 func (m *Manager) Restart(ctx context.Context) (Restart, bool, error) {
 	m.mu.Lock()
-	pending := m.rec != nil && m.rec.Job.State == StateRestartPending
+	pending := m.pendingRec() != nil
 	m.mu.Unlock()
 	if !pending {
 		return Restart{}, false, conflict("nothing_pending", "no change is waiting for the restart")
@@ -1003,8 +1094,8 @@ func (m *Manager) Restart(ctx context.Context) (Restart, bool, error) {
 func (m *Manager) Applied(res Resolved) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	r := m.rec
-	if r == nil || r.Job.State != StateRestartPending {
+	r := m.pendingRec()
+	if r == nil {
 		return
 	}
 	got := res.Models.Dir
@@ -1029,13 +1120,24 @@ func (m *Manager) Applied(res Resolved) {
 // after a switched change may put what was kept in the install aside; the next ones never do.
 func (m *Manager) ReconcileAtStart(libraryLinks []media.Link) []string {
 	m.mu.Lock()
-	r := m.rec
-	first := r != nil && r.Switched && !r.Reverted && !r.Reconciled && r.Applied
+	// the changes that were applied and whose links are not made yet: one, or one of each folder when a start did not get to make the links of the first
+	var firsts []*record
+	for _, role := range []Role{Models, Media} {
+		if r := m.recs[role]; r != nil && r.Switched && !r.Reverted && !r.Reconciled && r.Applied {
+			firsts = append(firsts, r)
+		}
+	}
+	first := len(firsts) > 0
 	in := ReconcileInput{Goos: goos(), InstallDir: m.h.InstallDir, ProjectsDir: m.h.ProjectsDir, Models: m.h.Resolved.Models.Dir, Media: m.h.Resolved.Media.Dir, LibraryLinks: libraryLinks}
 	if first {
-		in.From = append(in.From, r.OldFrom...)
-		in.AllowAside, in.Aside, in.Projects = true, r.Aside, r.NewPresent
-		in.UseThere = r.Job.Mode == UseThere
+		in.AllowAside, in.UseThere = true, true
+		for _, r := range firsts {
+			in.From = append(in.From, r.OldFrom...)
+			if r.Job.Role == Media {
+				in.Aside, in.Projects = r.Aside, r.NewPresent
+			}
+			in.UseThere = in.UseThere && r.Job.Mode == UseThere // a copy that is not whole is never put aside for one that was taken as it is
+		}
 	}
 	for _, p := range m.h.Resolved.Choice.Previous {
 		in.From = append(in.From, p)
@@ -1060,7 +1162,9 @@ func (m *Manager) ReconcileAtStart(libraryLinks []media.Link) []string {
 	m.mu.Unlock()
 	if first && err == nil {
 		m.mu.Lock()
-		r.Reconciled = true
+		for _, r := range firsts {
+			r.Reconciled = true
+		}
 		m.save()
 		m.mu.Unlock()
 	}

@@ -45,8 +45,8 @@ Checking a folder SHALL change nothing and SHALL answer with the problems, each 
 - **WHEN** the folder holds files that are neither model files nor projects
 - **THEN** the check warns with `foreign_files`, names a few of them, and the change needs that code in `accept`
 
-#### Scenario: The old folder of the other folder is still there
-- **WHEN** a folder is checked or changed while the old folder that the last change of the OTHER folder left has not been deleted
+#### Scenario: The old folder of the same folder is still there
+- **WHEN** a folder is checked or changed while the old folder that the last change of THAT SAME folder left has not been deleted (and the change does not go back to it)
 - **THEN** the check warns with `old_stays`, naming that old folder, whose it is and what it holds, saying that it stays where it is and has to be deleted by hand, and the change needs `old_stays` in `accept`
 
 ### Requirement: Inside a container only the paths seen from inside count

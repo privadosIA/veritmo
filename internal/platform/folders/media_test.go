@@ -149,7 +149,7 @@ func TestManager_ProjectsMoveFromOneMediaFolderToAnotherAndTheLinksFollow(t *tes
 	f.change(Media, a, Copy)
 	f.restart()
 	f.m.ReconcileAtStart(nil)
-	f.change(Media, b, Copy)
+	f.change(Media, b, Copy, CodeOldStays)
 	if f.state() != StateRestartPending {
 		j, _ := f.m.Job(context.Background())
 		t.Fatalf("%+v", j)
@@ -276,7 +276,7 @@ func TestManager_AFolderAnotherInstallUsesIsNotDeletedWithoutSayingSo(t *testing
 	}
 	f.restart()
 	f.m.ReconcileAtStart(nil)
-	f.change(Models, b, Copy)
+	f.change(Models, b, Copy, CodeOldStays)
 	f.restart()
 	f.m.ReconcileAtStart(nil)
 	v, _ := f.m.View(context.Background())
@@ -370,7 +370,7 @@ func TestManager_GoingBackWarnsOfProjectsChangedSinceTheChange(t *testing.T) {
 	f.projects(projectFiles)
 	a, b := filepath.Join(f.root, "media-a"), filepath.Join(f.root, "media-b")
 	for _, dir := range []string{a, b} {
-		if _, err := f.change(Media, dir, Copy); err != nil {
+		if _, err := f.change(Media, dir, Copy, CodeOldStays); err != nil {
 			t.Fatal(err)
 		}
 		if f.state() != StateRestartPending {

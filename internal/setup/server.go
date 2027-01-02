@@ -439,7 +439,7 @@ func (s *Server) plan(ctx context.Context, c Choices) Plan {
 		}
 	}
 	if rec, ok := LoadRecord(c.Dir); ok && c.Dir != "" {
-		markInstalledAndNew(&p, rec, NewForMachine(rec, s.d.Table, m))
+		markInstalledAndNew(&p, rec, NewForMachine(rec, s.d.Table, m, s.d.Catalog))
 	}
 	if p.Mode == ModeNative && merr == nil {
 		p.DeviceWeights = DeviceWeights(in, c)
@@ -935,7 +935,7 @@ func (s *Server) manageOf(ctx context.Context, dir string) ManageState {
 	m := ReadManage(ctx, dir)
 	if rec, ok := LoadRecord(dir); ok {
 		registerInstall(dir)
-		m.New = NewForMachine(rec, s.d.Table, s.detect(ctx))
+		m.New = NewForMachine(rec, s.d.Table, s.detect(ctx), s.d.Catalog)
 	}
 	m.CanAddDashboard = m.ServerOnly && s.d.HasDashboard && s.d.AddDashboard != nil
 	m.Embedded = s.embedded

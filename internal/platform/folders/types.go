@@ -71,7 +71,7 @@ const (
 	CodeMissingProj      = "missing_projects"
 	CodeCreatedSince     = "created_since"
 	CodeLinkNote         = "link_note" // the start did not link or set aside a folder: Message says which and why
-	CodeOldStays         = "old_stays" // another change left an old folder that this one makes Veritmo forget: it stays where it is, to be deleted by hand
+	CodeOldStays         = "old_stays" // the last change of this same folder left an old folder that this one makes Veritmo forget: it stays where it is, to be deleted by hand
 	CodeReferences       = "references"
 	CodeNotVisible       = "not_visible_in_container" // a problem: the container does not see the folder at all
 	CodeContainerDisk    = "container_disk"           // a warning: the folder is there, on the container's own disk, and goes with the container if it is deleted

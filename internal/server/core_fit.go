@@ -4,7 +4,6 @@ package server
 
 import (
 	"context"
-	"slices"
 	"time"
 
 	"veritmo/internal/assistant/describe"
@@ -31,23 +30,27 @@ func (s *Server) machineNow() machine.Machine {
 	return s.machineVal
 }
 
-// serviceMissing says the program of a service generator is not installed by any of the ways it can run (the .NET service, the container image).
+// serviceMissing says the program of a service generator is not installed, in the way the engine runs on this machine (the .NET service or the container image
+// it is set to use): the same answer as the availability of the engine in GET /api/environment. Another way of running it having its program is not enough: it
+// would be said ready here while the environment says it has no service.
 func (s *Server) serviceMissing(kind string) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	a, ok := s.music.Engines(ctx)[kind]
-	if !ok || a.Available {
+	return ok && programMissing(a)
+}
+
+// programMissing is whether an engine cannot be used because the program of its way of running is not there (not for its weights, or because it is stopped
+// or on another machine): the service is not installed or dotnet is missing, or docker does not answer, or the image is not built.
+func programMissing(a musicsvc.Availability) bool {
+	if a.Available {
 		return false
 	}
-	if len(a.Backends) == 0 {
-		return a.Reason == musicsvc.ReasonNoService
+	switch a.Reason {
+	case musicsvc.ReasonNoService, musicsvc.ReasonNoDocker, musicsvc.ReasonNoImage:
+		return true
 	}
-	for _, b := range a.Backends {
-		if !slices.Contains(b.Missing, musicsvc.MissingService) && !slices.Contains(b.Missing, musicsvc.MissingImage) && !slices.Contains(b.Missing, musicsvc.MissingDocker) {
-			return false // one way of running it has its program
-		}
-	}
-	return true
+	return false
 }
 
 // modelsSummary is what the models of a folder do on this machine, in a line and with the detail behind it: the folder is read for names and sizes only (never

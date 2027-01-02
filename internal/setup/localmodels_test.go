@@ -182,3 +182,41 @@ func TestAFolderThatIsTheInstallsOwnIsNeverRemovedByLinkingIt(t *testing.T) {
 		}
 	}
 }
+
+// 4a: the mode "only use what I already have" looked at the root of the folder only, while a folder of models that is shared has its models in the folders
+// of their kind (video/, music/…): the same folder gave "38 models" below and nothing above, and the install would have downloaded them again.
+func TestTheFolderIsSearchedInTheFoldersOfEachKindAsTheSharedModeDoes(t *testing.T) {
+	catalog := []Model{
+		{ID: "pic", Name: "Pic", SizeBytes: 5, Files: []ModelFile{{Name: "pic.safetensors"}}},                       // models/ : the root
+		{ID: "clip", Name: "Clip", SizeBytes: 12, Dest: "models/video", Files: []ModelFile{{Name: "clip.gguf"}}},    // models/video
+		{ID: "song", Name: "Song", Dest: "models/music", Files: []ModelFile{{Name: "lm.gguf"}, {Name: "vae.gguf"}}}, // two files, both in music/
+		{ID: "loose", Name: "Loose", SizeBytes: 3, Dest: "models/video", Files: []ModelFile{{Name: "loose.gguf"}}},  // an older way: loose in the root
+	}
+	dir := t.TempDir()
+	for _, sub := range []string{"video", "music"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFiles(t, dir, map[string]string{"pic.safetensors": "12345", "loose.gguf": "123"})
+	writeFiles(t, filepath.Join(dir, "video"), map[string]string{"clip.gguf": "from-the-sto"})
+	writeFiles(t, filepath.Join(dir, "music"), map[string]string{"lm.gguf": "a", "vae.gguf": "b"})
+
+	got := ScanModelsFolder(dir, filepath.Join(t.TempDir(), "veritmo"), catalog)
+	for _, id := range []string{"pic", "clip", "song", "loose"} {
+		if m, ok := got.Local(id); !ok || !m.Complete {
+			t.Errorf("%s is in the folder (in its kind's folder or the root) and the scan does not see it: %+v", id, m)
+		}
+	}
+	// and the install uses it: it is linked from where it is, not downloaded
+	s := newServer(t)
+	s.set("/m/clip.gguf", []byte("from-the-net"))
+	inst := t.TempDir()
+	items := []Item{{Kind: "model", ID: "clip", Dest: "models/video", Files: modelFiles(s.URL+"/m/clip.gguf", "clip.gguf")}}
+	if err := Run(context.Background(), planOf(inst, items...), Options{ModelsDir: dir, ModelsDirUse: ModelsDirRead}); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(filepath.Join(inst, "models", "video", "clip.gguf")); string(b) != "from-the-sto" {
+		t.Errorf("the file of the person's video/ folder is used, not downloaded: %q", b)
+	}
+}
